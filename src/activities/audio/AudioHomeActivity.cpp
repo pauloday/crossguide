@@ -9,9 +9,9 @@
 
 #include <memory>
 
+#include "AudioFindActivity.h"
 #include "AudioJobs.h"
 #include "AudioListActivity.h"
-#include "AudioFindActivity.h"
 #include "AudioModel.h"
 #include "AudioSettingsActivity.h"
 #include "AudioTransferActivity.h"
@@ -19,11 +19,15 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
+#include "activities/reader/DictionaryDefinitionActivity.h"
 #include "activities/util/FrontlightPanelActivity.h"
 #include "audio/ListenRules.h"
 #include "audio/MusicLibrary.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
+#if CROSSPOINT_VOICE_NOTES
+#include "voice/Transcriber.h"
+#endif
 
 namespace {
 // Music: the rows above the albums.
@@ -51,6 +55,213 @@ int waitingFeeds() {
 
 int AudioHomeActivity::lastTab_ = 0;
 
+#if CROSSPOINT_VOICE_NOTES
+
+namespace {
+constexpr int NOTE_ROWS = 1;  // Record / Stop, above the notes
+// How often the running length and the progress are drawn: each is a refresh.
+constexpr uint32_t LENGTH_EVERY_S = 10;
+constexpr int PROGRESS_STEP = 10;
+}  // namespace
+
+void AudioHomeActivity::fillNoteRow(const int index, Row& row) {
+  using voice::recorder::State;
+  char text[64];
+  if (index < NOTE_ROWS) {
+    row.icon = UIIcon::Podcast;
+    switch (recording_) {
+      case State::Idle:
+        row.title = tr(STR_NOTES_RECORD);
+        break;
+      case State::Starting:
+        row.title = tr(STR_NOTES_STARTING);
+        break;
+      case State::Recording:
+        row.title = tr(STR_NOTES_STOP);
+        audioui::clockLabel(shownSeconds_ * 1000, text, sizeof(text));
+        row.value = text;
+        break;
+      case State::Saving:
+        row.title = tr(STR_NOTES_SAVING);
+        break;
+    }
+    return;
+  }
+  const voice::Note& n = notes_[static_cast<size_t>(index - NOTE_ROWS)];
+  if (index == NOTE_ROWS) row.heading = tr(STR_NOTES_HEADING);
+  row.icon = UIIcon::FileOther;
+  row.title = n.opening.empty() ? n.when() : n.opening;
+  if (!n.opening.empty()) row.subtitle = n.when() + " \xC2\xB7 ";
+  audioui::clockLabel(n.lengthMs, text, sizeof(text));
+  row.subtitle += text;
+  int percent = 0;
+  if (voice::transcriber::current(percent) == n.path) {
+    snprintf(text, sizeof(text), tr(STR_NOTES_WRITING_FORMAT), shownPercent_);
+    row.subtitle += std::string(" \xC2\xB7 ") + text;
+  } else if (voice::transcriber::waiting(n.path)) {
+    row.subtitle += std::string(" \xC2\xB7 ") + tr(STR_NOTES_WAITING);
+  }
+  const audio::Player& player = audio::Player::get();
+  if (player.source() == audio::Source::Book && player.active() && player.book() && n.path == player.book()->path()) {
+    row.trailing = UIIcon::Playing;
+  }
+}
+
+void AudioHomeActivity::note(const char* text) {
+  statusline::set(text, statusline::Tone::Note, statusline::NOTE_MS);
+  requestUpdate();
+}
+
+void AudioHomeActivity::toggleRecording() {
+  using voice::recorder::State;
+  if (voice::recorder::state() != State::Idle) {
+    voice::recorder::stop();
+    return;
+  }
+  if (!voice::recorder::available()) {
+    note(tr(STR_NOTES_NO_MICROPHONE));
+    return;
+  }
+  auto& player = audio::Player::get();
+  if (player.playing()) player.pause();
+  if (!voice::recorder::start(voice::newNotePath())) note(tr(STR_NOTES_NO_MEMORY));
+}
+
+void AudioHomeActivity::playNote(const int index) {
+  voice::recorder::stop();
+  if (audio::Player::get().playBook(notes_[static_cast<size_t>(index - NOTE_ROWS)].path.c_str())) {
+    openPlayer();
+  } else {
+    note(tr(STR_AUDIO_CANNOT_PLAY));
+  }
+}
+
+// The text when there is one, else the sound.
+void AudioHomeActivity::openNote(const int index) {
+  const size_t at = static_cast<size_t>(index - NOTE_ROWS);
+  if (at >= notes_.size()) return;
+  if (!notes_[at].hasText) {
+    playNote(index);
+    return;
+  }
+  std::string text;
+  if (!voice::readText(notes_[at], text)) {
+    note(tr(STR_AUDIO_CARD_ERROR));
+    return;
+  }
+  auto viewer =
+      makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, notes_[at].when(), std::move(text));
+  if (viewer) startActivityForResult(std::move(viewer), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+void AudioHomeActivity::noteMenu(const int index) {
+  const size_t at = static_cast<size_t>(index - NOTE_ROWS);
+  if (at >= notes_.size()) return;
+  const std::string path = notes_[at].path;
+  const std::string when = notes_[at].when();
+  const char* options[] = {tr(STR_AUDIO_PLAY), notes_[at].hasText ? tr(STR_NOTES_WRITE_AGAIN) : tr(STR_NOTES_WRITE),
+                           tr(STR_DELETE)};
+  popup.show(when.c_str(), options, 3, -1, [this, index, path, when](const int choice) {
+    if (choice == 0) {
+      playNote(index);
+    } else if (choice == 1) {
+      if (voice::transcriber::ready()) {
+        voice::transcriber::add(path);
+      } else {
+        note(tr(STR_NOTES_NO_SPEECH_FILES));
+      }
+    } else if (choice == 2) {
+      const char* sure[] = {tr(STR_CANCEL), tr(STR_DELETE)};
+      popup.showMessage(tr(STR_NOTES_DELETE_TITLE), when.c_str(), tr(STR_NOTES_DELETE_BODY), sure, 2, -1,
+                        [this, path](const int answer) {
+                          if (answer != 1) return;
+                          auto& player = audio::Player::get();
+                          if (player.book() && path == player.book()->path()) player.stop();
+                          voice::transcriber::remove(path);
+                          voice::Note gone;
+                          gone.path = path;
+                          if (!voice::remove(gone)) note(tr(STR_AUDIO_CARD_ERROR));
+                          load_[NOTES] = Load::Waiting;
+                        });
+      requestUpdate();
+    }
+  });
+  requestUpdate();
+}
+
+void AudioHomeActivity::workNotes() {
+  using voice::recorder::State;
+  if (tab_ == NOTES) voice::recorder::onScreen();
+
+  const State now = voice::recorder::state();
+  if (now != recording_) {
+    const State before = recording_;
+    {
+      RenderLock lock(*this);
+      recording_ = now;
+      shownSeconds_ = 0;
+    }
+    if (now == State::Idle && before != State::Idle) {
+      load_[NOTES] = Load::Waiting;
+      using voice::recorder::Problem;
+      switch (voice::recorder::problem()) {
+        case Problem::None:
+          break;
+        case Problem::NoMicrophone:
+          note(tr(STR_NOTES_NO_MICROPHONE));
+          break;
+        case Problem::Silent:
+          note(tr(STR_NOTES_SILENT));
+          break;
+        case Problem::Card:
+          note(tr(STR_AUDIO_CARD_ERROR));
+          break;
+        case Problem::Memory:
+          note(tr(STR_NOTES_NO_MEMORY));
+          break;
+      }
+      if (voice::transcriber::ready()) voice::transcriber::add(voice::recorder::path());
+    }
+    if (tab_ == NOTES) requestUpdate();
+  }
+  const uint32_t seconds = voice::recorder::lengthMs() / 1000 / LENGTH_EVERY_S * LENGTH_EVERY_S;
+  if (now == State::Recording && seconds != shownSeconds_) {
+    shownSeconds_ = seconds;
+    if (tab_ == NOTES) requestUpdate();
+  }
+
+  int percent = 0;
+  const bool writing = !voice::transcriber::current(percent).empty();
+  percent = writing ? percent / PROGRESS_STEP * PROGRESS_STEP : 0;
+  if (percent != shownPercent_) {
+    shownPercent_ = percent;
+    if (tab_ == NOTES) requestUpdate();
+  }
+  if (voice::transcriber::version() != shownText_) {
+    shownText_ = voice::transcriber::version();
+    load_[NOTES] = Load::Waiting;
+    using voice::transcriber::Problem;
+    switch (voice::transcriber::takeProblem()) {
+      case Problem::None:
+        break;
+      case Problem::NoFiles:
+        note(tr(STR_NOTES_NO_SPEECH_FILES));
+        break;
+      case Problem::Memory:
+        note(tr(STR_NOTES_NO_MEMORY));
+        break;
+      case Problem::Card:
+        note(tr(STR_AUDIO_CARD_ERROR));
+        break;
+      case Problem::NoWords:
+        note(tr(STR_NOTES_NO_WORDS));
+        break;
+    }
+  }
+}
+
+#endif  // CROSSPOINT_VOICE_NOTES
+
 void AudioHomeActivity::onEnter() {
   switch (openPlayerFirst_ ? audio::Player::get().source() : audio::Source::None) {
     case audio::Source::Music:
@@ -72,10 +283,16 @@ void AudioHomeActivity::onEnter() {
     audiomodel::refreshOpenBook();
   }
   if (podcasts().loaded()) load_[PODCASTS] = Load::Done;
+#if CROSSPOINT_VOICE_NOTES
+  shownText_ = voice::transcriber::version();
+#endif
   AudioRowsActivity::onEnter();
 }
 
 void AudioHomeActivity::onExit() {
+#if CROSSPOINT_VOICE_NOTES
+  voice::recorder::stop();
+#endif
   lastTab_ = tab_;
   if (statusOn_) statusline::clear();
   AudioRowsActivity::onExit();
@@ -102,6 +319,10 @@ int AudioHomeActivity::listCount() const {
     }
     case BOOKS:
       return static_cast<int>(audiomodel::books().size());
+#if CROSSPOINT_VOICE_NOTES
+    case NOTES:
+      return NOTE_ROWS + static_cast<int>(notes_.size());
+#endif
     default:
       return podcasts().loaded() && podcasts().feedCount() + podcasts().showCount() > 0
                  ? PODCAST_ROWS + podcasts().showCount() + waitingFeeds()
@@ -146,6 +367,12 @@ void AudioHomeActivity::fillRow(const int index, Row& row) {
     return;
   }
 
+#if CROSSPOINT_VOICE_NOTES
+  if (tab_ == NOTES) {
+    fillNoteRow(index, row);
+    return;
+  }
+#endif
   if (tab_ == BOOKS) {
     const audio::BookEntry& b = audiomodel::books()[static_cast<size_t>(index)];
     row.picture = true;
@@ -242,8 +469,18 @@ void AudioHomeActivity::activateIndex(const int index) {
   } else if (tab_ == BOOKS) {
     openBook(index);
     return;
+#if CROSSPOINT_VOICE_NOTES
+  } else if (tab_ == NOTES) {
+    if (index < NOTE_ROWS) {
+      toggleRecording();
+    } else {
+      openNote(index);
+    }
+    return;
+#endif
   } else if (index == LATEST) {
-    list = makeUniqueNoThrow<AudioListActivity>(renderer, mappedInput, Kind::Latest, 0, tr(STR_PODCAST_LATEST_EPISODES));
+    list =
+        makeUniqueNoThrow<AudioListActivity>(renderer, mappedInput, Kind::Latest, 0, tr(STR_PODCAST_LATEST_EPISODES));
   } else if (index == DOWNLOADS) {
     list = makeUniqueNoThrow<AudioListActivity>(renderer, mappedInput, Kind::Downloads, 0, tr(STR_PODCAST_DOWNLOADS));
   } else {
@@ -271,6 +508,12 @@ void AudioHomeActivity::afterSubScreen() {
 
 void AudioHomeActivity::onRowLongPress(const int index) {
   app.clearTapFlash();
+#if CROSSPOINT_VOICE_NOTES
+  if (tab_ == NOTES && index >= NOTE_ROWS) {
+    noteMenu(index);
+    return;
+  }
+#endif
   if (tab_ == BOOKS) {
     if (index >= static_cast<int>(audiomodel::books().size())) return;
     const std::string path = audiomodel::books()[static_cast<size_t>(index)].path;
@@ -343,7 +586,14 @@ void AudioHomeActivity::drawChrome() {
 int AudioHomeActivity::bottomBand() const { return GUI.segmentedFooterHeight(renderer); }
 
 void AudioHomeActivity::drawBottomBand(const Rect& area) {
-  const char* labels[TAB_COUNT] = {tr(STR_APP_MUSIC), tr(STR_AUDIO_TAB_BOOKS), tr(STR_APP_PODCASTS)};
+  const char* labels[TAB_COUNT] = {
+      tr(STR_APP_MUSIC),
+      tr(STR_AUDIO_TAB_BOOKS),
+      tr(STR_APP_PODCASTS),
+#if CROSSPOINT_VOICE_NOTES
+      tr(STR_NOTES_TAB),
+#endif
+  };
   BaseTheme::SegmentedHeaderSpec spec;
   spec.labels = labels;
   spec.count = TAB_COUNT;
@@ -363,7 +613,8 @@ void AudioHomeActivity::drawEmpty(const Rect& area) {
       GUI.drawEmptyState(renderer, area, Icon::Book, tr(STR_AUDIO_EMPTY_BOOKS), tr(STR_AUDIO_EMPTY_BOOKS_BODY));
       break;
     default:
-      GUI.drawEmptyState(renderer, area, Icon::Podcast, tr(STR_AUDIO_EMPTY_PODCASTS), tr(STR_AUDIO_EMPTY_PODCASTS_BODY));
+      GUI.drawEmptyState(renderer, area, Icon::Podcast, tr(STR_AUDIO_EMPTY_PODCASTS),
+                         tr(STR_AUDIO_EMPTY_PODCASTS_BODY));
       break;
   }
 }
@@ -434,6 +685,12 @@ void AudioHomeActivity::selectTab(const int tab) {
 
 void AudioHomeActivity::showAddSheet() {
   app.clearTapFlash();
+#if CROSSPOINT_VOICE_NOTES
+  if (tab_ == NOTES) {
+    toggleRecording();
+    return;
+  }
+#endif
   if (tab_ == MUSIC) {
     activityManager.goToFileTransfer();
     return;
@@ -465,8 +722,8 @@ void AudioHomeActivity::showAddSheet() {
 }
 
 void AudioHomeActivity::updatePodcasts() {
-  auto transfer = makeUniqueNoThrow<AudioTransferActivity>(renderer, mappedInput, tr(STR_APP_PODCASTS),
-                                                           audiojobs::updateFeeds());
+  auto transfer =
+      makeUniqueNoThrow<AudioTransferActivity>(renderer, mappedInput, tr(STR_APP_PODCASTS), audiojobs::updateFeeds());
   if (!transfer) return;
   startActivityForResult(std::move(transfer), [this](const ActivityResult&) { requestUpdate(); });
 }
@@ -513,6 +770,19 @@ void AudioHomeActivity::loadTab() {
     loadMusic();
     return;
   }
+#if CROSSPOINT_VOICE_NOTES
+  if (tab_ == NOTES) {
+    std::vector<voice::Note> found;
+    voice::list(found);
+    {
+      RenderLock lock(*this);
+      notes_ = std::move(found);
+    }
+    load_[NOTES] = Load::Done;
+    requestUpdate();
+    return;
+  }
+#endif
   if (tab_ == BOOKS) {
     // Books already known are read in a moment; new ones take seconds each and show their count.
     struct Progress {
@@ -548,6 +818,9 @@ void AudioHomeActivity::work() {
       return;
     }
   }
+#if CROSSPOINT_VOICE_NOTES
+  workNotes();
+#endif
   if (drawn_) loadTab();  // the first frame goes out before the card is read
 }
 

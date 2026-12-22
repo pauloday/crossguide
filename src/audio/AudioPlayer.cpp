@@ -320,7 +320,7 @@ bool Player::playBook(const char* bookPath, const bool startPaused) {
   queue_.clear();
   order_.clear();
   if (fresh) applyStartingVolume(Source::Book);
-  setLastBook(bookPath);
+  if (!isNote(bookPath)) setLastBook(bookPath);
   bookState_.lastPlayed = nextPlayCounter();
   log::line("book: %s, file %u at %lu ms, speed %.2f", book_->title(), bookState_.file,
             static_cast<unsigned long>(bookState_.positionMs), speed_);
@@ -409,9 +409,9 @@ void Player::leWaitMark() {
 }
 
 void Player::leWaitArm() {
-  leWaiting_ = Output::get().route() == OutputRoute::LeAudio &&
-               (source_ == Source::Book || source_ == Source::Music || source_ == Source::Podcast ||
-                source_ == Source::Radio);
+  leWaiting_ =
+      Output::get().route() == OutputRoute::LeAudio &&
+      (source_ == Source::Book || source_ == Source::Music || source_ == Source::Podcast || source_ == Source::Radio);
 }
 
 void Player::startFile(const int file, const uint32_t positionMs, const bool paused) {
@@ -713,7 +713,7 @@ void Player::pause() {
 }
 
 void Player::resume() {
-  pauseSaveDue_ = 0;  // playing again: the next pause, stop or periodic save writes the place
+  pauseSaveDue_ = 0;      // playing again: the next pause, stop or periodic save writes the place
   sleepRequest_ = false;  // a sleep timer that ran out before this play is over
   leWaiting_ = false;
   leWaitMark();  // 4c.3: a resume the earbuds are not ready for waits for the link's next word, not an old one

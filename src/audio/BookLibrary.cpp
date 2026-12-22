@@ -184,6 +184,8 @@ const char* formatLabel(const Format f, const char* path) {
       return path && endsWithNoCase(path, ".m4a") ? "M4A" : "M4B";
     case Format::Flac:
       return "FLAC";
+    case Format::Wav:
+      return "WAV";
     case Format::Unknown:
       break;
   }
@@ -741,6 +743,21 @@ bool scanBooks(BookList& out, void (*progress)(int, int, void*), void* ctx) {
   return true;
 }
 
+void forgetBook(const char* bookPath) {
+  // The description, the place (and the copies a save leaves on the way).
+  const char* kinds[] = {"meta", "meta.tmp", "state", "state.tmp", "state.bak"};
+  for (const char* kind : kinds) {
+    char p[72];
+    statePath(bookPath, kind, p, sizeof(p));
+    if (Storage.exists(p)) Storage.remove(p);
+  }
+}
+
+bool isNote(const char* path) {
+  const size_t n = strlen(kNotesDir);
+  return strncmp(path, kNotesDir, n) == 0 && path[n] == '/';
+}
+
 bool deleteBook(const char* bookPath) {
   // Only a book in the books folder, never the folder itself.
   const size_t root = strlen(kBooksDir);
@@ -771,13 +788,7 @@ bool deleteBook(const char* bookPath) {
       }
     }
   }
-  // What the library kept of it: the description, the place (and the copies a save leaves on the way).
-  const char* kinds[] = {"meta", "meta.tmp", "state", "state.tmp", "state.bak"};
-  for (const char* kind : kinds) {
-    char p[72];
-    statePath(bookPath, kind, p, sizeof(p));
-    if (Storage.exists(p)) Storage.remove(p);
-  }
+  forgetBook(bookPath);
   if (wasLast) {
     char p[64];
     snprintf(p, sizeof(p), "%s/last.txt", kBookStateDir);

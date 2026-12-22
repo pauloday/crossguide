@@ -9,3 +9,4 @@
 #include "MusicIndex.h"
 #include "Text.h"
 #include "TrackInfo.h"
+#include "Wav.h"

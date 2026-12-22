@@ -8,6 +8,7 @@ bool formatSupported(Format fmt) {
   switch (fmt) {
     case Format::Mp3:
     case Format::Flac:
+    case Format::Wav:
       return true;
     case Format::Mp4Aac:
       return CROSSFADE_AAC != 0;
@@ -23,6 +24,8 @@ const char* decoderName(Format fmt) {
       return "MP3, minimp3";
     case Format::Flac:
       return "FLAC, dr_flac";
+    case Format::Wav:
+      return "WAV";
     case Format::Mp4Aac:
 #if CROSSFADE_AAC_ESPRESSIF
       return "AAC, Espressif esp_audio_codec";
@@ -50,6 +53,8 @@ Decoder* makeDecoder(Format fmt) {
 #endif
     case Format::Flac:
       return newFlacDecoder();
+    case Format::Wav:
+      return newWavDecoder();
     case Format::Unknown:
       break;
   }

@@ -3,9 +3,14 @@
 #include "AudioRowsActivity.h"
 
 #if CROSSFADE_AUDIO
+#if CROSSPOINT_VOICE_NOTES
+#include "voice/NoteRecorder.h"
+#include "voice/VoiceNotes.h"
+#endif
 
-// The audio home, the audio icon's other side of the Library: Music, Audiobooks and Podcasts on the segmented control
-// at the foot. Same title row as the Library; its audio icon is a library icon here and goes back.
+// The audio home, the audio icon's other side of the Library: Music, Audiobooks, Podcasts and Notes (voice notes) on
+// the segmented control at the foot. Same title row as the Library; its audio icon is a library icon here and goes
+// back.
 class AudioHomeActivity final : public AudioRowsActivity {
  public:
   AudioHomeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool openPlayerFirst)
@@ -31,7 +36,11 @@ class AudioHomeActivity final : public AudioRowsActivity {
   void navigateButtons() override;
 
  private:
+#if CROSSPOINT_VOICE_NOTES
+  enum Tab : int { MUSIC, BOOKS, PODCASTS, NOTES, TAB_COUNT };
+#else
   enum Tab : int { MUSIC, BOOKS, PODCASTS, TAB_COUNT };
+#endif
   enum class Load : uint8_t { Waiting, Scanning, Done };
 
   void selectTab(int tab);
@@ -43,10 +52,26 @@ class AudioHomeActivity final : public AudioRowsActivity {
   void openBook(int index);
   void afterSubScreen();
 
+#if CROSSPOINT_VOICE_NOTES
+  void workNotes();
+  void fillNoteRow(int index, Row& row);
+  void toggleRecording();
+  void openNote(int index);
+  void playNote(int index);
+  void noteMenu(int index);
+  void note(const char* text);
+
+  std::vector<voice::Note> notes_;
+  voice::recorder::State recording_ = voice::recorder::State::Idle;
+  uint32_t shownSeconds_ = 0;
+  int shownPercent_ = 0;
+  uint32_t shownText_ = 0;
+#endif
+
   static int lastTab_;
   int tab_ = MUSIC;
   freeink::ui::ListNav savedNav_[TAB_COUNT];
-  Load load_[TAB_COUNT] = {Load::Waiting, Load::Waiting, Load::Waiting};
+  Load load_[TAB_COUNT] = {};  // Waiting
   bool openPlayerFirst_;
   bool drawn_ = false;
   bool statusOn_ = false;

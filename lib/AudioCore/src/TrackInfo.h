@@ -5,8 +5,8 @@
 
 namespace audio {
 
-enum class Format : uint8_t { Unknown, Mp3, Mp4Aac, Flac };
-// .mp3 .m4a .m4b .mp4 .flac, case-insensitive. (.aac raw ADTS is not supported.)
+enum class Format : uint8_t { Unknown, Mp3, Mp4Aac, Flac, Wav };
+// .mp3 .m4a .m4b .mp4 .flac .wav, case-insensitive. (.aac raw ADTS is not supported.)
 Format formatFromPath(const char* path);
 
 enum class CoverType : uint8_t { None, Jpeg, Png };

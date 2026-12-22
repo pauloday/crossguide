@@ -35,8 +35,8 @@ constexpr int SEGMENT_GAP = 8;  // name to the next chevron
 constexpr int CHEVRON_GAP = 4;  // chevron to its name
 
 struct Band {
-  int x0, x1;     // text edges
-  int top;        // top of the 40 px content
+  int x0, x1;  // text edges
+  int top;     // top of the 40 px content
   int height;
   int textTop(const GfxRenderer& r, const int fontId) const {
     return top + D(r, 6) + (D(r, 28) - r.getLineHeight(fontId)) / 2;
@@ -167,7 +167,7 @@ namespace {
 constexpr int FILTER_ROW = 36;  // 32 control + 4 below
 constexpr int FILTER_GAP = 8;   // title row to filter row
 
-// One row of equal segments: corners 8, 2 design px apart, the selected one ink
+// One row of segments: corners 8, 2 design px apart, the selected one ink
 // with a light label, a ring around the button cursor. `width` is physical px,
 // `height` design px.
 void drawSegments(const GfxRenderer& r, const int x0, const int y, const int width, const int height,
@@ -178,9 +178,22 @@ void drawSegments(const GfxRenderer& r, const int x0, const int y, const int wid
   const int h = D(r, height);
   const int ring = D(r, 3);
   layout.count = count;
+  // Equal segments, unless a label would be cut and there is room elsewhere: then each gets its label's width and an
+  // equal part of what is left.
+  int need[BaseTheme::SEGMENTED_HEADER_MAX];
+  int spare = width + gap;
+  bool cut = false;
   for (int i = 0; i < count; ++i) {
-    const int sx = x0 + (width + gap) * i / count;
-    const int ex = x0 + (width + gap) * (i + 1) / count - gap;
+    need[i] = r.getTextWidth(PILL_FONT, spec.labels[i], BOLD) + 2 * D(r, 8) + gap;
+    spare -= need[i];
+    cut |= need[i] > (width + gap) / count;
+  }
+  const bool byLabel = cut && spare >= 0;
+  int before = 0;  // the labels' widths up to this segment
+  for (int i = 0; i < count; ++i) {
+    const int sx = x0 + (byLabel ? before + spare * i / count : (width + gap) * i / count);
+    before += need[i];
+    const int ex = x0 + (byLabel ? before + spare * (i + 1) / count : (width + gap) * (i + 1) / count) - gap;
     const Rect rc(sx, y, ex - sx, h);
     layout.segment[i] = rc;
     const bool selected = i == spec.selected;
@@ -250,8 +263,7 @@ bool KaftTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* ti
     const int icon = D(r, 24);
     const int x = band.x1 - box;
     searchHit = Rect(x, band.top, box, band.height);
-    drawMaskArt(r, icon_k_search, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon,
-                true);
+    drawMaskArt(r, icon_k_search, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
     reserve = box + D(r, 8);  // 8 px between a long title and the icon
   }
   drawTitleRow(r, band, title ? title : "", nullptr, true, reserve);

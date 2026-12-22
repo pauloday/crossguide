@@ -17,6 +17,10 @@
 #include "audio/MusicLibrary.h"
 #include "audio/PodcastLibrary.h"
 #include "util/BackgroundService.h"
+#if CROSSPOINT_VOICE_NOTES
+#include "voice/VoiceNotes.h"
+#include "voice/VoiceService.h"
+#endif
 #if CROSSFADE_AUDIO_LE
 #include "leaudio/LeAudioRadio.h"
 #endif
@@ -67,6 +71,9 @@ void makeFolders() {
   for (const char* dir : {audio::kMusicDir, audio::kBooksDir, audio::podcast::kDir}) {
     if (!Storage.exists(dir) && !Storage.mkdir(dir)) LOG_ERR("AUDIO", "Cannot make %s", dir);
   }
+#if CROSSPOINT_VOICE_NOTES
+  voice::makeFolder();
+#endif
 }
 
 bool releaseForUsbDrive() {
@@ -75,6 +82,9 @@ bool releaseForUsbDrive() {
     player.pause();
     player.saveNow();
   }
+#if CROSSPOINT_VOICE_NOTES
+  voice::releaseCard();
+#endif
   audio::log::flush();
   return audio::Output::get().usbHostStarted();
 }
