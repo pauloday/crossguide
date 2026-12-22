@@ -1846,6 +1846,12 @@ bool LibraryListActivity::handleKaftInput() {
     haptic_feedback::touchAction();
     return true;
   }
+  if (hit(header.wiki)) {
+    app.clearTapFlash();
+    activityManager.goToWiki();
+    haptic_feedback::touchAction();
+    return true;
+  }
   if (hit(header.maps)) {
     app.clearTapFlash();
     activityManager.goToMaps();

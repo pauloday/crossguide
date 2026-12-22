@@ -144,6 +144,7 @@ add_custom_target(map_generated_headers DEPENDS "${MAP_MODE_MASK_DEFAULTS}" "${M
 add_subdirectory(map_labels)
 add_subdirectory(map_style_table)
 add_subdirectory(offline_maps)
+add_subdirectory(wiki)
 
 add_test(NAME VectorFontIdentity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_vector_font_identity.py)
 add_test(NAME ImageOps COMMAND ${CMAKE_COMMAND} -E env "CXX=${CMAKE_CXX_COMPILER}"

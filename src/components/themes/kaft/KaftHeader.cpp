@@ -270,6 +270,20 @@ bool KaftTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title
   return true;
 }
 
+// Wiki articles: the Header title row with back, plus a 40 px box with the bookmark at the right.
+bool KaftTheme::drawSaveHeader(const GfxRenderer& r, Rect rect, const char* title, const bool saved,
+                               Rect& saveHit) const {
+  const Band band = drawBand(*this, r, rect, 0, true, 8);
+  const int box = D(r, CONTENT);
+  const int icon = D(r, 24);
+  const int x = band.x1 - box;
+  saveHit = Rect(x, band.top, box, band.height);
+  drawMaskIcon(r, icon_k_bookmarks.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x + (box - icon) / 2,
+               band.top + (band.height - icon) / 2, icon, icon, true, saved ? KaftShade::INK : KaftShade::TERTIARY);
+  drawTitleRow(r, band, title ? title : "", nullptr, true, box + D(r, 8));
+  return true;
+}
+
 // Figma "Library" title row (Kaft home): the logo in a 40 px box at x=8 (not
 // tappable), the name after it, and four 40 px action boxes at the right:
 // add, audio (on the audio home: the Library), settings, frontlight.
@@ -298,6 +312,9 @@ void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* t
   // Audio and the Library are two sides of the home screen: the same place switches between them.
   action(onAudio ? icon_k_library : icon_k_headphones, layout.audio);
 #endif
+#if CROSSPOINT_WIKI
+  if (!layout.onAudio) action(icon_k_wiki, layout.wiki);
+#endif
 #if CROSSPOINT_OFFLINE_MAPS
   if (!layout.onAudio) action(icon_k_map, layout.maps);
 #endif
@@ -305,9 +322,12 @@ void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* t
   kaftGrayFill(r, x, band.top + (band.height - icon) / 2, D(r, 1), icon, DIVIDER_LEVEL);
   x -= D(r, 8);
   action(icon_k_add, layout.add);
-  // Title 4 px after the logo box (x=52), like the back-button title row.
+  // Title 4 px after the logo box (x=52), like the back-button title row. With six icons there is no room for it:
+  // the logo stands alone then, better than a name cut to a letter.
   const int titleX = logoX + box + D(r, 4);
-  drawFit(r, titleX, band.textTop(r, TITLE_FONT), title, x - D(r, 8) - titleX);
+  if (titleX + r.getTextWidth(TITLE_FONT, title, BOLD) <= x) {
+    r.drawText(TITLE_FONT, titleX, band.textTop(r, TITLE_FONT), title, true, BOLD);
+  }
 }
 
 // Bottom band of the Library: 16 px padding around a 40 px control, which takes

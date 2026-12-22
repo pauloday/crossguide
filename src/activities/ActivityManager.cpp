@@ -39,6 +39,7 @@
 #include "util/BmpViewerActivity.h"
 #include "util/FrontlightPanelActivity.h"
 #include "util/FullScreenMessageActivity.h"
+#include "wiki/WikiActivity.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
 
@@ -377,6 +378,17 @@ void ActivityManager::goToMaps() {
   auto activity = makeUniqueNoThrow<OfflineMapActivity>(renderer, mappedInput);
   if (!activity) {
     LOG_ERR("ACT", "OOM: map activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
+#endif
+}
+
+void ActivityManager::goToWiki() {
+#if CROSSPOINT_WIKI
+  auto activity = makeUniqueNoThrow<WikiActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: wiki activity");
     return;
   }
   replaceActivity(std::move(activity));

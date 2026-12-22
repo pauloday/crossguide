@@ -154,6 +154,8 @@ class KaftTheme : public BaseTheme {
   bool drawSearchHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool search,
                         Rect& searchHit) const override;
   bool drawAddHeader(const GfxRenderer& renderer, Rect rect, const char* title, Rect& addHit) const override;
+  bool drawSaveHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool saved,
+                      Rect& saveHit) const override;
   // Library home (KaftHeader.cpp, KaftLibrary.cpp): title row, bottom band, Reading shelf.
   bool hasLibraryHeader() const override { return true; }
   void drawLibraryHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool divider,

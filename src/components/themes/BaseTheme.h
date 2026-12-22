@@ -557,6 +557,11 @@ class BaseTheme {
   virtual bool drawAddHeader(const GfxRenderer&, Rect, const char* /*title*/, Rect& /*addHit*/) const {
     return false;
   }
+  // Designed header with a bookmark box at the right of the title row (wiki articles): ink when `saved`,
+  // else gray. Returns false when the theme has none. `saveHit` is the box to hit-test.
+  virtual bool drawSaveHeader(const GfxRenderer&, Rect, const char* /*title*/, bool /*saved*/, Rect& /*saveHit*/) const {
+    return false;
+  }
   // Library as a home screen (Kaft): a title row with three action boxes
   // (frontlight, add, settings), a segmented control in a band at the bottom
   // where the tab bar sits, and a Reading shelf above that band. The activity
@@ -569,6 +574,7 @@ class BaseTheme {
     Rect audio;    // switches between the Library and the audio home; empty without audio
     bool onAudio = false;  // in: which of the two this is
     Rect maps;  // empty without CROSSPOINT_OFFLINE_MAPS
+    Rect wiki;  // empty without CROSSPOINT_WIKI
   };
   virtual bool hasLibraryHeader() const { return false; }
   // `divider`: the line under the title row (the lists have it, Reading not).
