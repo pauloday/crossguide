@@ -568,6 +568,7 @@ class BaseTheme {
     Rect settings;
     Rect audio;    // switches between the Library and the audio home; empty without audio
     bool onAudio = false;  // in: which of the two this is
+    Rect maps;  // empty without CROSSPOINT_OFFLINE_MAPS
   };
   virtual bool hasLibraryHeader() const { return false; }
   // `divider`: the line under the title row (the lists have it, Reading not).

@@ -290,13 +290,16 @@ void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* t
     hit = Rect(x, band.top, box, band.height);
     drawMaskArt(r, art, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
   };
-  // Control panel on the far right, where the reader's header has it; then settings, a
+  // Control panel on the far right, where the reader's header has it; then settings, maps, a
   // divider (1 x 24 px with 8 px either side, Figma "Header" actions) and add books.
   action(icon_k_frontlight, layout.frontlight);
   action(icon_k_settings, layout.settings);
 #if CROSSFADE_AUDIO
   // Audio and the Library are two sides of the home screen: the same place switches between them.
   action(onAudio ? icon_k_library : icon_k_headphones, layout.audio);
+#endif
+#if CROSSPOINT_OFFLINE_MAPS
+  if (!layout.onAudio) action(icon_k_map, layout.maps);
 #endif
   x -= D(r, 8) + D(r, 1);
   kaftGrayFill(r, x, band.top + (band.height - icon) / 2, D(r, 1), icon, DIVIDER_LEVEL);

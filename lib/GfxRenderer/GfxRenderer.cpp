@@ -1308,6 +1308,70 @@ void GfxRenderer::drawPixel(const int x, const int y, const bool state) const {
   }
 }
 
+bool GfxRenderer::isPixelInked(const int x, const int y) const {
+  if (frameBuffer == nullptr || _stripActive) return false;
+  int phyX = 0;
+  int phyY = 0;
+  rotateCoordinates(orientation, x, y, &phyX, &phyY, panelWidth, panelHeight);
+  if (phyX < 0 || phyX >= panelWidth || phyY < 0 || phyY >= panelHeight) return false;
+  return (frameBuffer[static_cast<uint32_t>(phyY) * panelWidthBytes + phyX / 8] & (0x80u >> (phyX & 7))) == 0;
+}
+
+bool GfxRenderer::renderTextMask(const int fontId, const char* text, const EpdFontFamily::Style style, uint8_t* bits,
+                                 const int strideBits, const int maxW, const int maxH, int& outW, int& outH) const {
+  outW = 0;
+  outH = 0;
+  if (text == nullptr || *text == '\0' || bits == nullptr) return false;
+  const PhysicalScope physical(*this);
+  const int resolvedFontId = resolveTextFontId(fontId, text, style);
+  const auto fontIt = fontMap.find(resolvedFontId);
+  if (fontIt == fontMap.end()) return false;
+  const EpdFontFamily& font = fontIt->second;
+  std::string visual;
+  const VisualText shown =
+      resolveVisualText(text, visual, BidiUtils::BidiBaseDir::AUTO, fontMap, resolvedFontId, style);
+  if (shown.shaped) return false;
+
+  const int width = getTextWidth(fontId, text, style);
+  const int height = getLineHeight(resolvedFontId);
+  if (width <= 0 || height <= 0 || width > maxW || height > maxH) return false;
+  if (resolvedFontId != fontId || font.hasGlyphFallback()) {
+    ensureSdGlyphsResident(resolvedFontId, shown.text, style, false);
+  }
+  memset(bits, 0, static_cast<size_t>((strideBits * maxH + 7) / 8));
+
+  const int baseline = getFontAscenderSize(resolvedFontId);
+  int32_t penFP = 0;  // 12.4 fixed point
+  const auto* cursor = reinterpret_cast<const uint8_t*>(shown.text);
+  while (const uint32_t cp = utf8NextCodepoint(&cursor)) {
+    EpdGlyph scratch;
+    GlyphBitmapSource source;
+    const EpdGlyph* glyph = font.getGlyph(cp, scratch, style, &source);
+    if (!glyph) continue;
+    const int left = fp4::toPixel(penFP) + glyph->left;
+    const int top = baseline - glyph->top;
+    penFP += glyph->advanceX;
+    const uint8_t* bitmap = source.index == GlyphBitmapSource::SOLID ? nullptr : getGlyphBitmap(source, glyph);
+    if (!bitmap) continue;
+    for (int gy = 0; gy < glyph->height; ++gy) {
+      for (int gx = 0; gx < glyph->width; ++gx) {
+        const int pos = gy * glyph->width + gx;
+        // 2-bit coverage: ink from half covered, so small rotated text keeps its counters open.
+        const bool ink = source.font->is2Bit ? ((bitmap[pos >> 2] >> ((3 - (pos & 3)) * 2)) & 0x3) >= 2
+                                             : ((bitmap[pos >> 3] >> (7 - (pos & 7))) & 1) != 0;
+        const int x = left + gx;
+        const int y = top + gy;
+        if (!ink || x < 0 || y < 0 || x >= width || y >= height) continue;
+        const int bit = y * strideBits + x;
+        bits[bit >> 3] |= static_cast<uint8_t>(1u << (bit & 7));
+      }
+    }
+  }
+  outW = width;
+  outH = height;
+  return true;
+}
+
 int GfxRenderer::getTextWidth(const int fontId, const char* text, const EpdFontFamily::Style style,
                               const BidiUtils::BidiBaseDir baseDir) const {
   if (uiScaleActive_) {
