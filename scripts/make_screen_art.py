@@ -139,6 +139,7 @@ KAFT_ICONS = [
     ("icon_k_play_mask", "play"),
     ("icon_k_time_mask", "time"),
     ("icon_k_image_mask", "image"),
+    ("icon_k_map_mask", "map"),
     # Button mapping: row badges (dark ink) and the secondary-gray badges drawn on the device and the badges drawn on the device.
     ("icon_k_badge1_mask", "badge-1"),
     ("icon_k_badge2_mask", "badge-2"),

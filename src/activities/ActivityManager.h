@@ -88,6 +88,7 @@ class ActivityManager {
   void goToUsbDrive();
   // openSection jumps straight into one group (End = the section list).
   void goToSettings(SettingsSection openSection = SettingsSection::End);
+  void goToMaps();
   void goToFileBrowser(std::string path = {});
   void goToLibrary();
   void goToBrowser();

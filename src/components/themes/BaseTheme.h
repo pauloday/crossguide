@@ -555,6 +555,7 @@ class BaseTheme {
     Rect frontlight;
     Rect add;
     Rect settings;
+    Rect maps;  // empty without CROSSPOINT_OFFLINE_MAPS
   };
   virtual bool hasLibraryHeader() const { return false; }
   // `divider`: the line under the title row (the lists have it, Reading not).

@@ -472,6 +472,8 @@ class GfxRenderer {
     clipBottom_ = y + height;
   }
   void drawPixel(int x, int y, bool state = true) const;
+  // Whether the framebuffer pixel is black. Panel pixels: call it inside a PhysicalScope.
+  bool isPixelInked(int x, int y) const;
   // Draw glyph ink with clipping and orientation resolved once per glyph.
   void drawGlyphBitmap(const uint8_t* bitmap, int width, int height, const glyphBitmap::Frame& frame, bool twoBit,
                        RenderMode mode, bool state) const;
@@ -655,6 +657,12 @@ class GfxRenderer {
   /// truncated with an ellipsis (U+2026).
   std::vector<std::string> wrappedText(int fontId, const char* text, int maxWidth, int maxLines,
                                        EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
+
+  // Rasterizes one line of text into a 1-bit mask, bit (y * strideBits + x), LSB first, for a
+  // caller that places the pixels itself (map labels at any angle). Panel pixels, no kerning.
+  // False, with the mask undefined, when the text does not fit maxW x maxH or needs Indic shaping.
+  bool renderTextMask(int fontId, const char* text, EpdFontFamily::Style style, uint8_t* bits, int strideBits, int maxW,
+                      int maxH, int& outW, int& outH) const;
 
   // Helper for drawing rotated text (90 degrees clockwise, for side buttons)
   void drawTextRotated90CW(int fontId, int x, int y, const char* text, bool black = true,

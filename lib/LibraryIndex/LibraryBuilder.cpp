@@ -223,6 +223,13 @@ bool isLibrarySkipped(const std::string_view path, bool isNormalizedPath = false
   for (const auto root : ROOTS) {
     if (equalsLowerAscii(name, root)) return true;
   }
+  // Thousands of map tiles (src/activities/map); books beside them in /maps still count.
+  constexpr std::string_view MAP_TILES = "maps/base";
+  const std::string_view head = relativePath.substr(0, MAP_TILES.size());
+  if (equalsLowerAscii(head, MAP_TILES) &&
+      (relativePath.size() == MAP_TILES.size() || relativePath[MAP_TILES.size()] == '/')) {
+    return true;
+  }
   return false;
 }
 

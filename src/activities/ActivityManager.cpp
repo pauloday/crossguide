@@ -25,6 +25,7 @@
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "library/LibraryListActivity.h"
+#include "map/OfflineMapActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
 #include "plugins/PluginCatalogActivity.h"
@@ -359,6 +360,17 @@ void ActivityManager::goToUsbDrive() {
 
 void ActivityManager::goToSettings(const SettingsSection openSection) {
   replaceActivity(std::make_unique<SettingsListActivity>(renderer, mappedInput, openSection));
+}
+
+void ActivityManager::goToMaps() {
+#if CROSSPOINT_OFFLINE_MAPS
+  auto activity = makeUniqueNoThrow<OfflineMapActivity>(renderer, mappedInput);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: map activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
+#endif
 }
 
 void ActivityManager::goToFileBrowser(std::string path) {

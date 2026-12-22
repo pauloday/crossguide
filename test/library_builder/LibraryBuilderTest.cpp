@@ -123,6 +123,15 @@ TEST(LibraryBookFileTest, RejectsResourceRootsButNotNestedNamesOrSubstrings) {
   EXPECT_FALSE(isLibraryBookFile("/DICTIONARIES/nested/book.epub"));
 }
 
+TEST(LibraryBookFileTest, RejectsMapTilesButNotBooksBesideThem) {
+  EXPECT_FALSE(isLibraryBookFile("/maps/base/13/4264/notes.txt"));
+  EXPECT_FALSE(isLibraryBookFile("/Maps/BASE/book.epub"));
+  EXPECT_FALSE(isLibraryBookFile("/maps/areas/Monaco.area"));
+  EXPECT_TRUE(isLibraryBookFile("/maps/atlas.epub"));
+  EXPECT_TRUE(isLibraryBookFile("/maps/baseline/book.epub"));
+  EXPECT_TRUE(isLibraryBookFile("/books/maps/base/book.epub"));
+}
+
 TEST(LibraryBookFileTest, ResourceRootsUseAsciiCaseInsensitiveMatching) {
   for (const auto* name : {"FoNtS", "DiCtIoNaRiEs", "PlUgInS", "SlEeP", "SlEeP-OvErLaY"}) {
     const std::string root = std::string("/") + name;

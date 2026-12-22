@@ -114,6 +114,36 @@ add_subdirectory(plugin_picker_layout)
 add_subdirectory(protected_paths)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+# The map headers generated from data/mapstyle.json (PlatformIO runs the same two scripts).
+set(MAPSTYLE_JSON "${REPO_ROOT}/data/mapstyle.json")
+set(MAP_MODE_MASK_DEFAULTS "${REPO_ROOT}/src/activities/map/MapModeMaskDefaults.h")
+set(MAP_STYLE_DEFAULTS "${REPO_ROOT}/src/activities/map/MapStyleDefaults.h")
+
+add_custom_command(
+  OUTPUT "${MAP_MODE_MASK_DEFAULTS}"
+  COMMAND ${Python3_EXECUTABLE} "${REPO_ROOT}/scripts/gen_mode_masks.py" "${MAPSTYLE_JSON}" "${MAP_MODE_MASK_DEFAULTS}"
+  DEPENDS "${MAPSTYLE_JSON}" "${REPO_ROOT}/scripts/gen_mode_masks.py"
+          "${REPO_ROOT}/scripts/mapstyle_variants.py"
+  COMMENT "gen_mode_masks.py: mode class masks from mapstyle.json"
+  VERBATIM
+)
+
+add_custom_command(
+  OUTPUT "${MAP_STYLE_DEFAULTS}"
+  COMMAND ${Python3_EXECUTABLE} "${REPO_ROOT}/scripts/gen_mapstyle.py" "${MAPSTYLE_JSON}" "${MAP_STYLE_DEFAULTS}"
+  DEPENDS "${MAPSTYLE_JSON}" "${REPO_ROOT}/scripts/gen_mapstyle.py"
+          "${REPO_ROOT}/scripts/mapstyle_variants.py"
+  COMMENT "gen_mapstyle.py: MapStyle from mapstyle.json"
+  VERBATIM
+)
+
+add_custom_target(map_generated_headers DEPENDS "${MAP_MODE_MASK_DEFAULTS}" "${MAP_STYLE_DEFAULTS}")
+
+add_subdirectory(map_labels)
+add_subdirectory(map_style_table)
+add_subdirectory(offline_maps)
+
 add_test(NAME VectorFontIdentity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_vector_font_identity.py)
 add_test(NAME ImageOps COMMAND ${CMAKE_COMMAND} -E env "CXX=${CMAKE_CXX_COMPILER}"
   "CXX_COMPILER_ARG1=${CMAKE_CXX_COMPILER_ARG1}"
