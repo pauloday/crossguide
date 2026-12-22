@@ -137,6 +137,7 @@ void AudioFindActivity::fillRow(const int index, Row& row) {
         row.title = titles[index];
         if (index == LANGUAGE) row.value = region_;
       }
+      if (row.value.empty()) row.trailing = UIIcon::NextTertiary;
       return;
     case List::Topics:
       row.title = podcasts() ? categoryName(index) : librivox::genreShown(librivox::topGenre(index));
@@ -344,12 +345,17 @@ void AudioFindActivity::work() {
   run(what);
   busy_ = false;
   next_ = Ask::None;
-  if (statusOn_) {
-    statusline::clear();
-    statusOn_ = false;
-  }
+  endStatus();
   requestUpdate();
   if (cancel_ && (what == Ask::Results)) onBackButton();
+}
+
+// Before a sheet or a note goes up: the sheet keeps the frame under it, and a note would be cleared with the wait.
+void AudioFindActivity::endStatus() {
+  if (!statusOn_) return;
+  statusline::clear();
+  statusOn_ = false;
+  requestUpdateAndWait();
 }
 
 bool AudioFindActivity::cancelled() {
@@ -380,17 +386,20 @@ void AudioFindActivity::run(const Ask what) {
           RenderLock lock(*this);
           memcpy(shows_.at(picked_).feedUrl, one.at(0).feedUrl, sizeof(shows_.at(picked_).feedUrl));
         }
+        endStatus();
         showPodcast(picked_);
       }
       break;
     }
     case Ask::Book:
       ok = fetchBook();
+      endStatus();
       if (ok) offerBook();
       break;
     default:
       return;
   }
+  endStatus();
   if (!ok && !cancel_) say(tr(STR_AUDIO_NO_ANSWER));
 }
 
@@ -487,13 +496,20 @@ void AudioFindActivity::offerBook() {
   char length[48];
   audioui::length(book_->seconds * 1000u, length, sizeof(length));
   std::string text = std::string(book_->author) + " \xC2\xB7 " + length + " \xC2\xB7 " + size;
-  if (book_->about[0]) text += "\n" + shortened(book_->about);
+  if (book_->about[0]) text += ". " + shortened(book_->about);
   const char* options[] = {tr(STR_PODCAST_DOWNLOAD), tr(STR_CANCEL)};
   popup.showMessage(book_->title, text.c_str(), options, 2, -1, [this](const int choice) {
     if (choice != 0) return;
     auto transfer = makeUniqueNoThrow<AudioTransferActivity>(renderer, mappedInput, tr(STR_APP_AUDIOBOOKS),
                                                              audiojobs::downloadBook(book_));
-    if (transfer) startActivityForResult(std::move(transfer), [this](const ActivityResult&) { requestUpdate(); });
+    if (!transfer) return;
+    startActivityForResult(std::move(transfer), [this](const ActivityResult& result) {
+      if (result.isCancelled) {
+        requestUpdate();
+      } else {
+        say(tr(STR_DOWNLOAD_COMPLETE));
+      }
+    });
   });
 }
 
@@ -501,7 +517,7 @@ void AudioFindActivity::showPodcast(const int index) {
   const dir::Found& show = shows_.at(index);
   std::string text = show.author;
   if (show.genre[0]) text += (text.empty() ? "" : " \xC2\xB7 ") + std::string(show.genre);
-  if (const char* about = shows_.about(index); about && about[0]) text += "\n" + shortened(about);
+  if (const char* about = shows_.about(index); about && about[0]) text += ". " + shortened(about);
   const char* options[] = {tr(STR_PODCAST_SUBSCRIBE), tr(STR_CANCEL)};
   popup.showMessage(show.name, text.c_str(), options, 2, -1, [this, index](const int choice) {
     if (choice == 0) subscribe(index);

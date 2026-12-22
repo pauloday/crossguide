@@ -36,12 +36,12 @@ void AudioTransferActivity::connect() {
   auto wifi = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput);
   if (!wifi) {
     LOG_ERR("AUDIO", "OOM: Wi-Fi selection");
-    finish();
+    giveUp();
     return;
   }
   startActivityForResult(std::move(wifi), [this](const ActivityResult& result) {
     if (result.isCancelled || !audionet::connected()) {
-      finish();
+      giveUp();
       return;
     }
     state_ = State::Ready;
@@ -65,7 +65,11 @@ void AudioTransferActivity::loop() {
       onGoHome();
       return;
     }
-    if (run.endTitle.empty() || cancel_) {
+    if (cancel_) {
+      giveUp();
+      return;
+    }
+    if (run.endTitle.empty()) {
       finish();
       return;
     }
@@ -78,7 +82,15 @@ void AudioTransferActivity::loop() {
     requestUpdate();
     return;
   }
-  if (state_ == State::Ended && statusConfirmInput(renderer, mappedInput) != StatusConfirm::None) finish();
+  if (state_ == State::Ended && statusConfirmInput(renderer, mappedInput) != StatusConfirm::None) giveUp();
+}
+
+// Stopped or failed: the screen before hears that nothing (or not all) came.
+void AudioTransferActivity::giveUp() {
+  ActivityResult result;
+  result.isCancelled = true;
+  setResult(std::move(result));
+  finish();
 }
 
 void AudioTransferActivity::pump() {

@@ -53,6 +53,7 @@ class AudioTransferActivity final : public Activity {
   enum class State : uint8_t { Connecting, Ready, Running, Ended };
   void connect();
   void pump();
+  void giveUp();
 
   audionet::Session session_;
   std::string header_;
