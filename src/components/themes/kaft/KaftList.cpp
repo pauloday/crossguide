@@ -27,6 +27,7 @@ int D(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 constexpr int ROW = 56;       // single-line row, without its divider
 constexpr int PAD = 16;       // around the row's content
 constexpr int ICON = 24;
+constexpr int SHORT_VALUE = 56;  // a value up to this wide is never cut
 constexpr int ICON_GAP = 12;  // icon to text, title to value
 constexpr int TITLE_BOX = 24;  // title line of a row with a description
 constexpr int DESC_LINE = 20;
@@ -424,9 +425,13 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     const int font = spec.valueMedium ? UI_VALUE_FONT_ID : FONT;
     const auto style = spec.valueMedium ? BOLD : EpdFontFamily::REGULAR;
     const int valueH = r.getLineHeight(font);
-    // A long value gives way to the title: cut with an ellipsis, never drawn over it.
+    // A long value gives way to the title: cut with an ellipsis, never drawn over it. A short one (a time, a count)
+    // stays whole and the title is cut instead.
     const int room = textRight - textX - r.getTextWidth(FONT, spec.title, BOLD) - D(r, ICON_GAP);
-    const std::string shown = r.truncatedText(font, spec.value, std::max(room, 0), style);
+    const int whole = r.getTextWidth(font, spec.value, style);
+    const std::string shown = whole <= D(r, SHORT_VALUE)
+                                  ? std::string(spec.value)
+                                  : r.truncatedText(font, spec.value, std::max(room, 0), style);
     const int w = r.getTextWidth(font, shown.c_str(), style);
     const int x = textRight - w;
     // On the title line: the whole row, or the first line of a row with a description.

@@ -5,7 +5,17 @@
 #include "LeLc3.h"
 
 #include <Arduino.h>
+#if !CROSSFADE_AUDIO_CLASSIC
 #include <lc3.h>
+#else
+// Classic Bluetooth takes PCM and encodes SBC itself (src/btaudio), so nothing here ever runs. No encoder: init() is
+// refused, and liblc3 with its 80 KB of tables stays out of the app.
+using lc3_encoder_t = void*;
+constexpr int LC3_PCM_FORMAT_S16 = 0;
+static unsigned lc3_encoder_size(int, int) { return 0; }
+static lc3_encoder_t lc3_setup_encoder(int, int, int, void*) { return nullptr; }
+static int lc3_encode(lc3_encoder_t, int, const int16_t*, int, int, uint8_t*) { return -1; }
+#endif
 
 #include <atomic>
 #include <cmath>

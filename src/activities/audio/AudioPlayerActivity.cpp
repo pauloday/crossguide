@@ -29,7 +29,6 @@ namespace {
 
 // Design px.
 constexpr int SIDE = 24;
-constexpr int COVER_SMALL = 176;  // with a long title or a chapter line
 constexpr int BAR_HEIGHT = 8;
 constexpr int TRANSPORT_HEIGHT = 56;
 constexpr int PLAY_SIZE = 56;
@@ -414,7 +413,10 @@ void AudioPlayerActivity::render(RenderLock&&) {
                                                                EpdFontFamily::BOLD).size());
   const int textHeight = titleLines * d(24) + (np.artist[0] ? d(20) : 0) + (extra[0] ? d(20) : 0);
   const int room = barTop - d(12) - top;
-  const int side = room - textHeight - d(24) >= d(audioart::PLAYER) ? audioart::PLAYER : COVER_SMALL;
+  int side = audioart::PLAYER_LEAST;
+  for (const int larger : {audioart::PLAYER_SMALL, audioart::PLAYER}) {
+    if (room - textHeight - d(20) >= d(larger)) side = larger;
+  }
   int y = top + std::max(d(8), (room - textHeight - d(12) - d(side)) / 2);
   char path[128];
   const auto cover = audioart::find(renderer, np.cover, side, covers_, path, sizeof(path));

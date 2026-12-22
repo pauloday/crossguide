@@ -61,6 +61,7 @@ class AudioFindActivity final : public AudioRowsActivity {
   void subscribe(int index);
   void offerBook();
   void say(const char* text);
+  void endStatus();
   void loadRegion();
   void saveRegion();
 
