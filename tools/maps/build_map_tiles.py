@@ -372,7 +372,7 @@ def name_bytes(name):
 
 
 def street_labels(roads):
-    """One (x, y, dx, dy, run, class, name) per about 400 m of each named street."""
+    """One (x, y, dx, dy, run, class, name) per about 120 m of each named street."""
     by_name = defaultdict(list)
     for line, cls, _, name in roads:
         if name:
@@ -381,7 +381,7 @@ def street_labels(roads):
     for (name, cls), parts in by_name.items():
         merged = linemerge(parts) if len(parts) > 1 else parts[0]
         for line in lines(merged):
-            count = max(1, int(line.length / 400))
+            count = max(1, int(line.length / 120))
             for i in range(count):
                 best = straight_run(line, line.length * i / count, line.length * (i + 1) / count)
                 if best:

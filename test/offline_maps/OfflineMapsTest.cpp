@@ -24,6 +24,7 @@
 #include "MapTileGrid.h"
 #include "MapTileSource.h"
 #include "MapViewport.h"
+#include "MapZoom.h"
 
 namespace fs = std::filesystem;
 
@@ -140,13 +141,21 @@ TEST(OfflineMaps, DrawsARealTile) {
   EXPECT_GT(frame.canvas.lines, 0);
 }
 
-TEST(OfflineMaps, EveryRungFitsTheTileLimitAtModerateLatitudes) {
-  for (int step = 0; step < MapViewport::kZoomStepCount; ++step) {
+TEST(OfflineMaps, EveryLevelFitsTheEngineLimits) {
+  for (int level = 0; level < MapZoom::COUNT; ++level) {
+    const uint8_t z = MapViewport::zoomStepAt(MapZoom::at(level).rung).z;
     for (const double lat : {0.0, 35.0, 48.0, 52.0}) {
+      const double mpp = MapZoom::mercPerPx(level, lat) / UI_SCALE;
       MapProjection projection;
-      projection.reset(lat, 5.0, SCREEN_W / 2, SCREEN_H / 2, 0, MapViewport::mppMercFor(step, lat) / UI_SCALE);
-      const auto range = MapViewport::tileRangeFor(projection, MapViewport::zoomStepAt(step).z, SCREEN_W, SCREEN_H);
-      EXPECT_LE(range.count(), MapViewport::kMaxTiles) << "step " << step << " lat " << lat;
+      projection.reset(lat, 5.0, SCREEN_W / 2, SCREEN_H / 2, 0, mpp);
+      const auto range = MapViewport::tileRangeFor(projection, z, SCREEN_W, SCREEN_H);
+      EXPECT_LE(range.count(), MapViewport::kMaxTiles) << "level " << level << " lat " << lat;
+      // The far corner of a tile that only just reaches the screen.
+      const double tilePx = 2 * 20037508.342789244 / (1u << z) / mpp;
+      EXPECT_LT(tilePx + SCREEN_H + MapViewport::kMarginPx, 32767.0) << "level " << level << " lat " << lat;
+    }
+    if (level > 0) {
+      EXPECT_GT(MapZoom::at(level).mpp, MapZoom::at(level - 1).mpp);
     }
   }
 }

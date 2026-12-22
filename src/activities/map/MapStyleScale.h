@@ -72,3 +72,9 @@ inline MapStyle scaleMapStyle(const MapStyle& source, const float scale) {
   // The point (POI) and position marker fields are left alone: this screen draws neither.
   return s;
 }
+
+// Widens streets only; casings (the outline each side) and everything else keep their size.
+inline void widenMapRoads(MapStyle& s, const float scale) {
+  for (uint8_t& width : s.roadWidthPx) width = scaleMapPx(width, scale);
+  for (MapRoadFlagRule& rule : s.roadFlagRules) rule.widthPx = scaleMapPx(rule.widthPx, scale);
+}

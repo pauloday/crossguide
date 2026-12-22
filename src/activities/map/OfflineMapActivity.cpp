@@ -15,6 +15,7 @@
 #include "MapRenderer.h"
 #include "MapStyleScale.h"
 #include "MapStyleTable.h"
+#include "MapZoom.h"
 #include "components/MaskIcon.h"
 #include "components/StatusMessage.h"
 #include "components/UITheme.h"
@@ -105,7 +106,7 @@ void OfflineMapActivity::moveTo(const View& target) {
   View view = target;
   view.mercX = std::clamp(view.mercX, -MERC_LIMIT, MERC_LIMIT);
   view.mercY = std::clamp(view.mercY, -MERC_LIMIT, MERC_LIMIT);
-  view.step = std::clamp(view.step, 0, MapViewport::kZoomStepCount - 1);
+  view.step = std::clamp(view.step, 0, MapZoom::COUNT - 1);
   // Mercator stretches towards the poles, so the widest rungs would need more tiles than the engine
   // tracks there.
   MapProjection projection;
@@ -121,7 +122,7 @@ void OfflineMapActivity::moveTo(const View& target) {
 void OfflineMapActivity::changeZoom(const int delta) {
   View view = currentView();
   const int before = view.step;
-  view.step = std::clamp(view.step + delta, 0, MapViewport::kZoomStepCount - 1);
+  view.step = std::clamp(view.step + delta, 0, MapZoom::COUNT - 1);
   if (view.step != before) moveTo(view);
 }
 
@@ -202,7 +203,7 @@ void OfflineMapActivity::loop() {
     double lat = 0.0;
     double lon = 0.0;
     MapProjection::mercToLonLat(view.mercX, view.mercY, lat, lon);
-    const double mercPerPx = MapViewport::mppMercFor(view.step, lat);  // per logical pixel
+    const double mercPerPx = MapZoom::mercPerPx(view.step, lat);  // per logical pixel
     view.mercX -= dx * mercPerPx;
     view.mercY += dy * mercPerPx;
     moveTo(view);
@@ -253,8 +254,8 @@ MapViewport::TileRange OfflineMapActivity::project(const View& view, MapProjecti
   const Rect area = toPanel(mapArea());
   projection.reset(lat, lon, static_cast<int16_t>(area.x + area.width / 2),
                    static_cast<int16_t>(area.y + area.height / 2), 0,
-                   MapViewport::mppMercFor(view.step, lat) / renderer.uiScale());
-  return MapViewport::tileRangeFor(projection, MapViewport::zoomStepAt(view.step).z, area.x + area.width,
+                   MapZoom::mercPerPx(view.step, lat) / renderer.uiScale());
+  return MapViewport::tileRangeFor(projection, MapViewport::zoomStepAt(MapZoom::at(view.step).rung).z, area.x + area.width,
                                    area.y + area.height);
 }
 
@@ -262,7 +263,9 @@ void OfflineMapActivity::drawMap(const View& view) {
   Engine& e = *engine_;
   const Rect area = toPanel(mapArea());
   const MapViewport::TileRange range = project(view, e.projection);
-  e.style = scaleMapStyle(mapStyleFor(MAP_LOOK, view.step), renderer.uiScale());
+  const MapZoom::Level& zoom = MapZoom::at(view.step);
+  e.style = scaleMapStyle(mapStyleFor(MAP_LOOK, zoom.rung), renderer.uiScale());
+  widenMapRoads(e.style, zoom.lineScale);
   // The style allows for a rider's glance at a small screen; this one is for reading.
   if (e.style.roadLabelMax > 0) e.style.roadLabelMax = MAX_STREET_NAMES;
 
@@ -278,7 +281,7 @@ void OfflineMapActivity::drawMap(const View& view) {
   MapViewState state;
   state.markerX = static_cast<int16_t>(area.x + area.width / 2);
   state.markerY = static_cast<int16_t>(area.y + area.height / 2);
-  state.zoomStep = static_cast<uint8_t>(view.step);
+  state.zoomStep = zoom.rung;
 
   MapTileSource::Config config;
   config.rootDir = MapRegions::ROOT;
@@ -287,7 +290,7 @@ void OfflineMapActivity::drawMap(const View& view) {
   config.row0 = range.row0;
   config.col1 = range.col1;
   config.row1 = range.row1;
-  config.classMask = MapModeMasks{}.forMode(MAP_LOOK, view.step);
+  config.classMask = MapModeMasks{}.forMode(MAP_LOOK, zoom.rung);
   config.screenWidth = static_cast<int16_t>(area.x + area.width);
   config.screenHeight = static_cast<int16_t>(area.y + area.height);
   config.rejectMarginPx = mapStyleMaxStrokePx(e.style);
@@ -324,7 +327,7 @@ void OfflineMapActivity::drawButtons() const {
     const int x = r.x + (r.width - icon) / 2;
     const int y = r.y + (r.height - icon) / 2;
     const bool atLimit = (button == BUTTON_ZOOM_IN && view.step == 0) ||
-                         (button == BUTTON_ZOOM_OUT && view.step == MapViewport::kZoomStepCount - 1);
+                         (button == BUTTON_ZOOM_OUT && view.step == MapZoom::COUNT - 1);
     if (atLimit) {
       drawMaskIcon(renderer, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, icon, icon, true, 5);
     } else {
@@ -335,7 +338,7 @@ void OfflineMapActivity::drawButtons() const {
 
 void OfflineMapActivity::drawScaleAndCredit(const View& view, const Rect& credit, const Rect& scale) const {
   const int pad = designToLogical(renderer, 4);
-  const double metresPerPx = MapViewport::zoomStepAt(view.step).mpp;  // per logical pixel
+  const double metresPerPx = MapZoom::at(view.step).mpp;  // per logical pixel
   const int metres = niceDistance(designToLogical(renderer, SCALE_MAX_WIDTH) * metresPerPx);
   const int bar = static_cast<int>(std::lround(metres / metresPerPx));
   char text[16];

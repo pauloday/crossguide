@@ -12,6 +12,7 @@
 #include "MapStyle.h"
 #include "MapTileSource.h"
 #include "MapViewport.h"
+#include "MapZoom.h"
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
 
@@ -30,11 +31,11 @@ class OfflineMapActivity final : public Activity {
   void render(RenderLock&&) override;
 
  private:
-  // The place at the middle of the map (Web Mercator metres) and the zoom rung, 0 = closest.
+  // The place at the middle of the map (Web Mercator metres) and the zoom level (MapZoom.h), 0 = closest.
   struct View {
     double mercX = 0.0;
     double mercY = 0.0;
-    int step = 1;
+    int step = MapZoom::START;
   };
   enum Button { BUTTON_AREAS, BUTTON_ZOOM_IN, BUTTON_ZOOM_OUT, BUTTON_COUNT };
 
