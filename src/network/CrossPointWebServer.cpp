@@ -823,6 +823,13 @@ void CrossPointWebServer::scanFiles(const char* path, const std::function<void(F
     }
 
     if (!shouldHide) {
+      String full = path;
+      if (!full.endsWith("/")) full += "/";
+      full += fileName;
+      shouldHide = protectedpaths::isSensitivePath(full.c_str());
+    }
+
+    if (!shouldHide) {
       FileInfo info;
       info.name = fileName;
       info.isDirectory = file.isDirectory();

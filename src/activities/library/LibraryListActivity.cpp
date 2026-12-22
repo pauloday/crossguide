@@ -1834,6 +1834,12 @@ bool LibraryListActivity::handleKaftInput() {
     haptic_feedback::touchAction();
     return true;
   }
+  if (hit(header.audio)) {
+    app.clearTapFlash();
+    activityManager.goToAudio();
+    haptic_feedback::touchAction();
+    return true;
+  }
   if (hit(header.settings)) {
     app.clearTapFlash();
     activityManager.goToSettings();

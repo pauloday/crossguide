@@ -16,6 +16,9 @@
 #include "HapticFeedback.h"
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
+#include "SilentRestart.h"
+#include "audio/AudioHomeActivity.h"
+#include "audio/AudioService.h"
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
@@ -346,6 +349,13 @@ void ActivityManager::goToJoinNetwork() {
 
 void ActivityManager::goToUsbDrive() {
 #if FREEINK_CAP_USB_MSC
+#if CROSSFADE_AUDIO
+  // Earphones have used the USB port as a host: only a restart gives it back to a computer.
+  if (audioservice::releaseForUsbDrive()) {
+    silentRestartToUsbDrive();
+    return;
+  }
+#endif
   auto activity = makeUniqueNoThrow<UsbDriveActivity>(renderer, mappedInput);
   if (!activity) {
     LOG_ERR("ACT", "OOM: USB Drive activity");
@@ -372,6 +382,19 @@ void ActivityManager::goToLibrary() {
     return;
   }
   replaceActivity(std::move(activity));
+}
+
+void ActivityManager::goToAudio(const bool openPlayer) {
+#if CROSSFADE_AUDIO
+  auto activity = makeUniqueNoThrow<AudioHomeActivity>(renderer, mappedInput, openPlayer);
+  if (!activity) {
+    LOG_ERR("ACT", "OOM: audio activity");
+    return;
+  }
+  replaceActivity(std::move(activity));
+#else
+  (void)openPlayer;
+#endif
 }
 
 void ActivityManager::goToBrowser() {

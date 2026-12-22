@@ -39,7 +39,15 @@ Peer peerOf(const char* addr, const char* name) { return Peer{addr, name}; }
 }  // namespace
 
 bool compiledIn() { return true; }
+#if CROSSFADE_AUDIO_LE
+}  // namespace bleturner::port
+// One radio, two users: true while Bluetooth audio (src/btaudio) holds or wants it. The page turner does not start then.
+extern "C" bool crossfadeLeRadioClaimed(void);
+namespace bleturner::port {
+bool begin() { return !crossfadeLeRadioClaimed() && hid().begin("FreeInk"); }
+#else
 bool begin() { return hid().begin("FreeInk"); }
+#endif
 bool end(const uint32_t timeoutMs) { return hid().end(timeoutMs); }
 bool running() { return hid().isRunning(); }
 bool stopping() { return hid().isStopping(); }

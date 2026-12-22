@@ -238,11 +238,12 @@ void WebDAVHandler::handlePropfind(WebServer& s) {
         }
       }
 
-      if (!shouldHide) {
-        String childPath = path;
-        if (!childPath.endsWith("/")) childPath += "/";
-        childPath += fileName;
+      String childPath = path;
+      if (!childPath.endsWith("/")) childPath += "/";
+      childPath += fileName;
+      if (!shouldHide) shouldHide = protectedpaths::isSensitivePath(childPath.c_str());
 
+      if (!shouldHide) {
         if (file.isDirectory()) {
           sendPropEntry(s, childPath, true, 0, FIXED_DATE);
         } else {

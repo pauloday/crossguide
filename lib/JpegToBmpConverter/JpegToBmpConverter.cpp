@@ -1,5 +1,9 @@
 #include "JpegToBmpConverter.h"
 
+#ifdef BOARD_HAS_PSRAM
+#include <esp_heap_caps.h>
+#endif
+
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <JPEGDEC.h>
@@ -247,7 +251,15 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   const bool gray8 = CROSSPOINT_GRAY_UI && gray8Requested;
   LOG_DBG("JPG", "Converting JPEG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);
 
-  if (ESP.getFreeHeap() < MIN_FREE_HEAP) {
+#ifdef BOARD_HAS_PSRAM
+  // The decoder and its row buffers come from PSRAM, so the internal heap (which streaming audio also uses) only
+  // needs a small reserve.
+  const bool psramRoom = heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >= 256 * 1024 &&
+                         heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >= 12 * 1024;
+#else
+  constexpr bool psramRoom = false;
+#endif
+  if (!psramRoom && ESP.getFreeHeap() < MIN_FREE_HEAP) {
     LOG_ERR("JPG", "Not enough heap for JPEG decoder (%u free, need %u)", ESP.getFreeHeap(), MIN_FREE_HEAP);
     return false;
   }
@@ -277,7 +289,13 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
   constexpr int MAX_IMAGE_WIDTH = 2048;
   constexpr int MAX_IMAGE_HEIGHT = 3072;
 
-  if (srcWidth <= 0 || srcHeight <= 0 || srcWidth > MAX_IMAGE_WIDTH || srcHeight > MAX_IMAGE_HEIGHT) {
+  // The limit is on the grid decoded: thumbnails and progressive pictures decode at up to 1/8, so a 3000 x 3000
+  // podcast cover is within it.
+  const auto fitsAt = [&](const int scale) {
+    return (srcWidth + scale - 1) / scale <= MAX_IMAGE_WIDTH && (srcHeight + scale - 1) / scale <= MAX_IMAGE_HEIGHT;
+  };
+  const int smallestScale = progressiveDecode || (reducedDecode && targetWidth > 0 && targetHeight > 0) ? 8 : 1;
+  if (srcWidth <= 0 || srcHeight <= 0 || !fitsAt(smallestScale)) {
     LOG_DBG("JPG", "Image too large or invalid (%dx%d), max supported: %dx%d", srcWidth, srcHeight, MAX_IMAGE_WIDTH,
             MAX_IMAGE_HEIGHT);
     return false;
@@ -301,6 +319,7 @@ bool JpegToBmpConverter::jpegFileToBmpStreamInternal(HalFile& jpegFile, Print& b
         break;
       }
     }
+    while (decodeScale < 8 && !fitsAt(decodeScale)) decodeScale *= 2;
   }
   const int decodedSrcWidth = (srcWidth + decodeScale - 1) / decodeScale;
   const int decodedSrcHeight = (srcHeight + decodeScale - 1) / decodeScale;

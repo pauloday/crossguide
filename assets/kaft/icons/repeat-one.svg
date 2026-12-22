@@ -1,0 +1,9 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="repeat-one">
+<path id="Primary" d="M4 11.5V10C4 8 5.6 6.5 7.5 6.5H17" fill="#20201F" fill-opacity="0" stroke="#20201F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path id="Primary" d="M20 12.5V14C20 16 18.4 17.5 16.5 17.5H7" fill="#20201F" fill-opacity="0" stroke="#20201F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path id="Primary" d="M16 2.9L20.3 6.5L16 10.1Z" fill="#20201F"/>
+<path id="Primary" d="M8 13.9L3.7 17.5L8 21.1Z" fill="#20201F"/>
+<path id="Primary" d="M11.2 9H13V15H11.3V11.2L10 11.9V10Z" fill="#20201F"/>
+</g>
+</svg>

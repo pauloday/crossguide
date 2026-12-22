@@ -160,6 +160,25 @@ KAFT_ICONS = [
     ("icon_k_fileImage_mask", "file-image"),
     ("icon_k_fileFont_mask", "file-font"),
     ("icon_k_fileOther_mask", "file-other"),
+    # Audio: the header's audio icon, the lists and the player.
+    ("icon_k_headphones_mask", "headphones"),
+    ("icon_k_pause_mask", "pause"),
+    ("icon_k_jumpBack_mask", "jump-back"),
+    ("icon_k_jumpForward_mask", "jump-forward"),
+    ("icon_k_previous_mask", "previous"),
+    ("icon_k_next_mask", "next"),
+    ("icon_k_shuffle_mask", "shuffle"),
+    ("icon_k_repeat_mask", "repeat"),
+    ("icon_k_repeatOne_mask", "repeat-one"),
+    ("icon_k_volumeLow_mask", "volume-low"),
+    ("icon_k_volumeHigh_mask", "volume-high"),
+    ("icon_k_speed_mask", "speed"),
+    ("icon_k_music_mask", "music"),
+    ("icon_k_podcast_mask", "podcast"),
+    ("icon_k_artist_mask", "artist"),
+    ("icon_k_download_mask", "download"),
+    ("icon_k_album_mask", "album"),
+    ("icon_k_sleep_mask", "sleep"),
 ]
 # Screen offset: the 96 px move icon, rendered at 2 panel px per design px.
 MOVE_ICON = 192
@@ -184,6 +203,8 @@ EMPTY_ICONS = [
     ("icon_empty_settings_mask", "empty-settings"),
     ("icon_empty_crosspoint_mask", "empty-crosspoint"),
     ("icon_empty_usb_mask", "empty-usb"),
+    ("icon_empty_music_mask", "empty-music"),
+    ("icon_empty_podcast_mask", "empty-podcast"),
 ]
 EMPTY_ICON = 192  # px; 96 design px at 2x
 # Button mapping device drawings (Figma "Devices" 293:9696 and 293:9695), rasterized at 2 panel px

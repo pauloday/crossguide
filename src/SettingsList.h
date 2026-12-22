@@ -254,6 +254,9 @@ inline SettingInfo buildShortPowerButtonSetting() {
 inline std::vector<ShortPowerButtonOption> doublePowerButtonOptions() {
   auto options = shortPowerButtonOptions();
   if (Frontlight.present()) options.push_back({StrId::STR_FRONTLIGHT, CrossPointSettings::PWR_FRONTLIGHT});
+#if CROSSFADE_AUDIO
+  options.push_back({StrId::STR_AUDIO_PLAY_OR_PAUSE, CrossPointSettings::PWR_PLAY_PAUSE});
+#endif
   return options;
 }
 

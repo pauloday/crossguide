@@ -188,6 +188,8 @@ int KaftTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const Empt
     case EmptyIcon::Settings: art = &icon_empty_settings; break;
     case EmptyIcon::CrossPoint: art = &icon_empty_crosspoint; break;
     case EmptyIcon::Usb: art = &icon_empty_usb; break;
+    case EmptyIcon::Music: art = &icon_empty_music; break;
+    case EmptyIcon::Podcast: art = &icon_empty_podcast; break;
     case EmptyIcon::Book:
     case EmptyIcon::None: break;
   }

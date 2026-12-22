@@ -131,6 +131,9 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
         case CrossPointSettings::PWR_FRONTLIGHT:
           homeAction = HomeButtonAction::ToggleFrontlight;
           break;
+        case CrossPointSettings::PWR_PLAY_PAUSE:
+          homeAction = HomeButtonAction::PlayPause;
+          break;
       }
     }
   } else {

@@ -183,7 +183,17 @@ enum UIIcon {
   NextTertiary,  // Kaft: the Next triangle in icon/tertiary, at the end of folder rows
   ClippingRow,   // Kaft: clippings list rows
   Device,        // Kaft: the local side of the sync result
-  Cloud          // OPDS rows (themes without a cloud draw the book)
+  Cloud,         // OPDS rows (themes without a cloud draw the book)
+  Headphones,    // Kaft: the audio rows (other themes draw the book)
+  Music,
+  Podcast,
+  Artist,
+  Album,
+  Playlist,
+  Shuffle,
+  Download,
+  Playing,  // trailing: this item is the one that plays
+  Done      // trailing: played to the end
 };
 
 // Default theme implementation (Classic Theme)
@@ -551,10 +561,13 @@ class BaseTheme {
   // (frontlight, add, settings), a segmented control in a band at the bottom
   // where the tab bar sits, and a Reading shelf above that band. The activity
   // hit-tests the rects these hooks fill in.
+  // On the audio home the same row has a library icon in the place of the audio icon.
   struct LibraryHeaderLayout {
     Rect frontlight;
     Rect add;
     Rect settings;
+    Rect audio;    // switches between the Library and the audio home; empty without audio
+    bool onAudio = false;  // in: which of the two this is
   };
   virtual bool hasLibraryHeader() const { return false; }
   // `divider`: the line under the title row (the lists have it, Reading not).
@@ -619,6 +632,8 @@ class BaseTheme {
     Settings,    // gear
     CrossPoint,  // the CrossPoint sync logo
     Usb,
+    Music,
+    Podcast,
     None
   };
   // `lead` is an optional line between the title and the body (15 px, primary ink); `reserveBelow`
@@ -649,6 +664,7 @@ class BaseTheme {
     enum class Cover : uint8_t { None, Pending, Missing, Art };
     Cover cover = Cover::None;
     const char* coverPath = nullptr;
+    bool squareCover = false;  // audio: the art is square
   };
   // Height to make list cover thumbs at (as readingShelfThumbHeight); 0 = no covers.
   virtual int listCoverThumbHeight(const GfxRenderer&) const { return 0; }

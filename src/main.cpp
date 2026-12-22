@@ -55,7 +55,16 @@
 #include "WifiCredentialStore.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#include "activities/audio/AudioService.h"
+#include "activities/audio/AudioSleep.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
+#if CROSSFADE_AUDIO_LE
+#include "leaudio/LeAudioRadio.h"
+#endif
+#include "audio/AudioPlayer.h"
+#if CROSSFADE_AUDIO_USB
+#include <HalWiredAudioPort.h>
+#endif
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 #include "components/icons/hiResIcons.h"
@@ -66,6 +75,7 @@
 #include "platform/UsbSerialJtagHandoff.h"
 #include "sync/SyncEngine.h"
 #include "util/AutoWarmth.h"
+#include "util/BackgroundService.h"
 #include "util/ButtonNavigator.h"
 #include "util/Gray16Tuning.h"
 #include "util/PluginEvents.h"
@@ -161,7 +171,9 @@ constexpr uint32_t SILENT_REBOOT_TARGET_READER = 1;
 constexpr uint32_t SILENT_REBOOT_TARGET_SETTINGS = 2;
 constexpr uint32_t SILENT_REBOOT_TARGET_JOIN_NETWORK = 3;
 constexpr uint32_t SILENT_REBOOT_TARGET_SETTINGS_LIST = 4;
-constexpr uint32_t SILENT_REBOOT_TARGET_MAX = SILENT_REBOOT_TARGET_SETTINGS_LIST;
+constexpr uint32_t SILENT_REBOOT_TARGET_USB_DRIVE = 5;
+constexpr uint32_t SILENT_REBOOT_TARGET_AUDIO = 6;
+constexpr uint32_t SILENT_REBOOT_TARGET_MAX = SILENT_REBOOT_TARGET_AUDIO;
 constexpr uint32_t SILENT_REBOOT_LIGHT_ON = 1U << 0;
 constexpr uint32_t SILENT_REBOOT_SUPPRESS_POWER = 1U << 1;
 
@@ -218,6 +230,7 @@ static void showRestartNote() {
 // running in that case.
 static void silentRestartTo(const uint32_t target, const char* targetName) {
   if (deepSleepInProgress) return;  // sleeping supersedes the heap-defrag reboot
+  background::shutdown();
   armSilentReboot(target);
   LOG_DBG("MAIN", "Silent restart (target=%s)", targetName);
   // E-ink retains the previous frame until the target's first paint lands
@@ -237,6 +250,10 @@ void silentRestartToReader() { silentRestartTo(SILENT_REBOOT_TARGET_READER, "rea
 void silentRestartToSettings() { silentRestartTo(SILENT_REBOOT_TARGET_SETTINGS, "settings"); }
 
 void silentRestartToSettingsList() { silentRestartTo(SILENT_REBOOT_TARGET_SETTINGS_LIST, "settings-list"); }
+
+void silentRestartToUsbDrive() { silentRestartTo(SILENT_REBOOT_TARGET_USB_DRIVE, "usb-drive"); }
+
+void silentRestartToAudio() { silentRestartTo(SILENT_REBOOT_TARGET_AUDIO, "audio"); }
 
 void silentRestartToJoinNetwork() {
   if (deepSleepInProgress) return;
@@ -615,9 +632,19 @@ static bool holdSleepWhileUsbPowered() {
 bool deviceSleepRequested = false;
 
 // Enter deep sleep mode
-void enterDeepSleep(bool fromTimeout = false) {
+// `audioDone`: the screen sleep with sound on is over (activities/audio/AudioSleep.h) and has already saved what it
+// interrupted.
+void enterDeepSleep(bool fromTimeout = false, const bool audioDone = false) {
+#if CROSSFADE_AUDIO
+  // Sound playing: the screen sleeps and the sound goes on. It hands over to this full sleep once the sound stops.
+  if (!audioDone && audiosleep::wanted()) {
+    audiosleep::enter(fromTimeout);
+    return;
+  }
+#endif
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
-  APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+  background::shutdown();
+  if (!audioDone) APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
   // Light off first: plugin delivery and Sync On Sleep below can hold the device
   // awake for a long time. SETTINGS.frontlightOn keeps the preference for wake.
@@ -787,6 +814,9 @@ void setup() {
   silentRebootPayload = 0;
 
   gpio.begin();
+#if CROSSFADE_AUDIO_USB
+  wiredport::recoverAtBoot();
+#endif
   powerManager.begin();
 
   // Board TX-power ceiling. It can only be set once WiFi has started, so it is
@@ -855,6 +885,9 @@ void setup() {
   }
 
   HalSystem::checkPanic();
+#if CROSSFADE_AUDIO
+  audioservice::makeFolders();
+#endif
 
   APP_STATE.loadFromFile();
   const bool isSleepWake = wakeupReason == HalGPIO::WakeupReason::PowerButton;
@@ -1034,6 +1067,10 @@ void setup() {
     activityManager.goToSettings(SettingsSection::Network);
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_SETTINGS_LIST) {
     activityManager.goToSettings();
+  } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_USB_DRIVE) {
+    activityManager.goToUsbDrive();
+  } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_AUDIO) {
+    activityManager.goToAudio();
   } else if (resume == BootResume::Silent) {
     // target == home (or reader with no open book): land on home — don't fall
     // through to the sleep-wake "resume reader" logic, which fires on stale
@@ -1102,7 +1139,19 @@ void loop() {
   scene.pageShown = homeShown || remoteContext;
   scene.storageBusy = activityManager.requiresExclusiveStorageLoop();
   scene.wifiOn = WiFi.getMode() != WIFI_MODE_NULL;
+#if CROSSFADE_AUDIO_LE
+  // One radio, two users: while Bluetooth audio holds or wants it, the page turner is off (told the card is busy,
+  // which stops its radio and keeps it from starting), and the link hears when it is down.
+  const bool audioHoldsRadio = leaudio::radioClaimed();
+  if (audioHoldsRadio) scene.storageBusy = true;
+#endif
   bool remoteActed = bleturner::tick(scene);
+#if CROSSFADE_AUDIO_LE
+  if (audioHoldsRadio) {
+    const auto turner = bleturner::status();
+    leaudio::pageTurnerDown(!turner.running && !turner.starting && !turner.stopping);
+  }
+#endif
 
   if (activityManager.requiresExclusiveStorageLoop()) {
     // USB Drive handed the raw SD card to the host. Do not run screenshots,
@@ -1123,6 +1172,26 @@ void loop() {
     }
     return;
   }
+
+  // After the exclusive-storage return: services may use the SD card.
+  background::tick();
+  static bool audioJustWoke = false;
+#if CROSSFADE_AUDIO
+  // While the screen sleeps with sound on, its own loop runs instead of the rest (input, sleep, navigation).
+  switch (audiosleep::loop()) {
+    case audiosleep::Pass::Asleep:
+      return;
+    case audiosleep::Pass::Woke:
+      lastInputTime = millis();
+      audioJustWoke = true;
+      return;
+    case audiosleep::Pass::FullSleep:
+      enterDeepSleep(audiosleep::fromTimeout(), /*audioDone=*/true);
+      return;
+    case audiosleep::Pass::Off:
+      break;
+  }
+#endif
 
   // After the exclusive-storage return: it saves settings to the SD card.
   handleSlideSwitch();
@@ -1285,11 +1354,15 @@ void loop() {
 
   // Check for any user activity (button press or release) or active background work
   static unsigned long lastActivityTime = millis();
+  if (audioJustWoke) {
+    audioJustWoke = false;
+    lastActivityTime = millis();
+  }
   const bool userInput = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
                          halTiltSensor.hadActivity() || remoteActed || mappedInputManager.hasRemoteClick();
   if (userInput) lastInputTime = millis();
   idleDisplayWhileAwake();
-  if (userInput || activityManager.preventAutoSleep() || debugWifiConnecting ||
+  if (userInput || activityManager.preventAutoSleep() || background::keepsAwake() || debugWifiConnecting ||
       (debugWebServer && debugWebServer->isRunning())) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
@@ -1351,6 +1424,20 @@ void loop() {
 #endif
   autowarmth::tick();  // about once a minute
 
+#if CROSSFADE_AUDIO
+  // Sound playing keeps the device up, so auto-sleep would never come. No input for the auto-sleep time starts the
+  // screen sleep instead, but not over a screen that keeps the device up for its own work (a transfer, the keyboard).
+  if (sleepTimeoutMs > 0 && millis() - lastInputTime >= sleepTimeoutMs && audiosleep::wanted() &&
+      !activityManager.preventAutoSleep()) {
+    enterDeepSleep(true);
+    return;
+  }
+  // The sleep timer ran out with the screen on.
+  if (audio::Player::get().takeSleepRequest()) {
+    enterDeepSleep(true);
+    return;
+  }
+#endif
   if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
@@ -1392,6 +1479,11 @@ void loop() {
 #endif
 
   // Refresh screen when power button is short-pressed with FORCE_REFRESH setting.
+#if CROSSFADE_AUDIO
+  if (mappedInputManager.homeButtonAction() == HomeButtonAction::PlayPause && audio::Player::get().active()) {
+    audio::Player::get().togglePause();
+  }
+#endif
   if (mappedInputManager.homeButtonAction() == HomeButtonAction::ToggleFrontlight) {
     toggleFrontlight();
   }
@@ -1426,6 +1518,7 @@ void loop() {
   // Time blocked in the activity (e.g. a synchronous download) is not idle
   // time, so it is not counted toward auto-sleep.
   lastActivityTime += activityDuration;
+  lastInputTime += activityDuration;
 
   const unsigned long loopDuration = millis() - loopStartTime;
   if (loopDuration > maxLoopDuration) {
@@ -1453,7 +1546,14 @@ void loop() {
     powerManager.setPowerSaving(false);  // Make sure we're at full performance when skipLoopDelay is requested
     yield();                             // Give FreeRTOS a chance to run tasks, but return immediately
   } else {
-    if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !pageturner::holdsCpu.load()) {
+#if CROSSFADE_AUDIO_LE
+    // Bluetooth audio keeps the full clock while its radio is up, as the page turner's does.
+    const bool radioHoldsCpu = pageturner::holdsCpu.load() || leaudio::radioClaimed();
+    if (radioHoldsCpu) powerManager.setPowerSaving(false);
+#else
+    const bool radioHoldsCpu = pageturner::holdsCpu.load();
+#endif
+    if (millis() - lastActivityTime >= HalPowerManager::IDLE_POWER_SAVING_MS && !radioHoldsCpu) {
       // If we've been inactive for a while, increase the delay to save power
       powerManager.setPowerSaving(true);  // Lower CPU frequency after extended inactivity
       // Sleep in short slices and wake the poll as soon as a button contact closes

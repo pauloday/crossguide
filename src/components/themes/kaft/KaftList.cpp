@@ -116,6 +116,26 @@ const MaskArt* iconArt(const UIIcon icon) {
       return &icon_k_fileFont;
     case UIIcon::FileOther:
       return &icon_k_fileOther;
+    case UIIcon::Headphones:
+      return &icon_k_headphones;
+    case UIIcon::Music:
+      return &icon_k_music;
+    case UIIcon::Podcast:
+      return &icon_k_podcast;
+    case UIIcon::Artist:
+      return &icon_k_artist;
+    case UIIcon::Album:
+      return &icon_k_album;
+    case UIIcon::Playlist:
+      return &icon_k_list;
+    case UIIcon::Shuffle:
+      return &icon_k_shuffle;
+    case UIIcon::Download:
+      return &icon_k_download;
+    case UIIcon::Playing:
+      return &icon_k_volumeHigh;
+    case UIIcon::Done:
+      return &icon_k_finished;
     default:  // files of any kind
       return &icon_k_book;
   }
@@ -146,8 +166,8 @@ void drawRowIcon(const GfxRenderer& r, const UIIcon icon, const MaskArt& art, co
 }
 
 // The icon text starts at: the row's content left plus icon (or cover) and gap.
-int textInset(const GfxRenderer& r, const bool hasIcon, const bool hasCover = false) {
-  return D(r, PAD) + (hasCover ? D(r, COVER_W + ICON_GAP) : hasIcon ? D(r, ICON + ICON_GAP) : 0);
+int textInset(const GfxRenderer& r, const bool hasIcon, const bool hasCover = false, const bool square = false) {
+  return D(r, PAD) + (hasCover ? D(r, (square ? COVER_H : COVER_W) + ICON_GAP) : hasIcon ? D(r, ICON + ICON_GAP) : 0);
 }
 
 // A toggle keeps its column free for the whole row, description included.
@@ -299,7 +319,7 @@ int KaftTheme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, cons
   if (!spec.description && !cover) return heading + rowListMinHeight(r) - noDivider;
   const int trailing = spec.trailingIcon != UIIcon::None ? D(r, ICON + ICON_GAP) : 0;  // as drawRowListRow wraps
   const int textW =
-      width - textInset(r, spec.icon != UIIcon::None, cover) - D(r, PAD) - toggleColumn(r, spec.toggle) - trailing;
+      width - textInset(r, spec.icon != UIIcon::None, cover, spec.squareCover) - D(r, PAD) - toggleColumn(r, spec.toggle) - trailing;
   const int lines = spec.description ? descriptionLines(r, spec.description, textW, spec.descriptionLines) : 1;
   // A cover row hugs its text (Figma: 76 + divider); the cover fits inside.
   const int body = D(r, 2 * PAD + TITLE_BOX + DESC_LINE * lines);
@@ -371,7 +391,7 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
   const bool cover = spec.cover != ListRowSpec::Cover::None;
   if (cover) {
     const int h = D(r, COVER_H);
-    kaftBookCover(r, Rect(row.x + pad, row.y + (body - h) / 2, D(r, COVER_W), h), spec.cover, spec.coverPath);
+    kaftBookCover(r, Rect(row.x + pad, row.y + (body - h) / 2, spec.squareCover ? h : D(r, COVER_W), h), spec.cover, spec.coverPath);
   }
 
   // Icon. A row with a description aligns it to the title line.
@@ -381,7 +401,7 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     drawRowIcon(r, spec.icon, *art, row.x + pad, row.y + (twoLine ? pad : (body - size) / 2), size, highlight);
   }
 
-  const int textX = row.x + textInset(r, art != nullptr, cover);
+  const int textX = row.x + textInset(r, art != nullptr, cover, spec.squareCover);
   int textRight = row.x + row.width - pad;
   if (spec.toggle) {
     // Centred on the title line: the whole row, or the first line of a row with a description.

@@ -1,5 +1,6 @@
 #include <BatteryMonitor.h>
 #include <HalGPIO.h>
+#include <HalWiredAudioPort.h>
 #include <Logging.h>
 #include <PowerManager.h>
 #include <Preferences.h>
@@ -52,7 +53,8 @@ void usbPollTaskEntry(void*) {
     const unsigned long now = millis();
     if (static_cast<int32_t>(now - polledAt) >= static_cast<int32_t>(USB_POLL_MS)) {
       polledAt = now;
-      usbPolledConnected = readUsbFromBattery();
+      // The reader's own 5 V for wired earphones is not a cable.
+      usbPolledConnected = !wiredport::boosting() && readUsbFromBattery();
       usbPolledValid = true;
     }
     vTaskDelay(pdMS_TO_TICKS(10));
