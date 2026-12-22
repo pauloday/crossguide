@@ -563,6 +563,21 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   Passwords keep the `[abc]` / `[***]` toggle inside the box at the right, with no clear
   button. The old tips list is not drawn on Crossguide; the button-user cursor hints sit under
   the box. Other themes keep their underline field.
+  Voice and landscape keys (no Figma frame yet): one more row under the keys, drawn from
+  `KeyboardDrawSpec::tools`. They exist only on touch devices with a designed keyboard
+  (`KeyboardEntryActivity::hasTools`).
+  - Voice: `voice::dictation` records and writes the words out on the reader; the activity
+    polls it, says what is going on in the hint band, and puts the words at the cursor. The
+    key is ink while it runs; tapping it ends the recording, or stops the writing out. Back
+    stops it too, and Done ends the recording before it can close the screen. Listening ends by
+    itself after a minute (`VOICE_MAX_MS`). `InputType::Password` and `InputType::Url` have no
+    voice key (the words come back as plain English); the Wi-Fi and OPDS passwords are
+    `InputType::Text` and do have it.
+  - Landscape: `toggleLandscape()` turns the screen under the render lock, `onExit()` turns it
+    back. The height is 342 design px, so the header becomes a 28 px title line and the two
+    keys move beside the field, with the back arrow on its other side (`drawKeyboardBack`).
+    The next keyboard opens the way the last one was left, until a restart; one opened from
+    a landscape book starts in landscape.
 - Settings cleanup: Settings no longer lists what the reader menu or control
   panel owns. The text settings, Reading orientation, Tap targets and Invert
   colors rows are hidden on the device (`showOnDevice` in

@@ -464,6 +464,15 @@ class BaseTheme {
   // not repeatable).
   virtual void drawOptionPicker(const GfxRenderer&, const OptionPickerSpec&, const OptionPickerLayout&,
                                 bool /*veil*/) const {}
+  // The voice and landscape keys. They sit in their own row under the keys, or in
+  // `toolArea` when the caller gives one (landscape, where a row more does not fit).
+  enum class KeyboardToolIcon : uint8_t { Microphone, Landscape, Portrait };
+  struct KeyboardTool {
+    int16_t value = 0;
+    KeyboardToolIcon icon = KeyboardToolIcon::Microphone;
+    bool on = false;  // drawn as ink
+  };
+
   // Designed keyboard entry. A theme that returns true from hasKeyboard() draws
   // the key panel, the long-press variant row and their touch hits; the activity
   // keeps the layouts, selection and routing. Other themes keep fui::keyboard.
@@ -483,6 +492,9 @@ class BaseTheme {
     bool modeActive = false;    // mode key shows its active border
     // Main key drawn pressed (tap feedback) until the clear frame; INT16_MIN = none.
     int16_t flashValue = INT16_MIN;
+    const KeyboardTool* tools = nullptr;
+    uint8_t toolCount = 0;
+    Rect toolArea;  // empty: the row under the keys
     const char* okLabel = nullptr;
     const char* modeLabel = nullptr;
     const char* langLabel = nullptr;
@@ -706,6 +718,8 @@ class BaseTheme {
   // Keyboard screen (Kaft): the clear button's plate and icon in `button`, and the hint in the band above the keys.
   virtual void drawTextFieldClear(const GfxRenderer&, Rect /*button*/) const {}
   virtual void drawKeyboardHint(const GfxRenderer&, Rect /*band*/, const char* /*text*/) const {}
+  // Landscape keyboard, which has no header: the back arrow in `box`, recorded as the Back tap target.
+  virtual void drawKeyboardBack(const GfxRenderer&, Rect /*box*/) const {}
   virtual bool showsFileIcons() const { return false; }
   // Thumb generation height for home covers; 0 means use metrics.homeCoverHeight.
   // Themes with slots wider than 0.6 aspect override this so covers still fill.

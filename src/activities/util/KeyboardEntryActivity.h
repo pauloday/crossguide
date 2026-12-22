@@ -1,6 +1,7 @@
 #pragma once
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
+#include <I18n.h>
 
 #include <atomic>
 #include <cstdint>
@@ -34,6 +35,7 @@ class KeyboardEntryActivity : public Activity {
   bool preventAutoSleep() override { return true; }
 
   // A secondary value at the right of the header, e.g. the quoted name being renamed.
+  // (Landscape has no header: the value follows the title in the small line above the field.)
   void setHeaderValue(std::string value) { headerValue = std::move(value); }
 
  private:
@@ -136,6 +138,37 @@ class KeyboardEntryActivity : public Activity {
   std::atomic<unsigned long> flashShownAt{0};
   std::atomic<bool> flashClearDue{false};
 
+  // The two keys under the keyboard: speak instead of type, and turn the screen sideways.
+  // Touch only; designed keyboards only.
+  static constexpr uint8_t TOOLS_MAX = 2;
+  bool hasTools() const;
+  bool hasVoice() const;
+  // The orientation this keyboard was opened in, put back when it closes.
+  GfxRenderer::Orientation entryOrientation = GfxRenderer::Orientation::Portrait;
+  // The next frame is the first one after a turn. Under the render lock.
+  bool justTurned = false;
+  // The next keyboard opens the way the last one was left, until a restart.
+  static bool openInLandscape;
+  bool inLandscape() const;
+  // Rows of the key panel: the layout's, and one for the two keys when they sit under it.
+  int panelRows() const;
+  void toggleLandscape();
+  freeink::ui::Rect landscapeToolArea() const;
+
+  // Speaking: the line above the keys says what is going on.
+  enum class VoiceView : uint8_t { Off, Starting, Listening, Writing, Message };
+  std::atomic<VoiceView> voiceView{VoiceView::Off};
+  std::atomic<int> voicePercent{0};
+  std::atomic<StrId> voiceMessage{StrId::STR_NONE_OPT};
+  unsigned long voiceMessageAt = 0;
+  bool voiceBusy() const;
+  void toggleVoice();
+  // Follows a running dictation. True when the screen needs a repaint.
+  bool pollVoice();
+  void showVoiceMessage(StrId message);
+  // Puts spoken words at the cursor, with spaces around them, cut at a word when the field is full.
+  void insertSpoken(const std::string& spoken);
+
   int delPressCount = 0;
   bool hintVisible = false;
   unsigned long hintShowTime = 0;
@@ -216,4 +249,11 @@ class KeyboardEntryActivity : public Activity {
 
   // App-specific key id: toggles the URL snippet panel (URL fields only).
   static constexpr int16_t URL_PANEL_KEY = -3;
+  static constexpr int16_t VOICE_KEY = -5;
+  static constexpr int16_t ROTATE_KEY = -6;
+  // E-ink: a new number only every so many percent.
+  static constexpr int VOICE_PERCENT_STEP = 10;
+  static constexpr uint16_t VOICE_MESSAGE_MS = 5000;
+  // A field is not a note: listening ends by itself after this long.
+  static constexpr uint32_t VOICE_MAX_MS = 60000;
 };

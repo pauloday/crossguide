@@ -11,11 +11,15 @@
 #include "HapticFeedback.h"
 #include "KeyboardLayoutSet.h"
 #include "MappedInputManager.h"
-#include "components/MaskIcon.h"
-#include "components/icons/kaftIcons.h"
-#include "components/UITheme.h"
 #include "UiFontIds.h"
+#include "components/HeaderBackTapTarget.h"
+#include "components/MaskIcon.h"
+#include "components/UITheme.h"
+#include "components/icons/kaftIcons.h"
 #include "fontIds.h"
+#if CROSSPOINT_VOICE_NOTES
+#include "voice/Dictation.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -266,6 +270,14 @@ void KeyboardEntryActivity::onEnter() {
   savedCursorPos = 0;
   rightStartCursorPos = 0;
   closeAccent();
+  {
+    RenderLock lock(*this);
+    entryOrientation = renderer.getOrientation();
+    if (openInLandscape && hasTools() && !inLandscape()) {
+      renderer.setOrientation(GfxRenderer::Orientation::LandscapeClockwise);
+    }
+  }
+  voiceView = VoiceView::Off;
   touchRouter.reset();
   touchRouter.holdMs = TOUCH_LONG_PRESS_MS - MappedInputManager::TOUCH_DOWN_SELECT_DELAY_MS;
   touchRouter.overrideHoldMs = TOUCH_DEL_LONG_PRESS_MS - MappedInputManager::TOUCH_DOWN_SELECT_DELAY_MS;
@@ -273,7 +285,161 @@ void KeyboardEntryActivity::onEnter() {
   requestUpdate();
 }
 
-void KeyboardEntryActivity::onExit() { Activity::onExit(); }
+void KeyboardEntryActivity::onExit() {
+#if CROSSPOINT_VOICE_NOTES
+  if (voiceBusy()) voice::dictation::cancel();
+#endif
+  // The caller holds the render lock (ActivityManager::exitActivity).
+  renderer.setOrientation(entryOrientation);
+  Activity::onExit();
+}
+
+bool KeyboardEntryActivity::openInLandscape = false;
+
+bool KeyboardEntryActivity::hasTools() const { return GUI.hasKeyboard() && mappedInput.hasTouch(); }
+
+// Not for hidden passwords and addresses: the text comes back as plain English words.
+// The Wi-Fi and catalog passwords are typed in the open (InputType::Text) and do have it.
+bool KeyboardEntryActivity::hasVoice() const {
+#if CROSSPOINT_VOICE_NOTES
+  return hasTools() && inputType == InputType::Text && voice::dictation::available();
+#else
+  return false;
+#endif
+}
+
+namespace {
+bool isLandscape(const GfxRenderer::Orientation o) {
+  return o == GfxRenderer::Orientation::LandscapeClockwise || o == GfxRenderer::Orientation::LandscapeCounterClockwise;
+}
+}  // namespace
+
+bool KeyboardEntryActivity::inLandscape() const { return isLandscape(renderer.getOrientation()); }
+
+int KeyboardEntryActivity::panelRows() const {
+  return currentLayout().rowCount + (hasTools() && !inLandscape() ? 1 : 0);
+}
+
+void KeyboardEntryActivity::toggleLandscape() {
+  // Waits for a frame being drawn, so no frame mixes the two layouts.
+  RenderLock lock(*this);
+  const bool landscape = !inLandscape();
+  if (landscape == isLandscape(entryOrientation)) {
+    renderer.setOrientation(entryOrientation);
+  } else {
+    renderer.setOrientation(landscape ? GfxRenderer::Orientation::LandscapeClockwise
+                                      : GfxRenderer::Orientation::Portrait);
+  }
+  openInLandscape = landscape;
+  // Until the turned keyboard is on the panel, a tap would be matched with keys that are not there.
+  justTurned = true;
+  interactionsReady = false;
+  HeaderBackTapTarget::clear();
+  touchRouter.reset();
+}
+
+bool KeyboardEntryActivity::voiceBusy() const {
+  const VoiceView v = voiceView.load();
+  return v == VoiceView::Starting || v == VoiceView::Listening || v == VoiceView::Writing;
+}
+
+void KeyboardEntryActivity::showVoiceMessage(const StrId message) {
+  voiceMessage = message;
+  voiceMessageAt = millis();
+  voiceView = VoiceView::Message;
+}
+
+void KeyboardEntryActivity::insertSpoken(const std::string& spoken) {
+  if (spoken.empty()) return;
+  if (cursorPos > text.length()) cursorPos = text.length();
+  std::string words = spoken;
+  if (cursorPos > 0 && text[cursorPos - 1] != ' ') words.insert(0, 1, ' ');
+  if (cursorPos < text.length() && text[cursorPos] != ' ') words += ' ';
+  if (maxLength != 0) {
+    const size_t room = maxLength > text.length() ? maxLength - text.length() : 0;
+    if (words.length() > room) {
+      const size_t space = words.rfind(' ', room);
+      words.resize(space == std::string::npos ? 0 : space);
+    }
+  }
+  insertUtf8(words.c_str());
+}
+
+#if CROSSPOINT_VOICE_NOTES
+namespace {
+StrId voiceProblem(const voice::dictation::Result result) {
+  switch (result) {
+    case voice::dictation::Result::NoMicrophone:
+      return StrId::STR_NOTES_NO_MICROPHONE;
+    case voice::dictation::Result::NoSpeechFiles:
+      return StrId::STR_NOTES_NO_SPEECH_FILES;
+    case voice::dictation::Result::Memory:
+      return StrId::STR_NOTES_NO_MEMORY;
+    case voice::dictation::Result::Card:
+      return StrId::STR_SD_CARD_ERROR;
+    default:
+      return StrId::STR_NOTES_NO_WORDS;
+  }
+}
+}  // namespace
+
+void KeyboardEntryActivity::toggleVoice() {
+  switch (voiceView.load()) {
+    case VoiceView::Starting:
+    case VoiceView::Listening:
+      voice::dictation::stop();
+      return;
+    case VoiceView::Writing:
+      voice::dictation::cancel();
+      voiceView = VoiceView::Off;
+      return;
+    case VoiceView::Off:
+    case VoiceView::Message:
+      break;
+  }
+  voice::dictation::Result why;
+  if (voice::dictation::start(why)) {
+    voicePercent = 0;
+    voiceView = VoiceView::Starting;
+  } else if (why != voice::dictation::Result::Busy) {
+    showVoiceMessage(voiceProblem(why));
+  }
+}
+
+bool KeyboardEntryActivity::pollVoice() {
+  if (voiceView == VoiceView::Message && millis() - voiceMessageAt > VOICE_MESSAGE_MS) {
+    voiceView = VoiceView::Off;
+    return true;
+  }
+  if (!voiceBusy()) return false;
+  std::string spoken;
+  const voice::dictation::Result result = voice::dictation::poll(spoken);
+  if (result == voice::dictation::Result::Text) {
+    voiceView = VoiceView::Off;
+    {
+      RenderLock lock(*this);  // render() reads the text, and a long insertion moves it
+      insertSpoken(spoken);
+    }
+    return true;
+  }
+  if (result != voice::dictation::Result::Busy) {
+    showVoiceMessage(voiceProblem(result));
+    return true;
+  }
+  if (voiceView == VoiceView::Listening && voice::dictation::lengthMs() >= VOICE_MAX_MS) voice::dictation::stop();
+  VoiceView view = VoiceView::Starting;
+  if (voice::dictation::state() == voice::dictation::State::Recording) view = VoiceView::Listening;
+  if (voice::dictation::state() == voice::dictation::State::Writing) view = VoiceView::Writing;
+  const int percent = voice::dictation::percent() / VOICE_PERCENT_STEP * VOICE_PERCENT_STEP;
+  if (view == voiceView && percent == voicePercent) return false;
+  voiceView = view;
+  voicePercent = percent;
+  return true;
+}
+#else
+void KeyboardEntryActivity::toggleVoice() {}
+bool KeyboardEntryActivity::pollVoice() { return false; }
+#endif
 
 // Kaft English draws the tables above. A user with several layouts enabled
 // needs the Lang key, which those tables have no slot for, so that case keeps
@@ -515,7 +681,18 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
       shifted = false;
       clampSelection();
       return true;
+    case VOICE_KEY:
+      toggleVoice();
+      return true;
+    case ROTATE_KEY:
+      toggleLandscape();
+      return true;
     case fui::QWERTY_KEY_ENTER:
+      // The spoken words are still to come: Done ends the recording first.
+      if (voiceBusy()) {
+        if (voiceView != VoiceView::Writing) toggleVoice();
+        return true;
+      }
       onComplete(text);
       return false;
     case fui::QWERTY_KEY_BACKSPACE:
@@ -598,6 +775,16 @@ constexpr int KAFT_CLEAR_PAD = 4;      // clear button from the box's right and 
 constexpr int KAFT_CARET_HEIGHT = 28;
 constexpr int KAFT_HINT_BAND = 50;
 
+// Landscape has 342 design px of height and the keys take up to 232, so the header
+// makes way for one small title line, and the two extra keys sit beside the field.
+constexpr int LANDSCAPE_TITLE_BAND = 28;
+constexpr int LANDSCAPE_SIDE = 16;
+constexpr int LANDSCAPE_BACK_LEFT = 8;  // the header's back box: 40 px, 8 from the edge
+constexpr int LANDSCAPE_BACK_BOX = 40;
+constexpr int LANDSCAPE_FIELD_LEFT = 56;
+constexpr int LANDSCAPE_TOOL_WIDTH = 56;
+constexpr int LANDSCAPE_TOOL_GAP = 8;
+
 // Kaft types in Allo Medium 20 (the key label face: its Bold style); other themes keep UI 12.
 int fieldFont() { return GUI.hasKeyboard() ? UI_KEY_FONT_ID : UI_12_FONT_ID; }
 EpdFontFamily::Style fieldStyle() { return GUI.hasKeyboard() ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR; }
@@ -660,16 +847,19 @@ bool KeyboardEntryActivity::showsClearButton() const {
 KeyboardEntryActivity::KaftField KeyboardEntryActivity::kaftField() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
-  const int side = designToLogical(renderer, KAFT_FIELD_SIDE);
+  const bool landscape = hasTools() && inLandscape();
+  const int left = designToLogical(renderer, landscape ? LANDSCAPE_FIELD_LEFT : KAFT_FIELD_SIDE);
+  const int right = landscape ? landscapeToolArea().x - designToLogical(renderer, LANDSCAPE_TOOL_GAP)
+                              : content.x + content.width - left;
   const int height = designToLogical(renderer, KAFT_FIELD_HEIGHT);
   const int inset = designToLogical(renderer, KAFT_FIELD_INSET);
   const int clear = designToLogical(renderer, KAFT_CLEAR_BOX);
   const int pad = designToLogical(renderer, KAFT_CLEAR_PAD);
+  const int top = landscape ? content.y + designToLogical(renderer, LANDSCAPE_TITLE_BAND)
+                            : metrics.topPadding + metrics.headerHeight + designToLogical(renderer, KAFT_FIELD_TOP);
   KaftField g;
-  g.box = fui::Rect{static_cast<int16_t>(content.x + side),
-                    static_cast<int16_t>(metrics.topPadding + metrics.headerHeight +
-                                         designToLogical(renderer, KAFT_FIELD_TOP)),
-                    static_cast<int16_t>(content.width - 2 * side), static_cast<int16_t>(height)};
+  g.box = fui::Rect{static_cast<int16_t>(content.x + left), static_cast<int16_t>(top),
+                    static_cast<int16_t>(right - content.x - left), static_cast<int16_t>(height)};
   g.clear = fui::Rect{static_cast<int16_t>(g.box.x + g.box.width - pad - clear), static_cast<int16_t>(g.box.y + pad),
                       static_cast<int16_t>(clear), static_cast<int16_t>(clear)};
   g.textLeft = g.box.x + inset;
@@ -687,6 +877,16 @@ KeyboardEntryActivity::KaftField KeyboardEntryActivity::kaftField() const {
   return g;
 }
 
+fui::Rect KeyboardEntryActivity::landscapeToolArea() const {
+  const Rect content = UITheme::getContentArea(renderer);
+  const int count = hasVoice() ? 2 : 1;
+  const int width = count * designToLogical(renderer, LANDSCAPE_TOOL_WIDTH) +
+                    (count - 1) * designToLogical(renderer, LANDSCAPE_TOOL_GAP);
+  return fui::Rect{static_cast<int16_t>(content.x + content.width - designToLogical(renderer, LANDSCAPE_SIDE) - width),
+                   static_cast<int16_t>(content.y + designToLogical(renderer, LANDSCAPE_TITLE_BAND)),
+                   static_cast<int16_t>(width), static_cast<int16_t>(designToLogical(renderer, KAFT_FIELD_HEIGHT))};
+}
+
 fui::Rect KeyboardEntryActivity::clearButtonRect() const { return kaftField().clear; }
 
 // The slice of the text the one-line field shows: from the start while the
@@ -694,9 +894,19 @@ fui::Rect KeyboardEntryActivity::clearButtonRect() const { return kaftField().cl
 KeyboardEntryActivity::KaftView KeyboardEntryActivity::kaftView(std::string& s, const KaftField& g) const {
   const int maxWidth = g.textRight - g.textLeft;
   const int cursor = static_cast<int>(std::min(cursorPos, s.length()));
+  // Halving, not stepping: spoken text can be hundreds of characters.
   int start = 0;
-  while (start < cursor && measureRange(s, start, cursor) > maxWidth) {
-    start = static_cast<int>(utf8Next(s, static_cast<size_t>(start)));
+  if (measureRange(s, 0, cursor) > maxWidth) {
+    int end = cursor;
+    while (start < end) {
+      int mid = start + (end - start) / 2;
+      while (mid > start && (static_cast<uint8_t>(s[mid]) & 0xC0) == 0x80) mid--;
+      if (measureRange(s, mid, cursor) > maxWidth) {
+        start = static_cast<int>(utf8Next(s, static_cast<size_t>(mid)));
+      } else {
+        end = mid;
+      }
+    }
   }
   KaftView v;
   v.start = start;
@@ -919,7 +1129,7 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect content = UITheme::getContentArea(renderer);  // clear the bezel on rounded panels
   const int pageHeight = renderer.getScreenHeight();
-  const int rows = currentLayout().rowCount;
+  const int rows = panelRows();
   const bool hasTouch = mappedInput.hasTouch();
   const int height = keysHeightFor(rows, hasTouch);
   if (GUI.hasKeyboard()) {
@@ -934,11 +1144,13 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
 }
 
 void KeyboardEntryActivity::loop() {
+  if (pollVoice()) requestUpdate();
+
   int tx = 0;
   int ty = 0;
 
   size_t touchedCursorPos = 0;
-  if (mappedInput.wasScreenTapped(tx, ty) && !accentOpen && showsClearButton()) {
+  if (mappedInput.wasScreenTapped(tx, ty) && interactionsReady && !accentOpen && showsClearButton()) {
     const fui::Rect r = clearButtonRect();
     if (tx >= r.x && tx < r.x + r.width && ty >= r.y && ty < r.y + r.height) {
       haptic_feedback::touchAction();
@@ -952,7 +1164,8 @@ void KeyboardEntryActivity::loop() {
       return;
     }
   }
-  if (mappedInput.wasScreenTapped(tx, ty) && !accentOpen && cursorPositionFromPoint(tx, ty, touchedCursorPos)) {
+  if (mappedInput.wasScreenTapped(tx, ty) && interactionsReady && !accentOpen &&
+      cursorPositionFromPoint(tx, ty, touchedCursorPos)) {
     haptic_feedback::touchAction();
     cursorPos = std::min(touchedCursorPos, text.length());
     // The masked text field maps taps per byte; snap back to a boundary so
@@ -991,7 +1204,8 @@ void KeyboardEntryActivity::loop() {
       if (activateValue(result.event.value, result.event.longPress)) {
         haptic_feedback::touchAction(result.event.longPress);
         // Done/OK returns false above, so an exiting tap never flashes.
-        if (!result.event.longPress) {
+        // The extra keys show their own change, so they do not flash either.
+        if (!result.event.longPress && result.event.value != VOICE_KEY && result.event.value != ROTATE_KEY) {
           // A new tap replaces any clear that was due; its frame will show the key.
           flashClearDue = false;
           flashKey.store(result.event.value);
@@ -1186,6 +1400,12 @@ void KeyboardEntryActivity::loop() {
     if (accentOpen) {
       closeAccent();
       requestUpdate();
+    } else if (voiceBusy()) {
+#if CROSSPOINT_VOICE_NOTES
+      voice::dictation::cancel();
+#endif
+      voiceView = VoiceView::Off;
+      requestUpdate();
     } else {
       onCancel();
     }
@@ -1205,6 +1425,7 @@ void KeyboardEntryActivity::loop() {
 }
 
 void KeyboardEntryActivity::render(RenderLock&&) {
+  const bool landscapeTools = hasTools() && inLandscape();
   renderer.clearScreen();
 
   const auto pageWidth = renderer.getScreenWidth();
@@ -1212,7 +1433,16 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   const auto& metrics = UITheme::getInstance().getMetrics();
 
   const Rect headerBand{0, metrics.topPadding, pageWidth, metrics.headerHeight};
-  if (headerValue.empty()) {
+  if (landscapeTools) {
+    const std::string line = headerValue.empty() ? title : title + " " + headerValue;
+    GUI.drawKeyboardHint(renderer,
+                         Rect{content.x, content.y, content.width, designToLogical(renderer, LANDSCAPE_TITLE_BAND)},
+                         line.c_str());
+    const fui::Rect box = kaftField().box;
+    const int back = designToLogical(renderer, LANDSCAPE_BACK_BOX);
+    GUI.drawKeyboardBack(renderer, Rect{content.x + designToLogical(renderer, LANDSCAPE_BACK_LEFT),
+                                        box.y + (box.height - back) / 2, back, back});
+  } else if (headerValue.empty()) {
     GUI.drawHeader(renderer, headerBand, title.c_str());
   } else {
     GUI.drawValueHeader(renderer, headerBand, title.c_str(), headerValue.c_str());
@@ -1387,7 +1617,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   }
 
   const fui::Rect kbRect = keyboardRect();
-  const int keysHeight = keysHeightFor(currentLayout().rowCount, mappedInput.hasTouch());
+  const int keysHeight = keysHeightFor(panelRows(), mappedInput.hasTouch());
   const fui::Rect keysRect{kbRect.x, static_cast<int16_t>(kbRect.y + (kbRect.height - keysHeight) / 2), kbRect.width,
                            static_cast<int16_t>(keysHeight)};
 
@@ -1443,10 +1673,37 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   }
 
   // Figma: one hint in the band above the keys, where long-press letters have variants.
-  if (GUI.hasKeyboard() && usesKaftEnglish() && !symbols && !accentOpen && !cursorMode) {
-    const int band = designToLogical(renderer, KAFT_HINT_BAND);
-    GUI.drawKeyboardHint(renderer, Rect{content.x, kbRect.y - band, content.width, band},
-                         tr(STR_KB_HINT_SPECIAL_CHARS));
+  // While someone speaks, that band says what is going on instead.
+  if (GUI.hasKeyboard() && !accentOpen && !cursorMode) {
+    const char* hint = usesKaftEnglish() && !symbols ? tr(STR_KB_HINT_SPECIAL_CHARS) : nullptr;
+#if CROSSPOINT_VOICE_NOTES
+    char writing[48];
+    switch (voiceView.load()) {
+      case VoiceView::Starting:
+        hint = tr(STR_NOTES_STARTING);
+        break;
+      case VoiceView::Listening:
+        hint = tr(STR_KB_VOICE_LISTENING);
+        break;
+      case VoiceView::Writing:
+        snprintf(writing, sizeof(writing), tr(STR_NOTES_WRITING_FORMAT), voicePercent.load());
+        hint = writing;
+        break;
+      case VoiceView::Message:
+        hint = I18N.get(voiceMessage.load());
+        break;
+      case VoiceView::Off:
+        break;
+    }
+#endif
+    if (hint) {
+      int band = designToLogical(renderer, KAFT_HINT_BAND);
+      if (landscapeTools) {
+        const fui::Rect box = kaftField().box;
+        band = std::min(band, kbRect.y - (box.y + box.height));
+      }
+      GUI.drawKeyboardHint(renderer, Rect{content.x, kbRect.y - band, content.width, band}, hint);
+    }
   }
 
   // The FreeInkUI keyboard draws the keys and registers their hit rects into
@@ -1490,6 +1747,17 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     spec.shiftActive = shifted;
     spec.modeActive = symbols;
     spec.flashValue = flashShown;
+    BaseTheme::KeyboardTool tools[TOOLS_MAX];
+    if (hasTools()) {
+      if (hasVoice()) tools[spec.toolCount++] = {VOICE_KEY, BaseTheme::KeyboardToolIcon::Microphone, voiceBusy()};
+      tools[spec.toolCount++] = {
+          ROTATE_KEY, landscapeTools ? BaseTheme::KeyboardToolIcon::Portrait : BaseTheme::KeyboardToolIcon::Landscape};
+      spec.tools = tools;
+      if (landscapeTools) {
+        const fui::Rect area = landscapeToolArea();
+        spec.toolArea = Rect{area.x, area.y, area.width, area.height};
+      }
+    }
     spec.okLabel = tr(STR_DONE);
     // Kaft English labels its mode key in the layout tables ("123").
     const bool abcLabel = symbols || (inputType == InputType::Url && urlPanel);
@@ -1528,7 +1796,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     fui::keyboard(frame, keysRect, props);
   }
   interactions.publish();
-  interactionsReady = true;
+  if (!justTurned) interactionsReady = true;
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
@@ -1536,6 +1804,10 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   GUI.drawSideButtonHints(renderer, ">", "<");
 
   renderer.displayBuffer();
+  if (justTurned) {
+    justTurned = false;
+    interactionsReady = true;
+  }
   // Idle-clear timing starts when this flashed frame is on the panel; loop() requests the clear.
   if (flashedFrame && GUI.hasKeyboard()) {
     flashShownAt = millis();

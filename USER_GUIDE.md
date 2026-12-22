@@ -26,6 +26,17 @@ Copy `.epub` files to the memory card with a computer, or use Add books to send
 them over Wi-Fi from a browser, from Calibre, or from an OPDS catalog. New
 books show up under Unread.
 
+## Typing
+
+Two keys sit under the keyboard:
+
+- **The microphone** types what you say. Tap it, speak, and tap it again. The
+  reader writes the words out itself, which takes a moment, and puts them at
+  the cursor. It knows English only and adds no punctuation. It needs the
+  `speech` folder on the memory card.
+- **The screen** turns the keyboard sideways, for wider keys. Tap it again to
+  turn it back.
+
 ## Reading
 
 Tap the edges of the page to turn pages, or use the buttons. Swipe to turn
