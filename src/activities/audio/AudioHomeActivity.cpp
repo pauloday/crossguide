@@ -174,7 +174,7 @@ void AudioHomeActivity::fillRow(const int index, Row& row) {
   switch (index) {
     case LATEST:
       row.title = tr(STR_PODCAST_LATEST_EPISODES);
-      row.icon = UIIcon::Recent;
+      row.icon = UIIcon::Podcast;
       return;
     case DOWNLOADS: {
       row.title = tr(STR_PODCAST_DOWNLOADS);
@@ -343,7 +343,7 @@ void AudioHomeActivity::drawChrome() {
 int AudioHomeActivity::bottomBand() const { return GUI.segmentedFooterHeight(renderer); }
 
 void AudioHomeActivity::drawBottomBand(const Rect& area) {
-  const char* labels[TAB_COUNT] = {tr(STR_APP_MUSIC), tr(STR_APP_AUDIOBOOKS), tr(STR_APP_PODCASTS)};
+  const char* labels[TAB_COUNT] = {tr(STR_APP_MUSIC), tr(STR_AUDIO_TAB_BOOKS), tr(STR_APP_PODCASTS)};
   BaseTheme::SegmentedHeaderSpec spec;
   spec.labels = labels;
   spec.count = TAB_COUNT;
