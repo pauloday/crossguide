@@ -177,7 +177,6 @@ enum UIIcon {
   FileImage,
   FileFont,
   FileOther,
-  KaftMark,      // the built-in font's mark in font lists (Kaft logo)
   BookInSeries,  // Kaft: the indented "Book in series" row of Book details
   Globe,         // Kaft: the remote side of the sync result (other themes draw the book)
   NextTertiary,  // Kaft: the Next triangle in icon/tertiary, at the end of folder rows

@@ -1,88 +1,32 @@
-# Kaft
+# Crossguide
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/photos/library.jpg" alt="Kaft library screen showing the book you are reading" width="100%"></td>
-    <td width="33%"><img src="docs/images/photos/keyboard.jpg" alt="Kaft on-screen keyboard" width="100%"></td>
-    <td width="33%"><img src="docs/images/photos/reader-menu.jpg" alt="Kaft reader menu over a book page" width="100%"></td>
+    <td width="33%"><img src="docs/images/screens/start.png" alt="Start screen" width="100%"></td>
+    <td width="33%"><img src="docs/images/screens/library.png" alt="Library with the icons for maps, wiki and audio" width="100%"></td>
+    <td width="33%"><img src="docs/images/screens/wiki.png" alt="A wiki article with links" width="100%"></td>
   </tr>
 </table>
 
-Kaft is e-reader firmware for small e-ink devices, with a user interface
-designed from scratch. It is a fork of
-[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader):
-CrossPoint does the hard work of reading books and talking to the hardware,
-and Kaft replaces what you see and touch.
+Crossguide is firmware for the Metalio E-Ink 4 Plus: books, music, audiobooks,
+podcasts, offline maps and an offline wiki, in one calm interface.
 
-Kaft is an early, personal project. Expect rough edges and changes between
-versions.
+It is an early, personal project. The screens above are from the simulator.
 
-## The thinking behind it
+## What it does
 
-The goal is to design an e-reader interface for small devices, starting from
-scratch, and to rethink what readers need from their reading device.
+- **Books.** Your library is the home screen, split into Reading, Unread and
+  Finished. Reads EPUB and text books, with any `.ttf` or `.otf` font.
+- **Audio.** The headphones icon opens music, audiobooks and podcasts.
+- **Maps.** OpenStreetMap from the memory card. See [Offline maps](docs/offline-maps.md).
+- **Wiki.** PocketWiki archives from the memory card, with search and links.
+  See [Offline wiki](docs/offline-wiki.md).
 
-Most e-reader software copies the conventions of older e-reader software.
-Kaft questions each of them instead: if a screen, setting or control does not
-help someone read, it should not be there. So far that has led to these
-choices:
-
-- **Your books are the home screen.** The device opens on what you are
-  reading now, with the cover in front. Unread and finished books are one tap
-  away. There is no separate home screen and no tab bar.
-- **Made for touch.** Controls have a comfortable minimum size, sheets close
-  with a tap outside or a swipe down, and the selection cursor stays hidden
-  until you press a button.
-- **Menus turn pages, long lists scroll.** A menu that covers part of the
-  screen turns pages: reader settings take at most 60% of the screen height
-  (80% in landscape), so your book stays in view, and the rest goes on the
-  next page. A list that fills the whole screen, like the chapters of a book
-  or your unread books, scrolls when you swipe.
-- **A progress bar that shows the book's shape.** The bar in the reader is cut
-  into chapters, so you can see how far the next break is. Page numbers can
-  count the chapter or the whole book.
-- **Real type.** The interface uses the [Allo](https://github.com/joshpuckett/allo)
-  typeface. Books use it too, or any `.ttf` or `.otf` font you put on the
-  memory card, including variable fonts. Text size and weight are adjustable
-  for both; a variable font uses its own weights.
-- **Grays, not dither.** The interface uses the panel's gray levels as flat
-  tones for icons, covers and smooth text edges.
-- **Quiet moments.** Boot, sleep and error screens are designed screens. When
-  the device goes to sleep it shows the cover of your book first and does its
-  background work after.
-
-The interface is designed in Figma first and then built to match.
-
-## What Kaft changes
-
-Compared with CrossPoint, these are the biggest differences:
-
-- A new look, also called Kaft: lists, menus, keyboard and control panel. It is
-  the only look: CrossPoint's other themes and the UI Theme setting are gone.
-- Your library is the home screen, split into Reading, Unread and Finished.
-  Unread and Finished show covers, as a list or a grid (Settings > Library).
-- The reading progress bar is cut into chapters, and page numbers can count
-  the whole book.
-- You choose where to tap to turn pages or open the menu, from four layouts.
-- Allo is the built-in typeface, and you can make text heavier.
-- Reads EPUB and text books. XTC books are not supported.
-- Auto warmth: the light gets warmer in the evening on a schedule you set
-  (Settings > Display > Auto warmth). Changing the warmth by hand pauses the
-  schedule until its next step. It needs the clock to have been set over Wi-Fi.
-- New start, sleep and crash screens.
-- Made for the Metalio E-Ink 4 Plus, with support for the Xteink X4 Pro.
-- Its own version numbers, releases and updates.
-
-## Made with AI
-
-Everything Kaft adds to CrossPoint was made with AI. The interface is designed
-by a person in Figma; the code that builds it was written by AI coding agents
-([Claude Code](https://claude.com/claude-code)), then checked on a real
-device. This README was written the same way.
+The [guide](USER_GUIDE.md) covers reading, fonts and settings.
 
 ## How current it is with CrossPoint
 
-Kaft is built on top of CrossPoint and takes in its changes from time to time.
+Crossguide is built on top of CrossPoint and takes in its changes from time to time.
 
 | What | Details |
 | --- | --- |
@@ -92,17 +36,17 @@ Kaft is built on top of CrossPoint and takes in its changes from time to time.
 | Single fixes taken since | 17 December 2026: the first automatic Wi-Fi connection gets the full time ([`665c2ec2`](https://github.com/crosspoint-reader/crosspoint-reader/commit/665c2ec2)), a refused Wi-Fi scan is retried ([`e0f8fa18`](https://github.com/crosspoint-reader/crosspoint-reader/commit/e0f8fa18)), the reader stays awake during auto page turn ([`1946892a`](https://github.com/crosspoint-reader/crosspoint-reader/commit/1946892a)), 100% only at a book's end ([`57c17e41`](https://github.com/crosspoint-reader/crosspoint-reader/commit/57c17e41)) |
 
 Other fixes and features added to CrossPoint after 3 December 2026 are not in
-Kaft yet.
+Crossguide yet.
 
 ## Supported devices
 
 | Device | Status |
 | --- | --- |
-| Metalio E-Ink 4 Plus | Supported. This is the device Kaft is designed and tested on. |
-| Xteink X4 Pro | Tested, and works okay. Some screens can be slow to change, but reading isn't. Its screen shows 4 gray levels instead of 16. |
+| Metalio E-Ink 4 Plus | Supported. This is the device Crossguide is made for. |
+| Xteink X4 Pro | Can be built, but audio, maps and the wiki are not tested there. |
 
-Kaft needs a touch screen and extra memory (PSRAM) for `.ttf` fonts. The other
-devices CrossPoint runs on are not supported and get no Kaft builds. For
+Crossguide needs a touch screen and extra memory (PSRAM) for `.ttf` fonts. The other
+devices CrossPoint runs on are not supported and get no Crossguide builds. For
 those, use [CrossPoint Reader](https://crosspointreader.com) itself.
 
 ## Install
@@ -111,15 +55,15 @@ You need a supported device, a USB-C cable and a computer with Chrome or
 Edge.
 
 1. Download the file for your device from the
-   [latest release](https://github.com/maxvoltar/kaft-crosspoint/releases/latest):
-   `kaft-<version>-metalio_eink4_plus.bin` for the Metalio E-Ink 4 Plus, or
-   `kaft-<version>-x4pro.bin` for the Xteink X4 Pro.
+   [latest release](https://github.com/pauloday/crossguide/releases/latest):
+   `crossguide-<version>-metalio_eink4_plus.bin` for the Metalio E-Ink 4 Plus, or
+   `crossguide-<version>-x4pro.bin` for the Xteink X4 Pro.
 2. Connect the device to your computer with the USB-C cable and wake it.
 3. Open the CrossPoint flash tools at <https://crosspointreader.com/#flash-tools>
    and select your device.
 4. Choose "Custom .bin" and give it the file you downloaded. The page adds the
    other parts the device needs.
-5. Wait for it to finish. The device restarts into Kaft.
+5. Wait for it to finish. The device restarts into Crossguide.
 
 Installing does not touch the books on the memory card.
 
@@ -128,7 +72,7 @@ memory card. See [SD card fonts](docs/sd-card-fonts.md).
 
 ### Update
 
-Install the newer file the same way. The device can also look for a new Kaft
+Install the newer file the same way. The device can also look for a new Crossguide
 release itself over Wi-Fi: Settings > System > Check for updates. It picks the
 file for its own model.
 
@@ -139,7 +83,7 @@ release.
 
 ## Versions
 
-Kaft has its own version number, separate from CrossPoint's. The device shows
+Crossguide has its own version number, separate from CrossPoint's. The device shows
 it when it starts, at the bottom of Settings and under Settings > System > About.
 
 - `1.0.0` is a release, downloaded from this page.
@@ -147,7 +91,7 @@ it when it starts, at the bottom of Settings and under Settings > System > About
   working toward, a build number that goes up with every change, and the exact
   commit. A `+` at the end means it had unsaved changes.
 
-Each [release](https://github.com/maxvoltar/kaft-crosspoint/releases) lists what
+Each [release](https://github.com/pauloday/crossguide/releases) lists what
 changed.
 
 ## Build it yourself
@@ -156,11 +100,11 @@ You need [PlatformIO Core](https://docs.platformio.org/en/latest/core/installati
 6.2 or newer, running on Python 3.13.
 
 ```bash
-git clone --recursive https://github.com/maxvoltar/kaft-crosspoint.git
+git clone --recursive https://github.com/pauloday/crossguide.git
 ```
 
 ```bash
-cd kaft-crosspoint
+cd crossguide
 ```
 
 Build and flash a connected Metalio E-Ink 4 Plus:
@@ -176,26 +120,28 @@ PlatformIO folder, so the two never share tools:
 PLATFORMIO_CORE_DIR=~/.platformio-x4pro pio run -e x4pro -t upload
 ```
 
-[THEME-NOTES.md](THEME-NOTES.md) explains how the Kaft code is laid out, how
+[THEME-NOTES.md](THEME-NOTES.md) explains how the Crossguide code is laid out, how
 to run the desktop preview and how to pull in changes from CrossPoint.
 
 ### Making a release
 
-1. Set the new version under `[kaft]` in `platformio.ini` and push.
+1. Set the new version under `[crossguide]` in `platformio.ini` and push.
 2. Publish a GitHub release whose tag is that version, for example `0.2.0`
    (no `v`).
-3. The "Kaft release" workflow builds the firmware for both devices and
-   attaches `kaft-<version>-metalio_eink4_plus.bin` and
-   `kaft-<version>-x4pro.bin` to the release, each with its license file.
+3. The "Crossguide release" workflow builds the firmware for both devices and
+   attaches `crossguide-<version>-metalio_eink4_plus.bin` and
+   `crossguide-<version>-x4pro.bin` to the release, each with its license file.
 
 The tag must equal the version in `platformio.ini`, or the workflow stops.
 
 ## Credits and license
 
-Kaft is built on [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)
-and the [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk), and would not
-exist without the people who make them. Metalio E-Ink 4 Plus support comes
-from the CrossPoint community.
+Crossguide is built on [Kaft](https://github.com/maxvoltar/kaft-crosspoint), which designed
+its interface, [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)
+and the [FreeInk SDK](https://github.com/Free-Ink/freeink-sdk). Audio comes from
+Crossfade, maps from [ExplorInk](https://github.com/rfordinal/explorink) and the wiki from
+[PocketWiki](https://github.com/mohitagw15856/PocketWiki). Metalio E-Ink 4 Plus support
+comes from the CrossPoint community.
 
-The code is under the [MIT License](LICENSE), as CrossPoint is. Fonts and
+The code Crossguide adds was written by AI coding agents. The code is under the [MIT License](LICENSE), as CrossPoint is. Fonts and
 third-party code keep their own licenses, listed in [licenses](licenses/).

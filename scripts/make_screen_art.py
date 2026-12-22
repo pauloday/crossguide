@@ -50,8 +50,8 @@ TAB_ICON = 112  # px; 28 design px at 4x
 STATUS_ICON = 48  # px; 24 design px at 2x
 TITLE_ROWS = 105  # 2x px kept from the top of a title block
 
-SCREEN_ICONS = [("IconLogo", "logo"), ("IconSleep", "sleep"), ("IconError", "error")]
-SCREEN_TITLES = [("TitleKaft", "boot"), ("TitleShhh", "sleep"), ("TitleCrash", "crash")]
+SCREEN_ICONS = [("IconBoot", "book"), ("IconSleep", "sleep"), ("IconError", "error")]
+SCREEN_TITLES = [("TitleBoot", "boot"), ("TitleShhh", "sleep"), ("TitleCrash", "crash")]
 TAB_ICONS = [
     ("kTabIconHome", "home"),
     ("kTabIconLibrary", "library"),
@@ -101,7 +101,6 @@ KAFT_ICONS = [
     ("icon_k_search_mask", "search"),
     ("icon_k_online_mask", "online"),
     ("icon_k_cloud_mask", "cloud"),
-    ("icon_k_logo_mask", "logo"),
     ("icon_k_frontlight_mask", "frontlight"),
     ("icon_k_add_mask", "add"),
     ("icon_k_settings_mask", "settings"),

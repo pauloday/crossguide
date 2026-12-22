@@ -1,7 +1,7 @@
-# Kaft on the Xteink X4 Pro
+# Crossguide on the Xteink X4 Pro
 
-How Kaft runs on the X4 Pro next to the Metalio E-Ink 4 Plus, from one
-codebase. THEME-NOTES.md maps each Kaft change to its code; this file explains
+How Crossguide runs on the X4 Pro next to the Metalio E-Ink 4 Plus, from one
+codebase. THEME-NOTES.md maps each Crossguide change to its code; this file explains
 the X4 Pro specifics and what is still open.
 
 | | Metalio E-Ink 4 Plus | Xteink X4 Pro |
@@ -15,7 +15,7 @@ the X4 Pro specifics and what is still open.
 ## Same physical size
 
 Each board's UI scale follows its pixel density, so a 40 design px row is about
-6.8 mm tall on both readers. Kaft converts design px with the Plus's scale as
+6.8 mm tall on both readers. Crossguide converts design px with the Plus's scale as
 the reference (`KAFT_REFERENCE_UI_SCALE` in `src/components/MaskIcon.h`). The
 board values `pixelsPerInch` and `uiScale` live in the SDK's `BoardConfig.h`.
 
@@ -30,12 +30,12 @@ header band, including the reader menu sheet (`ReaderToolbarUi.cpp`).
 
 ## Four tones
 
-Kaft's grays are named tokens (`KaftShade` in `src/components/KaftShade.h`).
+Crossguide's grays are named tokens (`KaftShade` in `src/components/KaftShade.h`).
 Each token has a 16-gray value for the Plus and a four-tone value (0, 5, 10,
 15) for the X4 Pro, picked at build time by `CROSSPOINT_GRAY_UI_4TONE`, so each
-Kaft gray is a tone the X4 Pro can show.
+Crossguide gray is a tone the X4 Pro can show.
 
-- **Kaft screens** are drawn as gray frames, then converted to the panel's four
+- **Crossguide screens** are drawn as gray frames, then converted to the panel's four
   tones in `GfxRenderer::displayGray4Frame`, in one of two ways:
   - A new screen, a big change or a clean refresh uses the panel's Direct gray
     waveform: all four tones in one clean pass, but the whole screen flashes.
@@ -46,7 +46,7 @@ Kaft gray is a tone the X4 Pro can show.
   - "Big" means more than `kDirectChangedRowsPercent` (25%) of panel rows
     changed, from one checksum per row of the last frame shown
     (`smallGray4Change`). Any other panel update (a book page, the sleep
-    screen) resets the checksums, so the next Kaft frame takes Direct.
+    screen) resets the checksums, so the next Crossguide frame takes Direct.
   - After a Direct frame, the driver keeps that frame's black-and-white base
     (`resumeAfterDirectGray` in the SDK's `Uc8179Driver.cpp`), so the next
     overlay frame continues from it instead of a full clear.
@@ -69,7 +69,7 @@ Kaft gray is a tone the X4 Pro can show.
   `drawGrayImage` for the Reading tab's kept covers), so they keep their
   shading.
 - **Book pages** keep CrossPoint's path, tuned for this panel: a
-  black-and-white page, then a gray pass that smooths text edges. Kaft's
+  black-and-white page, then a gray pass that smooths text edges. Crossguide's
   progress bar is black in the black-and-white page; its light track is
   painted in the smoothing pass (`fillRoundedOverlayGray`,
   `StatusBarExtras::overlayGrayTrack`). With text smoothing off, the bar is a
@@ -112,7 +112,7 @@ Add `-t upload` to flash. Never run two builds at the same time.
 
 ## Releases
 
-The "Kaft release" workflow builds the `x4pro` env next to the Plus and
+The "Crossguide release" workflow builds the `x4pro` env next to the Plus and
 attaches `kaft-<version>-x4pro.bin` and `LICENSE-x4pro`. `scripts/git_branch.py`
 gives it the `[kaft]` version, like the Plus. Like the Plus, the env has no
 `CROSSPOINT_WAIT_FOR_USB_SERIAL`, so boot does not wait 250 ms for a USB
@@ -123,11 +123,11 @@ the X4 Pro experimental while it is slow.
 
 ## Open
 
-- **Speed.** Every Kaft frame used to be a flashing Direct frame; small
+- **Speed.** Every Crossguide frame used to be a flashing Direct frame; small
   changes now take the faster overlay path. If screens still feel slow,
   library loading is the next suspect. The 25% threshold is to be tuned on
   the device.
 - **Glass size.** 4.26" is the Xteink X4 family's size, not confirmed for the
   X4 Pro. At 4.3" the density is 217 and the scale stays 1.1.
-- **Other PSRAM boards** get Kaft too, but only the Plus and the X4 Pro have a
+- **Other PSRAM boards** get Crossguide too, but only the Plus and the X4 Pro have a
   `pixelsPerInch` and a matched scale.

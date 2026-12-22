@@ -62,7 +62,6 @@ constexpr int TAB_SLOTS = AUTHOR_TAB + 1;
 constexpr int READING_TAB = RECENT_TAB;
 constexpr int UNREAD_TAB = TITLE_TAB;
 constexpr int FINISHED_TAB = AUTHOR_TAB;
-constexpr char KAFT_BRAND[] = "Kaft";
 static_assert(TAB_SLOTS <= BaseTheme::SEGMENTED_HEADER_MAX, "every tab needs a segment in the themed header");
 
 constexpr bool isDescending(const library::SortOrder order) {
@@ -1963,7 +1962,7 @@ void LibraryListActivity::drawKaftChrome() {
   const int footerH = GUI.segmentedFooterHeight(renderer);
   const int footerY = content.y + content.height - footerH;
 
-  GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, width, headerH}, KAFT_BRAND, !readingTab(), libraryHits);
+  GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, width, headerH}, tr(STR_LIBRARY), !readingTab(), libraryHits);
 
   const char* labels[3] = {tr(STR_LIBRARY_TAB_READING), tr(STR_LIBRARY_TAB_UNREAD), tr(STR_LIBRARY_TAB_FINISHED)};
   BaseTheme::SegmentedHeaderSpec spec;

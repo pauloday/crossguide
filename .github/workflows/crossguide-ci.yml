@@ -1,7 +1,7 @@
-name: Kaft build check
+name: Crossguide build check
 
-# Build the Kaft firmware on every push to theme, so a change that breaks the
-# build shows up right away. It builds only the device Kaft ships for. The
+# Build the Crossguide firmware on every push to main, so a change that breaks the
+# build shows up right away. It builds only the device Crossguide ships for. The
 # firmware is kept as a workflow artifact for a few days.
 #
 # ci.yml is CrossPoint's own check; it stays as upstream wrote it so CrossPoint
@@ -9,14 +9,14 @@ name: Kaft build check
 
 on:
   push:
-    branches: [theme]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: kaft-ci-${{ github.ref }}
+  group: crossguide-ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -55,8 +55,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: kaft-pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
-          restore-keys: kaft-pio-${{ runner.os }}-
+          key: crossguide-pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
+          restore-keys: crossguide-pio-${{ runner.os }}-
 
       - name: Pin pioarduino core inside the platform penv
         run: |
@@ -65,13 +65,13 @@ jobs:
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.2.0"
           ~/.platformio/penv/bin/pio --version
 
-      - name: Build Kaft
+      - name: Build Crossguide
         run: pio run -e "$PIO_ENV"
 
       - name: Keep the firmware
         uses: actions/upload-artifact@v6
         with:
-          name: kaft-${{ github.sha }}-${{ env.PIO_ENV }}.bin
+          name: crossguide-${{ github.sha }}-${{ env.PIO_ENV }}.bin
           path: .pio/build/${{ env.PIO_ENV }}/firmware.bin
           retention-days: 7
           if-no-files-found: error

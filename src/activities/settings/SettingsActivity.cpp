@@ -754,7 +754,7 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
         const auto& families = sdFontSystem.registry().getFamilies();
         fontChoices_.clear();
         fontChoices_.reserve(families.size() + 1);
-        // Metalio builds ship Allo: the built-in row is "Allo" with the Kaft mark, a variable font. A card
+        // Metalio builds ship Allo: the built-in row is "Allo", a variable font. A card
         // family of the same name would be a second "Allo", so it is left out.
         constexpr bool builtinAllo = CrossPointSettings::BUILTIN_FONT_NAME == StrId::STR_ALLO_FONT;
         std::vector<std::string> values;
@@ -763,7 +763,7 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
                                   : sdFontSystem.usingBundledUiFont() ? kBundledUiFontLabel
                                                                       : tr(STR_DEFAULT_VALUE));
         values.emplace_back(builtinAllo ? tr(STR_VARIABLE_FONT) : "");
-        marks.push_back(builtinAllo ? UIIcon::KaftMark : UIIcon::None);
+        marks.push_back(UIIcon::None);
         int current = 0;
         for (const auto& fam : families) {
           if (!SdCardFontSystem::supportsUiFont(fam)) continue;

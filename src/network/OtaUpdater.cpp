@@ -19,8 +19,8 @@
 #include "FirmwareFlasher.h"
 
 namespace {
-// Kaft updates from its own releases, not upstream CrossPoint's.
-constexpr char latestReleaseUrl[] = "https://api.github.com/repos/maxvoltar/kaft-crosspoint/releases/latest";
+// Updates come from this project's own releases, not CrossPoint's.
+constexpr char latestReleaseUrl[] = "https://api.github.com/repos/pauloday/crossguide/releases/latest";
 }  // namespace
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
@@ -39,7 +39,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
   }
   ReleaseJsonParser& releaseParser = *releaseParserPtr;
   releaseParser.setFirmwareAssetName("");
-  // Each board updates from kaft-<version>-<device>.bin. The combined
+  // Each board updates from crossguide-<version>-<device>.bin. The combined
   // C3 image uses x3-x4; other asset suffixes match their firmware board tag.
   const bool isX4 = board_tag::boardNameLen() == 2 && memcmp(board_tag::boardName(), "x4", 2) == 0;
   char assetSuffix[20] = "-x3-x4";
@@ -55,7 +55,7 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
       releaseParser.feed(reinterpret_cast<const char*>(data + offset), 1);
       offset++;
       if (releaseParser.foundTag()) {
-        snprintf(assetName, sizeof(assetName), "kaft-%s%s.bin", releaseParser.getTagName(), assetSuffix);
+        snprintf(assetName, sizeof(assetName), "crossguide-%s%s.bin", releaseParser.getTagName(), assetSuffix);
         releaseParser.setFirmwareAssetName(assetName);
         assetNameSet = true;
       }

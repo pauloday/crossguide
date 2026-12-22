@@ -284,9 +284,8 @@ bool KaftTheme::drawSaveHeader(const GfxRenderer& r, Rect rect, const char* titl
   return true;
 }
 
-// Figma "Library" title row (Kaft home): the logo in a 40 px box at x=8 (not
-// tappable), the name after it, and four 40 px action boxes at the right:
-// add, audio (on the audio home: the Library), settings, frontlight.
+// The home title row: the title at x=16, and 40 px action boxes at the right: add, maps,
+// wiki, audio (on the audio home: the Library), settings, frontlight.
 void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* title, const bool divider,
                                   LibraryHeaderLayout& layout) const {
   const bool onAudio = layout.onAudio;
@@ -295,9 +294,6 @@ void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* t
   const Band band = drawBand(*this, r, rect, 0, divider, 8);
   const int box = D(r, CONTENT);
   const int icon = D(r, 24);
-  const int logoX = band.x0 - D(r, 16) + D(r, 8);
-  drawMaskArt(r, icon_k_logo, KAFT_ICON_SRC, logoX + (box - icon) / 2, band.top + (band.height - icon) / 2, icon,
-              true);
   int x = band.x1;
   const auto action = [&](const MaskArt& art, Rect& hit) {
     x -= box;
@@ -322,11 +318,9 @@ void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* t
   kaftGrayFill(r, x, band.top + (band.height - icon) / 2, D(r, 1), icon, DIVIDER_LEVEL);
   x -= D(r, 8);
   action(icon_k_add, layout.add);
-  // Title 4 px after the logo box (x=52), like the back-button title row. With six icons there is no room for it:
-  // the logo stands alone then, better than a name cut to a letter.
-  const int titleX = logoX + box + D(r, 4);
-  if (titleX + r.getTextWidth(TITLE_FONT, title, BOLD) <= x) {
-    r.drawText(TITLE_FONT, titleX, band.textTop(r, TITLE_FONT), title, true, BOLD);
+  // Left out where a translation is too long for it: better than a word cut to a letter.
+  if (title && band.x0 + r.getTextWidth(TITLE_FONT, title, BOLD) <= x) {
+    r.drawText(TITLE_FONT, band.x0, band.textTop(r, TITLE_FONT), title, true, BOLD);
   }
 }
 

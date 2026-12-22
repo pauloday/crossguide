@@ -76,6 +76,6 @@ The script reads the installed dependency notices and writes one release `LICENS
 It does not download packages or create another source archive.
 
 For the final release, the workflow attaches the license file beside the firmware files.
-Kaft releases attach one per device, `LICENSE-<environment>`, since each device builds on its own platform.
+Crossguide releases attach one per device, `LICENSE-<environment>`, since each device builds on its own platform.
 Manual release candidate builds upload one firmware ZIP per device.
 The web footer links to the license information in this repository.

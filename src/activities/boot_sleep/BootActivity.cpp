@@ -13,8 +13,8 @@ void BootActivity::onEnter() {
   const auto pageHeight = renderer.getScreenHeight();
 
   renderer.clearScreen();
-  drawStatusScreen(renderer, {IconLogo, IconLogoW, IconLogoH}, {TitleKaft, TitleKaftW, TitleKaftH}, tr(STR_BOOTING));
+  drawStatusScreen(renderer, {IconBoot, IconBootW, IconBootH}, {TitleBoot, TitleBootW, TitleBootH}, tr(STR_BOOTING));
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight - designToLogical(renderer, 34),
-                            "CrossPoint Kaft fork v" CROSSPOINT_VERSION);
+                            "Version " CROSSPOINT_VERSION);
   renderer.displayBuffer();
 }

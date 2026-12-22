@@ -1,21 +1,21 @@
-## Working on Kaft
+## Working on Crossguide
 
-Kaft is a fork of CrossPoint Reader with a user interface designed from
-scratch. CrossPoint reads books and drives the hardware; Kaft replaces what
+Crossguide is a fork of CrossPoint Reader with a user interface designed from
+scratch. CrossPoint reads books and drives the hardware; Crossguide replaces what
 people see and touch. It is made for the Metalio E-Ink 4 Plus; the Xteink X4
 Pro is an experimental second device (see `X4PRO-NOTES.md`).
 
-This file is for any agent working on Kaft or on a fork of it. Where it
+This file is for any agent working on Crossguide or on a fork of it. Where it
 conflicts with the CrossPoint guidance in the root `AGENTS.md`, this file wins.
 
 ### Who it is for
 
-People who want a calm, focused reading device. Kaft is not a toolbox: every
+People who want a calm, focused reading device. Crossguide is not a toolbox: every
 screen should help someone read, find a book, or get back to reading.
 
 ### Design philosophy
 
-Most e-reader software copies older e-reader software. Kaft questions each
+Most e-reader software copies older e-reader software. Crossguide questions each
 convention instead. The rule behind every choice: **if a screen, setting or
 control does not help someone read, it should not be there.**
 
@@ -44,7 +44,7 @@ control does not help someone read, it should not be there.**
   book.
 - **Real type.** Text uses TrueType: the built-in Allo typeface or any `.ttf`
   or `.otf` on the memory card, including variable fonts. Do not add bitmap
-  fonts or `.cpfont` paths for Kaft features.
+  fonts or `.cpfont` paths for Crossguide features.
 - **Grays, not dither.** The panel has 16 gray levels. Icons, covers and text
   edges use flat gray tones, never dither patterns.
 - **Quiet, designed moments.** Boot, sleep and error screens are designed
@@ -58,7 +58,7 @@ control does not help someone read, it should not be there.**
 
 ### Waiting states
 
-Every visible "please wait" costs a refresh. Kaft has no "Loading" box; use
+Every visible "please wait" costs a refresh. Crossguide has no "Loading" box; use
 the status line (`src/components/StatusLine.h`), described in
 `THEME-NOTES.md` ("Status line") and `docs/proposals/waiting-states.md`.
 
@@ -75,7 +75,7 @@ the status line (`src/components/StatusLine.h`), described in
 - Draw a message into the frame that is being drawn anyway (`statusline::set`);
   paint it on its own (`statusline::show`) only for work that blocks.
 - Show a full screen only when the person must act (choose, type) or on errors.
-- Do not add `drawPopup` calls for Kaft.
+- Do not add `drawPopup` calls for Crossguide.
 
 ### How design work flows
 
@@ -99,10 +99,10 @@ reason next to the code or in `THEME-NOTES.md`.
 - A full e-ink refresh takes about a second. Every extra refresh is visible
   and costs battery. Draw each change once; do not clear and redraw, and do
   not refresh for state the reader cannot see.
-- Kaft targets the Metalio E-Ink 4 Plus (ESP32-S31, touch, 16 grays,
+- Crossguide targets the Metalio E-Ink 4 Plus (ESP32-S31, touch, 16 grays,
   PSRAM). Features may assume these. The X4 Pro (experimental) has 4 grays and
   a smaller screen; it gets fixes when they are cheap but does not block a
-  release. Kaft does not support CrossPoint's other devices, but other board
+  release. Crossguide does not support CrossPoint's other devices, but other board
   builds must still compile: `UITheme` falls back to
   the plain `BaseTheme` without PSRAM.
 - Internal RAM is still small even with PSRAM. Put large buffers (fonts,
@@ -112,13 +112,13 @@ reason next to the code or in `THEME-NOTES.md`.
 
 ### Code map
 
-[THEME-NOTES.md](../../THEME-NOTES.md) is the detailed map of every Kaft
+[THEME-NOTES.md](../../THEME-NOTES.md) is the detailed map of every Crossguide
 change. Read the entry for the area you are changing. In short:
 
 - Theme: `src/components/themes/kaft/`. `KaftTheme.h` holds the design numbers
   (`KaftMetrics`); the other files draw one part each (header, list, library,
   keyboard, option picker, reader menu, frontlight panel, status bar).
-- Kaft draws through hooks on `BaseTheme` (`hasRowList`, `hasOptionPicker`,
+- Crossguide draws through hooks on `BaseTheme` (`hasRowList`, `hasOptionPicker`,
   `hasKeyboard`, ...). Activities keep input, state and hit rects; the theme
   only draws. Follow this split for new screens.
 - Icons and screen art: export from Figma into `assets/kaft/`, then run
@@ -129,10 +129,10 @@ change. Read the entry for the area you are changing. In short:
   [translation workflow](generated-files-cache.md#translation-workflow).
 - Fonts: `src/SdCardFontSystem.cpp` loads Allo and card fonts through
   FreeType (`lib/EpdFont/TtfEpdFont.cpp`).
-- FreeInk SDK: the `freeink-sdk` submodule points at a Kaft fork of the SDK.
+- FreeInk SDK: the `freeink-sdk` submodule points at a Crossguide fork of the SDK.
   SDK changes go to that fork first, then the submodule pointer is committed
-  here. A fork of Kaft needs its own SDK fork to change SDK code.
-- Version: Kaft's own number is `[kaft] version` in `platformio.ini`;
+  here. A fork of Crossguide needs its own SDK fork to change SDK code.
+- Version: Crossguide's own number is `[crossguide] version` in `platformio.ini`;
   `[crosspoint] version` stays the upstream number.
 
 ### How to verify
@@ -152,11 +152,11 @@ change. Read the entry for the area you are changing. In short:
 
 ### Staying mergeable with CrossPoint
 
-Kaft takes in CrossPoint changes from time to time
+Crossguide takes in CrossPoint changes from time to time
 (see "Pull updates from the main project" in `THEME-NOTES.md`). Keep that
 cheap:
 
-- Put Kaft code in Kaft files (`themes/kaft/`, theme hooks) instead of
+- Put Crossguide code in Crossguide files (`themes/kaft/`, theme hooks) instead of
   editing shared CrossPoint files where you can.
 - When shared code must change, keep the change small and behind a theme hook
   or `UITheme::isKaft()`, so other themes and boards behave as before.
@@ -169,6 +169,6 @@ cheap:
 - `README.md` is the public front page. Update it in the same change when the
   design choices, supported devices, install steps, versions or build steps
   change.
-- `THEME-NOTES.md` records how each Kaft change works and where it lives. Add
-  or update its entry with every Kaft change.
+- `THEME-NOTES.md` records how each Crossguide change works and where it lives. Add
+  or update its entry with every Crossguide change.
 - Write in plain English for non-native readers. No marketing.

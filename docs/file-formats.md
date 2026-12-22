@@ -93,7 +93,7 @@ if (parsedSize != fileSize) {
 
 ### Version 81
 
-Binary layout unchanged from Version 77. Kaft and CrossPoint both changed line breaking under Versions 79 and 80 (Kaft: no widow/orphan carrying; CrossPoint: closing punctuation after hyphens and em dashes, small caps measured at a smaller size). Version 81 invalidates both.
+Binary layout unchanged from Version 77. Crossguide and CrossPoint both changed line breaking under Versions 79 and 80 (Crossguide: no widow/orphan carrying; CrossPoint: closing punctuation after hyphens and em dashes, small caps measured at a smaller size). Version 81 invalidates both.
 
 ### Version 78
 

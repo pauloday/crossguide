@@ -5,8 +5,8 @@ CROSSPOINT_VERSION for development environments.
 Results in a version string like:  1.1.0-dev-feat-kosync-xpath-05c6cf8
 Release environments are unaffected; they set CROSSPOINT_VERSION in the ini.
 
-The Kaft builds (metalio_eink4_plus, x4pro) use [kaft] version instead:
-  0.1.0                     release build (KAFT_RELEASE=1)
+The Crossguide builds (metalio_eink4_plus, x4pro) use [crossguide] version instead:
+  0.1.0                     release build (CROSSGUIDE_RELEASE=1)
   0.1.0-dev.1735-65ef328+   any other build
 """
 
@@ -83,26 +83,26 @@ def get_ini_version(project_dir, section):
 def inject_version(env):
     # Only applies to development environments; release envs set the
     # version via build_flags in platformio.ini and are unaffected.
-    kaft = env['PIOENV'] in ('metalio_eink4_plus', 'x4pro')
-    if not kaft and env['PIOENV'] not in (
+    own = env['PIOENV'] in ('metalio_eink4_plus', 'x4pro')
+    if not own and env['PIOENV'] not in (
         'default', 'sticky', 'ws397', 'x4c', 'metalio_eink4', 'papermono', 'eego_a4', 'picco', 'onepage'
     ):
         return
 
     project_dir = env['PROJECT_DIR']
     short_sha = get_git_short_sha(project_dir)
-    if kaft:
-        kaft_version = get_ini_version(project_dir, 'kaft')
-        if os.environ.get('KAFT_RELEASE') == '1':
-            # Release build (.github/workflows/kaft-release.yml): the plain
+    if own:
+        own_version = get_ini_version(project_dir, 'crossguide')
+        if os.environ.get('CROSSGUIDE_RELEASE') == '1':
+            # Release build (.github/workflows/crossguide-release.yml): the plain
             # version, which matches the release tag.
-            version_string = kaft_version
+            version_string = own_version
         else:
             # Build number: the commit count goes up with every commit, and
             # "+" marks a build with uncommitted changes.
             count = run_git_value(project_dir, ['rev-list', '--count', 'HEAD'], 'commit count')
             dirty = run_git_value(project_dir, ['status', '--porcelain', '--untracked-files=no'], 'status')
-            version_string = f'{kaft_version}-dev.{count}-{short_sha}{"+" if dirty else ""}'
+            version_string = f'{own_version}-dev.{count}-{short_sha}{"+" if dirty else ""}'
     else:
         base_version = get_ini_version(project_dir, 'crosspoint')
         branch = get_git_branch(project_dir)

@@ -1,8 +1,8 @@
 # Theme notes
 
-Working notes for Kaft: a CrossPoint fork for the Metalio E-Ink 4 Plus (and,
+Working notes for Crossguide, built on Kaft (https://github.com/maxvoltar/kaft-crosspoint), a CrossPoint fork for the Metalio E-Ink 4 Plus (and,
 as an experiment, the Xteink X4 Pro, see [X4PRO-NOTES.md](X4PRO-NOTES.md)) with
-its own theme ("Kaft", which started as a copy of Lyra). Not for upstream.
+its own theme (`KaftTheme` in the code, which started as a copy of Lyra). Not for upstream.
 [README.md](README.md) is the introduction; this file is for whoever works on
 the code.
 
@@ -13,12 +13,12 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
 
 - `src/components/themes/kaft/` holds the theme. `KaftTheme.h` has the
   design numbers (`KaftMetrics`), `KaftTheme.cpp` the drawing code.
-- Kaft is the only theme. CrossPoint's other themes (Lyra, Lyra Extended,
+- Crossguide is the only theme. CrossPoint's other themes (Lyra, Lyra Extended,
   RoundedRaff, Cover Grid home) and the UI Theme setting are deleted.
-  `UITheme::reload()` in `src/components/UITheme.cpp` picks Kaft on boards
+  `UITheme::reload()` in `src/components/UITheme.cpp` picks Crossguide on boards
   with PSRAM and falls back to the plain `BaseTheme` (Classic) elsewhere, so
   other board builds still compile and run. `UITheme::isKaft()` replaces the
-  old `uiTheme == KAFT` checks. Kaft is built on `BaseTheme`, so that stays.
+  old `uiTheme == KAFT` checks. Crossguide is built on `BaseTheme`, so that stays.
   An old settings file with a `uiTheme` key loads fine: the key is ignored and
   dropped on the next save.
 - `platformio.simulator.ini` holds the desktop preview setup.
@@ -52,13 +52,13 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   drawn in `BaseTheme::drawStatusBar`). Page Numbers (Hide, Chapter, Book)
   replaces Chapter Page Count on the same stored key; Book shows estimated
   book pages (`estimatedBookPage`), which settle as more chapters are laid out.
-  Until the first estimate (8 KB of laid-out text), Kaft shows "…/…". Kaft's
+  Until the first estimate (8 KB of laid-out text), Crossguide shows "…/…". Crossguide's
   title sits against an empty side and is centred when both sides match.
-  Books with more than 1000 contents entries get no segments. Kaft reserves
+  Books with more than 1000 contents entries get no segments. Crossguide reserves
   the Medium bar's height for every thickness (`KaftTheme::statusBarReserve`),
   so changing it does not lay the book out again. The gap between the page area
   and the status bar is about 20 design px with Medium (as designed), 22 with
-  Thin and 18 with Thick. Kaft draws the
+  Thin and 18 with Thick. Crossguide draws the
   marks 1 design px (2 panel px) wide and skips marks closer than the bar is
   thick; the fill is ink (fill/strong) in gray frames and solid black on
   B/W pages. On B/W pages the track is a thin black line (never a dither),
@@ -85,19 +85,19 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
 - Boot, sleep and crash screens: `drawStatusScreen` in
   `src/activities/boot_sleep/StatusScreen.cpp` (icon, bitmap title, subtitle
   from `tr()`). Image sleep screens (cover, custom) show no screen before the
-  image: the panel goes white, then the image is drawn, in portrait. The brand line "CrossPoint Kaft fork v" is
+  image: the panel goes white, then the image is drawn, in portrait. The brand line "CrossPoint Crossguide fork v" is
   in `BootActivity.cpp`.
 - Quick resume (the Sleep screen choice, or on timeout) keeps the screen and
   adds a moon in the corner. If the screen is in grays,
   `renderLastScreenSleepScreen` adds the moon in a gray frame over the recorded
   levels, so only the moon's square changes.
-- Version: Kaft has its own number, `[kaft] version` in `platformio.ini`
+- Version: Crossguide has its own number, `[crossguide] version` in `platformio.ini`
   (`[crosspoint] version` stays the upstream version). `scripts/git_branch.py`
   turns it into the string the device shows: `0.1.0` for a release build
   (`KAFT_RELEASE=1`, set by `.github/workflows/kaft-release.yml`), otherwise
   `0.1.0-dev.<commit count>-<commit>` with a `+` for uncommitted changes. The
   updater reads this repository's releases and looks for
-  `kaft-<tag>-<board tag>.bin` (`src/network/OtaUpdater.cpp`):
+  `crossguide-<tag>-<board tag>.bin` (`src/network/OtaUpdater.cpp`):
   `metalio_eink4_plus` or `x4pro`. Release tags are the bare version. The
   README has the release steps.
 - Artwork comes from Figma exports kept in `assets/kaft/` (node ids in the
@@ -130,9 +130,9 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   shares, cut with "…"; more than five pieces drop the middle folders behind a "more" icon (a tap
   on it opens the nearest hidden folder). Tapping an ancestor opens it. An empty folder shows the
   96 px file icon and "No files found" (`EmptyIcon::File`).
-- Library home (Figma "Library — reading now"): on Kaft the Library is the
+- Library home (Figma "Library — reading now"): on Crossguide the Library is the
   home screen (`ActivityManager::goHome`; `HomeActivity` is removed). `BaseTheme`
-  hooks `hasLibraryHeader` / `drawLibraryHeader` (logo, "Kaft"; on the right add books,
+  hooks `hasLibraryHeader` / `drawLibraryHeader` (logo, "Crossguide"; on the right add books,
   a 1 px divider, settings and the control panel last, where the reader has it), `drawSegmentedFooter` (Reading / Unread / Finished,
   40 px, in a 72 px band where the tab bar was) and `drawReadingShelf`
   (`kaft/KaftLibrary.cpp`: a carousel of the Reading books, most recent
@@ -163,7 +163,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   (`makeNextShelfCover`, one book per quiet loop pass, as list covers). The
   shelf shows its placeholder and "Making covers" in the status line until
   the covers it shows are done, then redraws once; covers further along the
-  stack are made without a redraw. Search, manual rebuild and the online icon are not on the Kaft
+  stack are made without a redraw. Search, manual rebuild and the online icon are not on the Crossguide
   Library; OPDS stays a row on Add books, with the cloud icon (`UIIcon::Cloud`).
   While the Library is open, the whole book index sits in PSRAM
   (`LibraryIndexFile::loadIntoPsram`, about 300 bytes a book, up to 2 MB), so
@@ -179,7 +179,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   being written when they are missing. A thumb without a gray copy is drawn
   from the card each time. A thumb's 1-bit picture and its gray copy come
   from one decode of the cover (`BmpStreamWriter::copyRowsTo`; the gray copy
-  waits in PSRAM, `GrayThumbBuffer` in `Epub.cpp`, until it is appended). Kaft also skips the pinned-books
+  waits in PSRAM, `GrayThumbBuffer` in `Epub.cpp`, until it is appended). Crossguide also skips the pinned-books
   lookup (`resolvePinned`) on the way in; its shelves pin nothing.
 - A gray frame the panel fails to draw is drawn again
   (`GfxRenderer::displayGrayFrame`). Without this the black-and-white
@@ -206,13 +206,13 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   rows do nothing when tapped. The first visit loads the book (building its cache if it has none).
 - Header spacing follows the Figma "Header" component: status bar 42 px, then a 49 px header
   (title row 40, 8 below it, divider), so the divider sits at y=91 (`headerHeight` 111,
-  `drawBand`'s `padDesign`). This moved every Kaft titled screen up about 11 design px. The
+  `drawBand`'s `padDesign`). This moved every Crossguide titled screen up about 11 design px. The
   segmented header keeps its old 12 px pad, so its title row moved up by the same amount as the
   divider. The "Folder: empty" frame was left alone.
 - No swipe actions (owner's call): rows have no swipe-to-delete. The
   long-press sheets have these actions instead: Remove from device (Library
   book sheet), Delete and Rename (Files, Bookmarks). `UiListActivity::handleSwipeDeleteInput` does nothing under
-  Kaft; CrossPoint's swipe-to-delete code stays in place so updates merge
+  Crossguide; CrossPoint's swipe-to-delete code stays in place so updates merge
   cleanly.
 - Delete is instant (owner's call: "Instant, no confirm"): Remove from device
   in the Library book sheet and Delete on a file in the Files sheet delete at
@@ -235,7 +235,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   `moveBookState`). A failed cache or bookmark move only logs: the book is already in place and
   rebuilds its cache. The Rename screen (Figma "Rename file") shows the current name in quotes at the
   right of the header (`KeyboardEntryActivity::setHeaderValue`) and a clear button in the field
-  (24 px `clear.svg`, tap empties the text; shown on Kaft while there is text, not for passwords;
+  (24 px `clear.svg`, tap empties the text; shown on Crossguide while there is text, not for passwords;
   `showsClearButton`). The field is the designed rounded box (see Keyboard below).
 - Scrolling full-screen lists (owner's call: only sheets that cover part of
   the screen turn pages). A swipe scrolls as far as the finger moved, in whole
@@ -284,7 +284,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   the cell (not in the design).
 - Library header (other themes' segmented header):
   `BaseTheme::hasSegmentedHeader` / `drawSegmentedHeader`
-  (Kaft in `KaftHeader.cpp`). The theme draws the title (or the quoted search
+  (Crossguide in `KaftHeader.cpp`). The theme draws the title (or the quoted search
   query, with a back arrow that clears it), refresh (touch boards), search and
   online-catalogs icons in 40 px boxes (online only with OPDS servers
   configured, like the Transfer tab's OPDS row; it calls
@@ -331,12 +331,12 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
     right of the header, a 278 design px QR code, the URL in bold, the ".local" URL, and a two-line help
     text. Hotspot: "Connect your device to this Wi-Fi network", the name and a small Wi-Fi QR code, then
     "Open this URL in your browser", the ".local" URL, the IP and a second small QR code. No sub-header and
-    no signal bars on Kaft. "Or http://" is capitalised.
+    no signal bars on Crossguide. "Or http://" is capitalised.
   - Calibre wireless (`CalibreConnectActivity::renderRunningKaft`): list rows (network name with the IP
     address on the right, "Setup" with four lines 22 design px apart, "Status"), with the transfer
     progress under Status. The setup steps use "1." numbering and curly quotes.
 - Bottom tab bar (touch only): `src/components/NavTabBar.cpp`. The theme says
-  whether there is a bar (`BaseTheme::navBarHeight`; Kaft returns 0, so Kaft
+  whether there is a bar (`BaseTheme::navBarHeight`; Crossguide returns 0, so Crossguide
   has no tab bar; Settings > Browse files opens the file browser);
   screens report their tab with `Activity::navTab()`; list screens leave room
   with `UiListActivity::listBottomInset()`. Taps are hit-tested in
@@ -344,15 +344,15 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   menu rows with the bar: Home is touch-only for reaching other tabs on this
   device. Plugins is a row in Settings (when plugins are on) and OPDS a row
   on Transfer (when a server exists), with or without the bar.
-- Gray screen refreshes: Kaft's SDK fork keeps 16-level images off upstream's DU
+- Gray screen refreshes: Crossguide's SDK fork keeps 16-level images off upstream's DU
   pass for small changes (`planGray16` in `EpdiyDriver.cpp`); every gray frame takes
   the tuned table, as before the December 2026 CrossPoint sync. DU drives only black
   and white, and on the 4 Plus the owner saw light grays go missing, ghosted text and
   patches of deeper black after it. The windowed gray refresh still uses DU; nothing
-  in Kaft calls it.
+  in Crossguide calls it.
 - Control panel (Figma "Frontlight panel"): a theme hook
   (`BaseTheme::hasControlCenter`, `layoutControlCenter`, `drawControlCenter`),
-  so only Kaft draws it (`kaft/KaftControlCenter.cpp`); other themes keep the
+  so only Crossguide draws it (`kaft/KaftControlCenter.cpp`); other themes keep the
   FreeInkUI sheet. `FrontlightPanelActivity` registers the hit rects and runs
   the actions. The zzz tile sets `deviceSleepRequested` (main.cpp loop sleeps).
   A -/+ tap is one fast refresh. So that the old digits do not blink back
@@ -366,7 +366,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   `controlCenterIcons.h`, made by `scripts/make_screen_art.py`.
   The panel has 3 square tiles (sleep device, invert colors, Bluetooth; the
   Bluetooth tile only when compiled in): refresh, orientation and the touch
-  reader controls tile of the generic sheet are left out on Kaft.
+  reader controls tile of the generic sheet are left out on Crossguide.
   Auto warmth on (and able to run: `autowarmth::target() >= 0`, so warm light and a synced clock):
   the warmth row is drawn disabled, as in Figma 269:61240. The label reads "Auto warmth", the fill is
   fill/track (#acaaa7, gray level 5, a local constant: `KaftShade::TRACK` is the lighter #c4c2be), the
@@ -388,7 +388,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   keyboard keys (42) are already taller.
 - Option picker (Figma "Settings - option picker"): a theme hook
   (`BaseTheme::hasOptionPicker`, `layoutOptionPicker`, `drawOptionPicker`;
-  Kaft in `kaft/KaftOptionPicker.cpp`). `OptionPopup` keeps input, scrolling
+  Crossguide in `kaft/KaftOptionPicker.cpp`). `OptionPopup` keeps input, scrolling
   and hit rects, so every picker and `ConfirmationActivity` gets the bottom
   sheet; other themes keep the FreeInkUI dialog. The dark pill is the current
   value; the button cursor is a 2 px outline around a pill (hidden until a button is
@@ -447,7 +447,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   today Page turning in Advanced settings. Main menu tiles don't get it (owner).
   The count comes from the row list the sheet builds (`pageTurningRows`), so
   hidden rows aren't counted.
-  Font > Font (the family picker) is one of them: a radio list of the built-in font (Kaft
+  Font > Font (the family picker) is one of them: a radio list of the built-in font (Crossguide
   mark) and the SD families, "Variable" when the font file has an `fvar` table
   (`SdCardFontFamilyInfo::variable`, read at scan). A tap re-lays out the book.
   Auto page turn (in Advanced settings > Page turning) is a segmented control.
@@ -514,24 +514,24 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   "Font". The control panel opened from the menu header (sun) returns to the
   sheet it was opened from (`openReaderMenu(from)`). Save clipping and Dictionary lookup left
   the menu and return after text selection. The menu draws its own header band,
-  not the shared Kaft header, so shared header changes do not reach it (known
+  not the shared Crossguide header, so shared header changes do not reach it (known
   debt). Leaf actions still dispatch through `EpubReaderMenuActivity::MenuAction`
   and `onReaderMenuConfirm`; keep that code.
 - Reader full screens (Figma Bookmarks 473:17814, Clippings 488:35540, Page as QR 473:19052, End of book
   479:24354 / 479:24390 / 479:24426, Sync: progress found 484:30359, Landscape reader menu 488:34333):
   - Bookmarks and Clippings (`EpubReaderBookmarksActivity`, `EpubReaderClippingListActivity`) draw the
-    Kaft header and themed rows through `prepareThemedRows` / `drawRows`: bookmark or note icon
+    Crossguide header and themed rows through `prepareThemedRows` / `drawRows`: bookmark or note icon
     (`UIIcon::Bookmark`, `UIIcon::Clipping`; `assets/kaft/icons/bookmarks.svg` was replaced by the current
     Figma artwork, `clippings.svg` is new), bold excerpt or chapter, one description line that truncates
     ("8%, 11/11, 1. The pier"; the separators were " - "). Rename uses the keyboard screen titled
     "Rename bookmark" (`STR_RENAME_BOOKMARK`). The bookmark title is no longer drawn by hand.
   - Page as QR (`QrDisplayActivity`): title "Page as QR", the code centred between the header divider and
-    the bottom, 25 design px from the sides (Kaft only; other themes keep the old layout).
+    the bottom, 25 design px from the sides (Crossguide only; other themes keep the old layout).
   - End of book (`EndOfBookOptions::renderKaft`): status row, the finished mark with "Finished reading" and
     "On to the next one!" (`drawEmptyState`, `EmptyIcon::Finished`), up to three of the next books in the
     folder as 2:3 covers with their name under them (a dashed slot for a missing one), and the Library's
     bottom band with one "Home" button. With no next book the mark is centred and only Home shows; the
-    screen now always has the menu on Kaft (`menuActive`). A tap on a cover opens that book. Covers are
+    screen now always has the menu on Crossguide (`menuActive`). A tap on a cover opens that book. Covers are
     placeholders: nothing makes a thumb at this size on the end screen. Landscape shows only the message
     and Home. Authors are not shown (the folder scan only has file names).
   - Sync progress found (`KOReaderSyncActivity::drawKaftResult`, `kaftSyncBlock` in `KaftList.cpp`): two
@@ -545,7 +545,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
     sheets (Figma comments on 421:1055, 421:835, 421:837) were checked against the code and are complete:
     `isTextSheet` covers both, `pagerInTitleRow` / `kaftReaderCompactPagerRect` place the pager.
 - Keyboard (Figma "Keyboard"): a theme hook (`BaseTheme::hasKeyboard`,
-  `keyboardPanelHeight`, `drawKeyboard`; Kaft in `kaft/KaftKeyboard.cpp`).
+  `keyboardPanelHeight`, `drawKeyboard`; Crossguide in `kaft/KaftKeyboard.cpp`).
   `KeyboardEntryActivity` keeps the layouts, selection and input. Key labels
   use Allo Medium at 20 px (`UI_KEY_FONT_ID`). Panels on the bottom edge are
   placed with `UITheme::getBottomDock()`. A tapped key is drawn pressed through
@@ -561,7 +561,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   above the keys; shown on the English letter layer). The text is one line in Allo Medium
   20 (`UI_KEY_FONT_ID`, Bold style), scrolled so the caret stays in view; the caret is 2 x 28.
   Passwords keep the `[abc]` / `[***]` toggle inside the box at the right, with no clear
-  button. The old tips list is not drawn on Kaft; the button-user cursor hints sit under
+  button. The old tips list is not drawn on Crossguide; the button-user cursor hints sit under
   the box. Other themes keep their underline field.
 - Settings cleanup: Settings no longer lists what the reader menu or control
   panel owns. The text settings, Reading orientation, Tap targets and Invert
@@ -594,12 +594,12 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   (`FontInstaller`). Not handled: other boards. Without PSRAM `goHome` still
   opens the Library (no menu Home), and the reader menu is always the sheet
   (it needs a screen-sized buffer); a saved "Show reader menu: Off" now behaves
-  as Tap. Kaft is only supported on the Metalio and, as an experiment, the X4 Pro.
+  as Tap. Crossguide is only supported on the Metalio and, as an experiment, the X4 Pro.
 
 ### Text selection, definitions and links (Figma "Reader: hold a word", "Dictionary: hold a word in a definition", "Links and footnotes")
 
 - Holding a word opens `ClipSelectionActivity`. With a theme that returns true from `hasSelectionToolbar()`
-  (Kaft) it draws the designed chrome through hooks on `BaseTheme`; other themes keep the old pop-up. The
+  (Crossguide) it draws the designed chrome through hooks on `BaseTheme`; other themes keep the old pop-up. The
   hooks are implemented at the end of `kaft/KaftReaderMenu.cpp` (`KaftTheme::drawSelectionToolbar`,
   `selectionToolbarTile`, `drawSelectionTeardrop`, `drawSelectionFill`).
 - Toolbar: a 131 px (portrait) / 122 px (landscape) bar of three tiles, 16 px padding, 8 px apart, the
@@ -616,7 +616,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   the page has pictures, which keep the dither). No outline on the button cursor (Figma "choosing a word with
   buttons"). The reader's own clip highlight and "hold a highlight to remove it" are unchanged.
 - A definition keeps its header while a word is selected (`setHeader`, from `DictionaryDefinitionActivity`).
-- Links: `EpubReaderFootnoteSelectActivity` chooses a link on the page itself. In Kaft it follows Figma
+- Links: `EpubReaderFootnoteSelectActivity` chooses a link on the page itself. In Crossguide it follows Figma
   "Dictionary: choosing a word with buttons": a flat highlight on the chosen link and no bar. A tap on a link
   chooses it, a tap on the chosen link opens it, a tap elsewhere goes back. Confirm opens it too. The reader
   menu's Navigation sheet has no Footnotes row (owner's call): links are chosen on the page.
@@ -644,7 +644,7 @@ follow its drawing: 1 Power, 2 Left, 3 Right, 4 Home. Left and Right are the one
 per key (left is up, right is down): each shows its page turn and menu direction ("Previous, up",
 "Next, down"; "Up" / "Down" when the reader ignores the keys) and both open the same "Side buttons"
 screen. Power stays a setting, as on the 4 Plus.
-Other themes get the rows without art. Rows open `ButtonOptionsActivity` (one class, `Kind` Shortcut / Home / Volume / Power): Kaft list rows
+Other themes get the rows without art. Rows open `ButtonOptionsActivity` (one class, `Kind` Shortcut / Home / Volume / Power): Crossguide list rows
 (bold title, current value at the right, optional description) in the reader menu's style; a row with
 choices opens `ButtonChoiceActivity`, a full screen of radio rows (checked on the current value, a tap
 applies and returns; the list scrolls and opens with the current value in view), an on/off row flips on tap and shows On / Off. Shortcut and Home:
@@ -663,7 +663,7 @@ A tap on the header back button vibrates (`MappedInputManager::wasHeaderBackTap`
 `button-device-x4pro.svg`, each with its badge positions in `KaftList.cpp` (`kDeviceArt`),
 `badge-*.svg`, `device-badge-*.svg` (Figma exports, node ids in the design),
 generated into `buttonDeviceArt.h` and `kaftIcons.h` by `make_screen_art.py`.
-Theme hook `BaseTheme::drawButtonDevice` (Kaft: `KaftList.cpp`) draws the art at
+Theme hook `BaseTheme::drawButtonDevice` (Crossguide: `KaftList.cpp`) draws the art at
 the design offsets; `ListRowSpec::muted` and `UiListActivity::rowTrailingIcon/rowMuted`
 carry the locked "Hold" note row of the Power screen. The art sits above the rows, which end flush at the
 bottom (above the bezel inset only) with no line under the last row (`ListRowSpec::divider`).
@@ -676,12 +676,12 @@ Display, Controls, Library, Connectivity, each with a 24 px icon in the secondar
 (`assets/kaft/icons/settings-*.svg`, `plugins.svg`, `advanced.svg`), then the version centred at the
 bottom ("Version " + `CROSSPOINT_VERSION`). Rows start right under the header.
 
-Sections (`SettingsActivity`): Kaft list rows (`drawThemedRowList`), values in label/medium
+Sections (`SettingsActivity`): Crossguide list rows (`drawThemedRowList`), values in label/medium
 (`UiListActivity::rowValueMedium`), on/off settings as the Figma toggle (`ListRowSpec::toggle`,
 drawn with the reader menu's `kaftReaderToggle`; a description keeps the toggle's column free). A
 setting with choices opens `ButtonChoiceActivity` (radio rows), which now also takes runtime
 labels. Rows that don't fit are reached by scrolling.
-Kaft shows only the designed rows: a shared setting with no row here is logged, not shown (other
+Crossguide shows only the designed rows: a shared setting with no row here is logged, not shown (other
 themes still list it at the end). Order:
 - System: Language, Keyboard layouts, Show hidden files, Show file extensions, Clock ("5 options"),
   SD card firmware update, About, Clear reading cache; Check for updates is the button under the list
@@ -690,7 +690,7 @@ themes still list it at the end). Order:
   `hideBatteryPercentage` values in the same order), Sleep screen, Time to sleep, Restore light on
   wake, Quick resume on timeout (with a description), Refresh frequency. UI font opens a screen with
   Font, Size and Text weight; Sleep screen opens Show and Picture size. Show has three choices,
-  the same as Kaft for KOReader: Book cover, Your own picture (`/sleep.bmp` or a random picture from
+  the same as Crossguide for KOReader: Book cover, Your own picture (`/sleep.bmp` or a random picture from
   `/sleep`) and Leave the page as it is (`COVER`, `CUSTOM`, `QUICK_RESUME`). Picture size (Show all of it /
   Fill the screen, the stored Fit / Crop) shows for the two with a picture. At boot and on every sleep
   `useKaftSleepScreens` moves other saved choices (dark, light, blank, transparent, cover + custom) to Book
@@ -700,7 +700,7 @@ themes still list it at the end). Order:
   opens Vibrate and Intensity.
 - Library: Use book metadata, Refresh library ("Tap to refresh"). Not on the device any more (still
   saved and on the web page): Hide new files in recent and Clear read books from recent list (the
-  Kaft shelves ignore them) and Move finished books to read folder (it still moves finished books to
+  Crossguide shelves ignore them) and Move finished books to read folder (it still moves finished books to
   `/read` when on; hidden until the owner decides).
 - Connectivity: Wi-Fi networks, Bluetooth page turner (Off / On / the remote's name while
   connected), CrossPoint sync (the user name), OPDS servers ("N servers"), Plugins (Enabled /
@@ -747,7 +747,7 @@ Sub-screens without a Figma frame (designed in the same language, for the owner 
   language in use always stays in the main list, even if Allo cannot draw its name. A UI font chosen
   from the card does not change the split.
 - OPDS server fields: the "For Calibre, add /opds to your URL" hint is the URL row's description.
-  A Kaft row with a description draws its value (or toggle) on the title line and the description
+  A Crossguide row with a description draws its value (or toggle) on the title line and the description
   under both.
 - Flow screens share one layout (`src/components/StatusMessage.*`): the header, then a title
   (heading, 16 px SemiBold) and a body (15 px) centred in the free space, a progress bar under them
@@ -765,7 +765,7 @@ Sub-screens without a Figma frame (designed in the same language, for the owner 
   cloud, list, plugins, settings, crosspoint) and `BaseTheme::EmptyIcon`. API in
   `src/components/StatusMessage.h`: `drawMessageScreen(renderer, icon, title, body, buttonLabel,
   withHeader)`, or `drawStatusMessage(..., reserveBelow, icon)` for the flow screens, then
-  `statusConfirmInput` for the button. Without an icon (or off Kaft) the old heading-and-body layout
+  `statusConfirmInput` for the button. Without an icon (or off Crossguide) the old heading-and-body layout
   is used. The message area ends at the top of the button band (was 16 px higher before). Done so far:
   No SD card (`FullScreenMessageActivity`, from `main.cpp`), Image that cannot be read
   (`BmpViewerActivity`), Book that fails to open (`EpubReaderActivity::showBuildError`), SD card
@@ -775,13 +775,13 @@ Sub-screens without a Figma frame (designed in the same language, for the owner 
   while it works, "Cache cleared" or "Couldn't clear cache" after (`SettingsActivity::confirmClearCache`,
   `clearAllBookCaches` in `util/BookCacheUtils.cpp`).
 
-- Clock > Sync clock now (Figma comment on "Clock synced"): with Wi-Fi already up, Kaft draws no screen.
+- Clock > Sync clock now (Figma comment on "Clock synced"): with Wi-Fi already up, Crossguide draws no screen.
   "Setting the clock" goes in the status row over the Clock screen while it syncs, then the screen
   closes and the row shows "Clock synced" for 3 s (`ClockSyncActivity`, `quiet`). No Wi-Fi and a failed
   sync stay message screens (wifi-failed and error icons). When Wi-Fi had to be joined first the sync
   tears Wi-Fi down by restarting, so that path still shows the old full-screen result.
-- About (Figma "About, page 1"): the first row is the Kaft logo (`UIIcon::KaftMark`), "Kaft", the site
-  "maxvoltar.com/kaft" as the value and the description "A CrossPoint fork redesigned from scratch."
+- About (Figma "About, page 1"): the first row is the Crossguide logo (`UIIcon::KaftMark`), "Crossguide", the site
+  "pauloday/crossguide" as the value and a one-line description.
   (`AboutActivity`, `STR_ABOUT_KAFT_DESC`). The other labels stay English on purpose.
 
 File browser rows (Figma "SD card", "Examples"): icons per kind in the secondary gray (folder, book
@@ -796,7 +796,7 @@ other themes keep the "Select firmware file" title and the path line). Other the
 
 ### No XTC (owner's call)
 
-Kaft does not open or list `.xtc` / `.xtch` books. The Kaft envs (`x4pro`, `metalio_eink4_plus`, the
+Crossguide does not open or list `.xtc` / `.xtch` books. The Crossguide envs (`x4pro`, `metalio_eink4_plus`, the
 simulator) set `-DKAFT_NO_XTC=1` in `platformio.ini` / `platformio.simulator.ini`; other envs are
 unchanged. With it `FsHelpers::hasXtcExtension` is an inline constexpr false (`lib/FsHelpers/FsHelpers.h`),
 so every XTC branch (reader dispatch in `ReaderActivity`, file browser and library listing, cover and
@@ -816,7 +816,7 @@ are still removed by Clear reading cache. Not measured here (no build): compare 
 - Sync result in the reader (`KOReaderSyncActivity`): "No remote progress found" is a message screen with
   the CrossPoint icon and an "Upload local progress" button (the button rect takes the tap, Confirm still
   uploads); "Sync failed" uses the sync icon and shows the reason as the line.
-- OPDS servers (`OpdsServerListActivity`): the Kaft header has a "+" box (`BaseTheme::drawAddHeader`,
+- OPDS servers (`OpdsServerListActivity`): the Crossguide header has a "+" box (`BaseTheme::drawAddHeader`,
   `KaftHeader.cpp`, plain plus from `icon_cc_plus`) instead of an "Add server" row. Servers have the cloud
   icon; the two settings sit under a "Settings" heading, with the folder icon and a file icon, and show their
   current choice as the row value. Other themes keep the old rows.
@@ -833,7 +833,7 @@ are still removed by Clear reading cache. Not measured here (no build): compare 
   screen "Not signed in yet", with a line saying to sign in on the web for web-only sign-in.
 - Downloading (catalog and plugin hub): the cloud icon above the title, the bar under the text
   (`drawEmptyState` takes `reserveBelow` now, so `drawStatusMessage` keeps the bar's space with an icon too).
-- OPDS page arrows (`buildPaginationBar`, Kaft): the list pager of the reader's sheets (`drawRowPager`: divider,
+- OPDS page arrows (`buildPaginationBar`, Crossguide): the list pager of the reader's sheets (`drawRowPager`: divider,
   chevrons, "Page x of y"); first and last page links are not shown.
 - USB drive (`UsbDriveActivity::drawKaftMessage`, Figma 509:39182, 509:39270, 509:39413): message screens with
   the USB icon (`empty-usb.svg`, Figma usb 1:261), or the error icon when the drive fails. "USB drive
@@ -846,11 +846,11 @@ are still removed by Clear reading cache. Not measured here (no build): compare 
   book again (`retryDownload`); after other failures it reloads the feed.
 - Plugins picker (`PluginCatalogActivity`): themed rows with the plugin icon and a trailing triangle on rows
   that open something; "No plugins" is the plugins message screen without a button.
-- Plugin read-me and the full OPDS description use the shared text viewer, which already draws the Kaft header.
+- Plugin read-me and the full OPDS description use the shared text viewer, which already draws the Crossguide header.
 
 ### Status line (waiting states, step 1)
 
-The black "Loading" pill from CrossPoint is gone on Kaft. A short message
+The black "Loading" pill from CrossPoint is gone on Crossguide. A short message
 shows in one quiet spot instead (proposal: `docs/proposals/waiting-states.md`,
 patterns B and E).
 
@@ -909,11 +909,11 @@ patterns B and E).
 - `drawPopup` stays only as a fallback: for the plain `BaseTheme` (boards
   without PSRAM) inside `statusline::show` and two reader spots
   (`showBuildPopup`, `showBuildError`), and in `statusline::show` when the
-  theme returns no slot (does not happen on Kaft).
+  theme returns no slot (does not happen on Crossguide).
 - Other themes (boards without PSRAM) keep the pill where `show()` is called
   and the full refresh after a build pill; reader notes and the Bluetooth note
   take the status bar title there. They lose the bookmark toast, "Going to
-  sleep", the Wi-Fi connecting screen and the sync step screens like Kaft, and
+  sleep", the Wi-Fi connecting screen and the sync step screens like Crossguide, and
   `set()` notes (Settings library refresh, OPDS save errors) show nothing.
 - No waiting message anywhere ends in an ellipsis or says "Loading" (owner, 20 Dec 2026): the English
   copy was rewritten in reader words ("Getting the list", "Setting the clock", "Signing in") and the
@@ -927,20 +927,20 @@ patterns B and E).
   line: Wi-Fi scanning ("Finding Wi-Fi", `WifiSelectionActivity::updateStatusLine`), starting the hotspot
   ("Starting hotspot", `CrossPointWebServerActivity::render`) and catalog loading (OPDS, plugin hub;
   `CatalogActivity::syncStatusLine`, the state's message without its "...").
-- Catalog downloads (OPDS books, plugins, the plugin hub) use the firmware update's layout in Kaft:
+- Catalog downloads (OPDS books, plugins, the plugin hub) use the firmware update's layout in Crossguide:
   "Downloading...", the item, a progress bar when the size is known, and Cancel in the bottom band
   (`CatalogActivity::buildStatusScreen`; the tap is read in `onDownloadProgress`). "Plugin hub installed" and
   a plugin's "Download complete" use the shared message screen with a Done button.
 - A plugin list's notice (e.g. the hub's "Community plugins" warning) is a page, not a sheet:
   `ConfirmationActivity::showAsPage` draws a header and the message screen with the confirm button; Back
   declines. Other confirmations keep the sheet.
-- Plugin catalog pages and the list picker use Kaft rows (`PluginCatalogActivity::rowIcon`,
+- Plugin catalog pages and the list picker use Crossguide rows (`PluginCatalogActivity::rowIcon`,
   `rowTrailingIcon`, `browseEntry`): folders get the folder icon and a triangle, items keep their
   version or install status as the value.
 - The OPDS book page fills its cover box with the cover, cropped to shape, so small catalog thumbnails
   are scaled up (`DetailsActivity::renderKaft`). "Delete server" in OPDS server settings asks first.
 - End of book in landscape drops the big mark (`EmptyIcon::None` in `drawEmptyState`).
-- A failed chapter build shows a Kaft status message screen
+- A failed chapter build shows a Crossguide status message screen
   (`drawStatusMessage`) instead of a pill.
 - `GfxRenderer::grayLevelsCurrent()` tells the status line whether the panel
   still holds the recorded gray levels, so a painted strip keeps the rest of
@@ -952,10 +952,10 @@ One codebase for both boards; see `X4PRO-NOTES.md` for the full write-up.
 
 - Same physical size: each board's `uiScale` follows its pixel density
   (`BoardProfile::uiScale` and `pixelsPerInch` in the SDK's `BoardConfig.h`;
-  4 Plus 1.5 at 297 PPI, X4 Pro 1.1 at 219 PPI). Kaft sizes are logical units
+  4 Plus 1.5 at 297 PPI, X4 Pro 1.1 at 219 PPI). Crossguide sizes are logical units
   at the 4 Plus's scale: `designToLogical()` is design px x 4/3 on every
   board (`KAFT_REFERENCE_UI_SCALE` in `src/components/MaskIcon.h`).
-- Gray tokens per panel: Kaft's UI colours are named tokens (`KaftShade` in
+- Gray tokens per panel: Crossguide's UI colours are named tokens (`KaftShade` in
   `src/components/KaftShade.h`, after Figma's UI tokens). On a 16-gray panel
   each token has the design's finer level (placeholder 1, divider 3, track 4,
   tertiary 6, secondary 10, strong 13); on a four-tone panel the nearest of
@@ -998,7 +998,7 @@ One codebase for both boards; see `X4PRO-NOTES.md` for the full write-up.
 
 ## Pull updates from the main project
 
-The branch `theme` sits on top of `upstream/feat-metalio-eink4plus`, the
+The branch `main` sits on top of `upstream/feat-metalio-eink4plus`, the
 4 Plus support from pull request #4277.
 
 ```bash
@@ -1007,15 +1007,15 @@ git pull --rebase upstream feat-metalio-eink4plus
 git submodule update --init --recursive
 ```
 
-The `freeink-sdk` submodule points at the owner's fork, `maxvoltar/freeink-sdk`,
-branch `kaft`, which carries Kaft's SDK fixes on top of upstream. Push SDK commits
+The `freeink-sdk` submodule points at Kaft's fork, `maxvoltar/freeink-sdk`,
+branch `kaft`, which carries Crossguide's SDK fixes on top of upstream. Push SDK commits
 to that fork before committing the new submodule pointer here.
 
 Once #4277 is merged, move the base to `develop`:
 
 ```bash
 git fetch upstream
-git rebase --onto upstream/develop upstream/feat-metalio-eink4plus theme
+git rebase --onto upstream/develop upstream/feat-metalio-eink4plus main
 git submodule update --init --recursive
 ```
 
@@ -1026,7 +1026,7 @@ shown by `git log`) in its place.
 
 After every update from the main project, change the date, version and commit
 in the README table "How current it is with CrossPoint". `git log` shows the
-newest upstream commit under the Kaft commits.
+newest upstream commit under the Crossguide commits.
 
 After that, update with `git pull --rebase upstream develop`. If a rebase
 stops on a conflict, the likely files are `src/components/UITheme.cpp`,
@@ -1047,8 +1047,8 @@ need carrying over by hand only if they touch shared code.
 
 ## Back up to GitHub
 
-The GitHub copy is https://github.com/maxvoltar/kaft-crosspoint (remote
-`origin`, branch `theme`). After new commits, run `git push`. After pulling
+The GitHub copy is https://github.com/pauloday/crossguide (remote
+`origin`, branch `main`). After new commits, run `git push`. After pulling
 updates from the main project, the history has been rewritten, so run:
 
 ```bash
@@ -1066,8 +1066,8 @@ The file for the Flash Tools page is
 bootloader and partition table; do not give it `bootloader.bin` or
 `partitions.bin`.
 
-GitHub builds the same firmware on every push to `theme` ("Kaft build check",
-`.github/workflows/kaft-ci.yml`) and keeps it as a workflow artifact for 7
+GitHub builds the same firmware on every push to `main` ("Crossguide build check",
+`.github/workflows/crossguide-ci.yml`) and keeps it as a workflow artifact for 7
 days. CrossPoint's own `ci.yml` is left as upstream wrote it.
 
 ## Screen offset (edge insets)
@@ -1075,7 +1075,7 @@ days. CrossPoint's own `ci.yml` is left as upstream wrote it.
 Simulator only: `-DCROSSPOINT_SIM_ZERO_INSETS` (in `platformio.simulator.ini`) makes the default insets 0 on every side, so screenshots match Figma 1:1. A saved offset still overrides it. Device builds are unchanged.
 
 The case of a device can hide a few panel pixels on each edge, and the panel
-may sit off-centre in it. Kaft keeps those four numbers (top, right, bottom,
+may sit off-centre in it. Crossguide keeps those four numbers (top, right, bottom,
 left; panel px, portrait frame) as a setting, so a reader can match them to
 their own unit.
 
@@ -1103,8 +1103,8 @@ their own unit.
   Figma into `assets/kaft/icons/` (`make_screen_art.py` adds them to `kaftIcons.h`;
   the 96 px move icon is `KAFT_MOVE_SRC`). Strings: `STR_SCREEN_OFFSET*`.
 - Not following the insets yet: the reader status bar (measured from the glass
-  edge on purpose, `KaftStatusBar.cpp`), the Kaft header (fixed `topPadding`),
-  and `NavTabBar` (unused on Kaft).
+  edge on purpose, `KaftStatusBar.cpp`), the Crossguide header (fixed `topPadding`),
+  and `NavTabBar` (unused on Crossguide).
 
 ## Run the desktop preview
 
@@ -1123,7 +1123,7 @@ CROSSPOINT_SIM_WINDOW_SCALE=0.75 ~/.local/bin/pio run -e simulator_metalio_eink4
   window size, as BMP files:
   `CROSSPOINT_SIM_INPUT_SCRIPT='3000:SHOT:./shots/home.bmp;3500:QUIT'`
   before the command above. Make the folder first.
-- The simulator is Kaft's copy,
+- The simulator is Crossguide's copy,
   https://github.com/maxvoltar/crosspoint-simulator (branch `kaft-gray16`):
   CrossPoint's simulator plus 16-level gray frames, panel-pixel screenshots
   and a JPEG scale fix. It is pinned to a commit in

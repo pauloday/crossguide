@@ -1,7 +1,7 @@
-# Kaft guide
+# Crossguide guide
 
-Kaft is reading software for the Metalio E-Ink 4 Plus. This guide covers the
-basics. To install or update Kaft, see the [README](README.md#install).
+Crossguide is reading software for the Metalio E-Ink 4 Plus. This guide covers the
+basics. To install or update Crossguide, see the [README](README.md#install).
 
 ## Your library
 
@@ -53,7 +53,7 @@ so you see the result as you change it.
 
 ## Fonts
 
-Kaft uses the Allo typeface. To read in another font, copy `.ttf` or `.otf`
+Crossguide uses the Allo typeface. To read in another font, copy `.ttf` or `.otf`
 files to a `fonts` folder on the memory card. Variable fonts work too. See
 [SD card fonts](docs/sd-card-fonts.md).
 
@@ -83,16 +83,16 @@ button. It shows the cover of your book while it sleeps. To show something else,
 
 ## Updates
 
-Settings > System > Check for updates looks for a new Kaft release over Wi-Fi.
+Settings > System > Check for updates looks for a new Crossguide release over Wi-Fi.
 
 ## When something goes wrong
 
-After a crash, Kaft saves a report called `crash_report.txt` to the memory
+After a crash, Crossguide saves a report called `crash_report.txt` to the memory
 card.
-If the device keeps restarting, install Kaft again from a computer, as in the
+If the device keeps restarting, install Crossguide again from a computer, as in the
 [README](README.md#install). Your books stay on the card.
 
-More help is in [troubleshooting](docs/troubleshooting.md). Kaft is an early,
+More help is in [troubleshooting](docs/troubleshooting.md). Crossguide is an early,
 personal project: report problems on
-[GitHub](https://github.com/maxvoltar/kaft-crosspoint/issues), with the crash
+[GitHub](https://github.com/pauloday/crossguide/issues), with the crash
 report if there is one.

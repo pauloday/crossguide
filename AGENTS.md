@@ -1,11 +1,11 @@
-# Kaft agent guide
+# Crossguide agent guide
 
-Kaft is a fork of CrossPoint Reader with a user interface designed from
+Crossguide is a fork of CrossPoint Reader with a user interface designed from
 scratch in Figma, for the Metalio E-Ink 4 Plus (the Xteink X4 Pro is an
 experimental second device). CrossPoint reads
-books and drives the hardware; Kaft replaces what people see and touch.
+books and drives the hardware; Crossguide replaces what people see and touch.
 
-Read [.agents/rules/kaft.md](.agents/rules/kaft.md) before any Kaft work. It
+Read [.agents/rules/crossguide.md](.agents/rules/crossguide.md) before any Crossguide work. It
 covers the design philosophy, how design work flows, hardware limits, the code
 map and how to verify. Where it conflicts with the CrossPoint guide below, it
 wins. In short:
@@ -17,13 +17,9 @@ wins. In short:
 - Sheets turn pages, full-screen lists scroll. Touch targets at least 40
   design px. Sentence case everywhere. TrueType fonts only. Flat grays, no
   dither.
-- Kaft work targets the `theme` branch, not `develop`.
+- Crossguide work targets the `main` branch, not `develop`.
 - A build is not a finished change: a human tests it on the device.
-- [THEME-NOTES.md](THEME-NOTES.md) maps every Kaft change to its code.
-
-If `git remote get-url origin` is `maxvoltar/kaft-crosspoint` on GitHub, also
-read [.agents/owner.md](.agents/owner.md): the owner's own workflow. Forks
-skip it.
+- [THEME-NOTES.md](THEME-NOTES.md) maps every Crossguide change to its code.
 
 The rest of this file is CrossPoint's own agent guide, kept as upstream wrote
 it so updates from CrossPoint merge cleanly.

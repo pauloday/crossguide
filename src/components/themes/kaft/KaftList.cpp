@@ -85,8 +85,6 @@ const MaskArt* iconArt(const UIIcon icon) {
       return &icon_k_clippings;
     case UIIcon::Device:
       return &icon_k_device;
-    case UIIcon::KaftMark:
-      return &icon_k_logo;
     case UIIcon::BookInSeries:
       return &icon_k_childTertiary;
     case UIIcon::RadioChecked:

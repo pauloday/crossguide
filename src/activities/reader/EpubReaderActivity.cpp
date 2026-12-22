@@ -4223,10 +4223,8 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
         r.id = ID_FONT_OPTION + i;
         r.on = i == currentFont;
         if (i == 0) {
-          // The built-in font (bundled Allo, a variable font) carries the Kaft mark.
           r.label = I18N.get(CrossPointSettings::BUILTIN_FONT_NAME);
           r.value = I18N.get(StrId::STR_VARIABLE_FONT);
-          r.icon = &icon_k_logo;
         } else {
           const auto& family = families[i - 1];
           r.label = family.name;
