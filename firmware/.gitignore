@@ -1,0 +1,17 @@
+.pio/
+.cache/
+.venv/
+build/
+.dependencies.lock
+dependencies.lock
+.dummy
+sdkconfig
+sdkconfig.*
+__pycache__/
+*.py[cod]
+*.generated.h
+lib/I18n/I18nKeys.h
+lib/I18n/I18nStrings.h
+lib/I18n/I18nStrings.cpp
+src/activities/map/MapModeMaskDefaults.h
+src/activities/map/MapStyleDefaults.h
