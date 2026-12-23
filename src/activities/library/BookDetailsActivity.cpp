@@ -129,6 +129,20 @@ void BookDetailsActivity::collect() {
   }
 }
 
+void BookDetailsActivity::saveState(const JsonObject state) const {
+  UiListActivity::saveState(state);
+  if (chapters) saveNav(chaptersNav, state["chapters"].to<JsonArray>());
+}
+
+bool BookDetailsActivity::restoreState(const JsonObjectConst state) {
+  UiListActivity::restoreState(state);
+  if (state["chapters"].isNull()) return true;
+  showChapters(true);
+  RenderLock lock(*this);
+  restoreNav(chaptersNav, state["chapters"]);
+  return true;
+}
+
 const char* BookDetailsActivity::headerTitle() const { return tr(STR_BOOK_DETAILS); }
 
 UIIcon BookDetailsActivity::rowIcon(const int index) const {

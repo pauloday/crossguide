@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <utility>
 
 #include "activities/Activity.h"
 
@@ -10,8 +11,13 @@ class SleepActivity final : public Activity {
  public:
   // Runs its own grayscale passes over a full-screen image.
   bool wantsGrayFrame() const override { return false; }
-  explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromTimeout = false)
-      : Activity("Sleep", renderer, mappedInput), fromTimeout(fromTimeout) {}
+  explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title, bool fullPage,
+                         bool fromTimeout = false)
+      : Activity("Sleep", renderer, mappedInput),
+        title(std::move(title)),
+        fullPage(fullPage),
+        orientation(renderer.getOrientation()),
+        fromTimeout(fromTimeout) {}
   void onEnter() override;
   mutable bool drewGray16Image = false;
 
@@ -24,10 +30,13 @@ class SleepActivity final : public Activity {
   bool renderSleepOverlayFile(HalFile& file, const char* pathForLog) const;
   bool renderTransparentOverlayPng(const std::string& path) const;
   bool renderSleepOverlayPath(const std::string& path) const;
-  void renderLastScreenSleepScreen() const;
   void renderTransparentCustomSleepScreen() const;
   void renderBlankSleepScreen() const;
 
+  // Of what was on screen. A book turns the renderer back to portrait as it closes.
+  std::string title;
+  bool fullPage;
+  GfxRenderer::Orientation orientation;
   bool fromTimeout = false;
   // Set once onEnter has cleaned the panel to white for an image sleep screen.
   bool cleanedToWhite = false;

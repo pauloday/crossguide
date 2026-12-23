@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "components/NavStrip.h"
+
 class Bitmap;
 class GfxRenderer;
 struct RecentBook;
@@ -66,7 +68,6 @@ struct ThemeMetrics {
   bool headerShowsClock = true;
   // Ignored: the clock stays in the top-left corner until a user setting exists.
   bool headerClockCentered = false;
-  int menuRowHeight;
   int menuSpacing;
 
   int tabSpacing;
@@ -80,9 +81,6 @@ struct ThemeMetrics {
   int scrollBarRightOffset;
 
   int homeTopPadding;
-  int homeCoverHeight;
-  int homeCoverTileHeight;
-  int homeRecentBooksCount;
   bool homeContinueReadingInMenu;
   int homeMenuTopOffset;
 
@@ -108,11 +106,6 @@ struct ThemeMetrics {
   bool popupTextBold;
   bool popupTextInverted;
   int popupTextBaselineOffsetY;
-  int popupProgressBarHeight;
-  bool popupProgressDrawOutline;
-  bool popupProgressClampPercent;
-  bool popupProgressFillInverted;
-  bool popupProgressOutlineInverted;
 
   int optionPopupItemSpacing;
   int optionPopupInnerPadding;
@@ -183,6 +176,7 @@ enum UIIcon {
   ClippingRow,   // Kaft: clippings list rows
   Device,        // Kaft: the local side of the sync result
   Cloud,         // OPDS rows (themes without a cloud draw the book)
+  Speaker,       // Kaft: the audio settings
   Headphones,    // Kaft: the audio rows (other themes draw the book)
   Music,
   Podcast,
@@ -192,7 +186,8 @@ enum UIIcon {
   Shuffle,
   Download,
   Playing,  // trailing: this item is the one that plays
-  Done      // trailing: played to the end
+  Done,     // trailing: played to the end
+  Here      // Kaft: the entry of a list that holds the page being read
 };
 
 // Default theme implementation (Classic Theme)
@@ -224,16 +219,12 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  .headerBatterySide = 0,
                                  // Corner clock: a centered clock would collide with the centered title.
                                  .headerClockCentered = false,
-                                 .menuRowHeight = 45,
                                  .menuSpacing = 8,
                                  .tabSpacing = 10,
                                  .tabBarHeight = 50,
                                  .scrollBarWidth = 4,
                                  .scrollBarRightOffset = 5,
                                  .homeTopPadding = 40,
-                                 .homeCoverHeight = 400,
-                                 .homeCoverTileHeight = 400,
-                                 .homeRecentBooksCount = 1,
                                  .homeContinueReadingInMenu = false,
                                  .homeMenuTopOffset = 10,
                                  .buttonHintsHeight = 40,
@@ -256,11 +247,6 @@ constexpr ThemeMetrics values = {.batteryWidth = 15,
                                  .popupTextBold = true,
                                  .popupTextInverted = true,
                                  .popupTextBaselineOffsetY = -2,
-                                 .popupProgressBarHeight = 4,
-                                 .popupProgressDrawOutline = false,
-                                 .popupProgressClampPercent = false,
-                                 .popupProgressFillInverted = true,
-                                 .popupProgressOutlineInverted = true,
                                  .optionPopupItemSpacing = 6,
                                  .optionPopupInnerPadding = 16,
                                  .optionPopupSelectionVPadding = 4,
@@ -301,10 +287,6 @@ class BaseTheme {
   static void drawHintLabel(const GfxRenderer& renderer, int fontId, const char* label, int x, int boxWidth, int boxTop,
                             int boxHeight);
   virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const;
-  // Menu row height as DRAWN by drawButtonMenu. The old Home screen built its touch
-  // grid from this, so hit bands always match the visuals (RoundedRaff derives
-  // its row height from the font, not the metrics table).
-  virtual int getMenuRowHeight(const GfxRenderer& renderer) const;
   // Also draws the wall clock opposite the battery when the user enabled
   // SETTINGS.clockShowInHeader and an RTC is present. On touch boards a
   // tappable back button leads the band (see HeaderBackTapTarget); root
@@ -338,12 +320,6 @@ class BaseTheme {
   static int headerStatusInset();
   virtual void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
                              const char* rightLabel = nullptr) const;
-  virtual void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
-                                   const int selectorIndex, bool& coverRendered, bool& coverBufferStored,
-                                   bool& bufferRestored, std::function<bool()> storeCoverBuffer, int progress) const;
-  virtual void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
-                              const std::function<std::string(int index)>& buttonLabel,
-                              const std::function<UIIcon(int index)>& rowIcon) const;
   static void drawSelectionHandle(const GfxRenderer& renderer, Rect rect, bool left);
   static void drawSelectionActions(const GfxRenderer& renderer, Rect rect, int count = 3, int firstAction = 0);
   // Designed selection chrome (Kaft, ClipSelectionActivity and the link chooser): a toolbar of tiles in a
@@ -369,7 +345,6 @@ class BaseTheme {
   // Highlight over a run of words. Gray frames darken the paper by the design's 30% overlay.
   virtual void drawSelectionFill(const GfxRenderer& renderer, Rect rect) const;
   virtual Rect drawPopup(const GfxRenderer& renderer, const char* message) const;
-  virtual void fillPopupProgress(const GfxRenderer& renderer, const Rect& layout, const int progress) const;
   // Reader-only status bar data: chapter starts (per mille of the book) cut
   // the book progress bar into segments; a book page count replaces the
   // chapter one when the Page Numbers setting asks for it.
@@ -377,8 +352,7 @@ class BaseTheme {
     const std::vector<uint16_t>* chapterMarks = nullptr;
     int bookPage = 0;
     int bookPageCount = 0;  // 0 = unknown
-    // The page's overlay gray pass redraws the bar to lighten its track.
-    bool overlayGrayTrack = false;
+    bool battery = true;  // false: left out, whatever the setting says
   };
   virtual void drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
                              const int pageCount, std::string title, const int paddingBottom = 0,
@@ -406,11 +380,10 @@ class BaseTheme {
 
   // Designed frontlight panel ("control center"). A theme that returns true
   // from hasControlCenter() lays out and draws the whole panel itself;
-  // FrontlightPanelActivity then only registers the hit rects and runs the
-  // actions. Other themes keep the generic FreeInkUI sheet.
+  // QuickSettings runs the actions. Other themes keep the generic FreeInkUI sheet.
   // Tiles left to right; Bluetooth is last and optional. CC_TILES is the count.
   enum ControlCenterTile {
-    CC_TILE_SLEEP,
+    CC_TILE_WIFI,
     CC_TILE_INVERTED,
     CC_TILE_BLUETOOTH,
     CC_TILES
@@ -435,10 +408,8 @@ class BaseTheme {
   };
   virtual bool hasControlCenter() const { return false; }
   virtual void layoutControlCenter(const GfxRenderer&, const ControlCenterSpec&, ControlCenterLayout&) const {}
-  // `veil` also darkens everything below the panel (the first frame only: it
-  // is not repeatable).
   virtual void drawControlCenter(GfxRenderer&, const ControlCenterSpec&, const ControlCenterLayout&,
-                                 const ControlCenterState&, bool /*veil*/) const {}
+                                 const ControlCenterState&) const {}
   // Designed option picker (bottom sheet). A theme that returns true from
   // hasOptionPicker() lays out and draws the sheet; OptionPopup keeps the
   // input, scrolling and hit registration. Other themes keep fui::optionDialog.
@@ -464,7 +435,7 @@ class BaseTheme {
   // not repeatable).
   virtual void drawOptionPicker(const GfxRenderer&, const OptionPickerSpec&, const OptionPickerLayout&,
                                 bool /*veil*/) const {}
-  // The voice and landscape keys. They sit in their own row under the keys, or in
+  // The voice and landscape keys. They sit in their own row above the keys, or in
   // `toolArea` when the caller gives one (landscape, where a row more does not fit).
   enum class KeyboardToolIcon : uint8_t { Microphone, Landscape, Portrait };
   struct KeyboardTool {
@@ -494,11 +465,15 @@ class BaseTheme {
     int16_t flashValue = INT16_MIN;
     const KeyboardTool* tools = nullptr;
     uint8_t toolCount = 0;
-    Rect toolArea;  // empty: the row under the keys
+    Rect toolArea;  // empty: the row above the keys
     const char* okLabel = nullptr;
     const char* modeLabel = nullptr;
     const char* langLabel = nullptr;
     int bottomHitOverflow = 0;  // extra hit height under the last row
+    // Typing: draw only these main keys, over the panel already on the screen, and leave the hits alone.
+    static constexpr int REDRAW_MAX = 2;
+    bool onlyRedraw = false;
+    int16_t redraw[REDRAW_MAX] = {INT16_MIN, INT16_MIN};
   };
   virtual bool hasKeyboard() const { return false; }
   virtual int keyboardPanelHeight(const GfxRenderer&, int /*rows*/) const { return 0; }
@@ -568,29 +543,32 @@ class BaseTheme {
   virtual bool drawAddHeader(const GfxRenderer&, Rect, const char* /*title*/, Rect& /*addHit*/) const {
     return false;
   }
-  // Designed header with a bookmark box at the right of the title row (wiki articles): ink when `saved`,
-  // else gray. Returns false when the theme has none. `saveHit` is the box to hit-test.
-  virtual bool drawSaveHeader(const GfxRenderer&, Rect, const char* /*title*/, bool /*saved*/, Rect& /*saveHit*/) const {
-    return false;
-  }
-  // Library as a home screen (Kaft): a title row with three action boxes
-  // (frontlight, add, settings), a segmented control in a band at the bottom
-  // where the tab bar sits, and a Reading shelf above that band. The activity
+  // The book list, the audio screen, the wiki and Tools (Kaft): a top row with the icon strip, a
+  // segmented control in a band at the bottom where the tab bar sits, and a Reading shelf above that band. The activity
   // hit-tests the rects these hooks fill in.
-  // On the audio home the same row has a library icon in the place of the audio icon.
   struct LibraryHeaderLayout {
-    Rect frontlight;
-    Rect add;
-    Rect settings;
-    Rect audio;    // switches between the Library and the audio home; empty without audio
-    bool onAudio = false;  // in: which of the two this is
-    Rect maps;  // empty without CROSSPOINT_OFFLINE_MAPS
-    Rect wiki;  // empty without CROSSPOINT_WIKI
+    Rect place[navstrip::COUNT];  // by navstrip::Place; empty for a part this build leaves out
+    Rect battery;                 // opens Tools too
+    // The place a tap at a point goes to; false when there is none.
+    bool placeAt(const int x, const int y, navstrip::Place& hit) const {
+      for (int i = 0; i < navstrip::COUNT; ++i) {
+        const Rect& r = place[i];
+        if (r.width <= 0 || x < r.x || x >= r.x + r.width || y < r.y || y >= r.y + r.height) continue;
+        hit = static_cast<navstrip::Place>(i);
+        return true;
+      }
+      if (x < battery.x || x >= battery.x + battery.width || y < battery.y || y >= battery.y + battery.height) return false;
+      hit = navstrip::Place::Settings;
+      return true;
+    }
   };
   virtual bool hasLibraryHeader() const { return false; }
-  // `divider`: the line under the title row (the lists have it, Reading not).
+  // From metrics.topPadding, like metrics.headerHeight.
+  virtual int libraryHeaderHeight(const GfxRenderer&) const { return 0; }
+  // `title` may be null and is left out where it does not fit. `divider`: the line under the title row (the lists have
+  // it, Reading not). `here` is the strip icon of this screen.
   virtual void drawLibraryHeader(const GfxRenderer&, Rect, const char* /*title*/, bool /*divider*/,
-                                 LibraryHeaderLayout& layout) const {
+                                 navstrip::Place /*here*/, LibraryHeaderLayout& layout) const {
     layout = LibraryHeaderLayout();
   }
   // Height of the bottom band drawSegmentedFooter fills (the SegmentedHeaderSpec
@@ -620,7 +598,6 @@ class BaseTheme {
     Rect front;    // ...unless it lands left or right of this front cover
     Rect addLine;  // Welcome mode: "Tap [+] to start adding books"
   };
-  virtual bool hasReadingShelf() const { return false; }
   // Cover thumb height (logical px) the shelf draws; the Library makes thumbs of this size.
   virtual int readingShelfThumbHeight(const GfxRenderer&) const { return 0; }
   // Drops what the shelf keeps in memory, for when cover files may have changed.
@@ -677,6 +654,9 @@ class BaseTheme {
     bool muted = false;                  // title and value in the secondary gray (a fixed, locked row)
     bool toggle = false;                 // an on/off switch at the right edge
     bool toggleOn = false;
+    bool child = false;                  // belongs to a row above: indented, in regular weight
+    UIIcon mark = UIIcon::None;          // left of the title, in the icon's place
+    bool markColumn = false;             // a row of this list can have a mark
     // Book cover in place of the icon (lists of books). Art draws the thumb at
     // coverPath; Pending (still being made) and Missing get placeholders.
     enum class Cover : uint8_t { None, Pending, Missing, Art };
@@ -701,6 +681,10 @@ class BaseTheme {
   virtual int rowListHeadingHeight(const GfxRenderer&) const { return 0; }
   // `highlight` paints the focus plate. `row` includes the heading band, if any.
   virtual void drawRowListRow(const GfxRenderer&, const Rect& /*row*/, const ListRowSpec&, bool /*highlight*/) const {}
+  // A menu tile, as in the reader menu: the icon over the label.
+  // `highlight` draws the button cursor round it.
+  virtual void drawMenuTile(const GfxRenderer&, const Rect& /*tile*/, UIIcon, const char* /*label*/,
+                            bool /*highlight*/) const {}
   // Button mapping: the device drawing with its numbered badges, centred in `area`.
   // Bottom pager of a paged full-screen list: chevrons and "Page x of y".
   virtual void drawRowPager(const GfxRenderer&, const Rect& /*rect*/, const char* /*text*/, bool /*prevEnabled*/,
@@ -721,9 +705,6 @@ class BaseTheme {
   // Landscape keyboard, which has no header: the back arrow in `box`, recorded as the Back tap target.
   virtual void drawKeyboardBack(const GfxRenderer&, Rect /*box*/) const {}
   virtual bool showsFileIcons() const { return false; }
-  // Thumb generation height for home covers; 0 means use metrics.homeCoverHeight.
-  // Themes with slots wider than 0.6 aspect override this so covers still fill.
-  virtual int homeCoverThumbHeight(const GfxRenderer&) const { return 0; }
 
   static constexpr int batteryPercentSpacing = 4;
 };

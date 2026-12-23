@@ -22,6 +22,11 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   An old settings file with a `uiTheme` key loads fine: the key is ignored and
   dropped on the next save.
 - `platformio.simulator.ini` holds the desktop preview setup.
+- `android/` builds the same preview as an Android app (`android/README.md`):
+  the firmware sources with the simulator's stand-in hardware, the cover keys
+  as a bar of buttons, and a file picker that fills the app's SD card folder.
+  Its CMake file repeats the flags of `platformio.simulator.ini`; change both.
+  It can also flash a reader on the phone's USB-C port (`FlashActivity.java`).
 - Experiment: book pages with text smoothing on are drawn as one gray frame,
   as the menus are (`renderContents` in
   `src/activities/reader/EpubReaderActivity.cpp`). Delete that one block to undo.
@@ -34,7 +39,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   `docs/proposals/performance-audit.md`): opening a book with text smoothing on
   (`ReaderActivity::create`) and returning to the Library
   (`ActivityManager::goHome`) use no clean flash; letting go of a light slider
-  does not either (`FrontlightPanelActivity::loop`); the Plus build no longer
+  does not either (`QuickSettings::handleInput`); the Plus build no longer
   waits 250 ms for USB serial at start, and the SDK reads touch once the
   controller has settled instead of blocking 300 ms.
 - UI font size, 75–125% (Settings > Display > UI font size):
@@ -61,12 +66,12 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   Thin and 18 with Thick. Crossguide draws the
   marks 1 design px (2 panel px) wide and skips marks closer than the bar is
   thick; the fill is ink (fill/strong) in gray frames and solid black on
-  B/W pages. On B/W pages the track is a thin black line (never a dither),
-  except on four-tone panels with text smoothing on: there the bar is black in
-  the B/W page and its track is lightened in the smoothing pass
-  (`fillRoundedOverlayGray`, `StatusBarExtras::overlayGrayTrack`). The
-  reader's bar is measured from the glass edge, not the board's bottom inset, like the tab bar; the page text
-  area is unchanged, so section caches stay valid.
+  B/W pages, where the track is a thin black line (never a dither). The
+  bar is measured from the glass edge, not the board's bottom inset, like the tab bar.
+- A book page is text only (owner, 22 Dec 2026): no status bar, and the text takes its room. The bar is at the
+  foot of the reader's main menu instead (`EpubReaderActivity::drawStatusBar`, `Sheet::bottomReserve`), without the
+  battery, which the menu's top row has; the Status bar settings lost their Battery row. The page keeps the folded
+  corner of a bookmark and short notes (`renderStatusBar`). Auto page turn shows its rate in the menu's bar only.
 - Hidden selection (touch boards, always on; the "Hide selection until button
   press" setting was removed): lists show no cursor until Up, Down, Left,
   Right or Confirm is pressed; a touch hides it again. State in
@@ -87,10 +92,36 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   from `tr()`). Image sleep screens (cover, custom) show no screen before the
   image: the panel goes white, then the image is drawn, in portrait. The brand line "CrossPoint Crossguide fork v" is
   in `BootActivity.cpp`.
-- Quick resume (the Sleep screen choice, or on timeout) keeps the screen and
-  adds a moon in the corner. If the screen is in grays,
-  `renderLastScreenSleepScreen` adds the moon in a gray frame over the recorded
-  levels, so only the moon's square changes.
+- Quick resume ("Leave the page as it is", the default, or on timeout) keeps the
+  screen under a black header with the title, in white, of what is shown
+  (`ActivityManager::contentTitle`) and "Off" or, while the reader starts,
+  "Loading" (`src/activities/boot_sleep/SleepPage.cpp`). "Loading" is the one
+  exception to the copy rule for waiting states: it is what the owner asked for.
+  The header is drawn in a gray frame over the recorded levels, so only its pixels
+  change. The whole picture, with its 16 levels, goes to `/.crosspoint/sleep_frame.bin`
+  (415 KB). At the start `sleeppage::restore` reads it back and tells the display
+  driver that the glass shows it (`GfxRenderer::adoptShownFrame`,
+  `setGlassGray16` in the SDK), so the first screen needs no clean pass. With sound
+  playing, the screen sleep (`AudioSleep.cpp`) keeps the page the same way and says
+  "Asleep", because the reader is still on.
+  Settings files from before this change move to it once (`sleepKeepsPage`), except
+  a picture of one's own.
+- The start goes back to the exact screen (`src/activities/ScreenState.{h,cpp}`).
+  Before the power goes, `ActivityManager::keepScreens` writes
+  `/.crosspoint/screens.json`: every open screen with what it says in `saveState`, and
+  the steps (row, button, menu choice) that opened the next one. `restoreScreens`
+  removes the file, opens the first screen and repeats those steps, so a screen's own
+  callbacks work as if a finger had opened it. Nothing is drawn on the panel until all
+  is open (`GfxRenderer::holdDisplay`): one frame replaces "Loading". A step that does
+  not lead to the same screen or sheet stops there. A new screen needs `saveState` and
+  `restoreState` for its own place, and `noteStep` where it opens something by other
+  means than a list row; a screen that must not come back (radio, transfers, updates)
+  goes in the list in `ScreenState.cpp`. `test/` has no test for it: check it in the
+  simulator by sleeping on the screen. Paused audio is kept by `audioservice::keep`.
+- Sleep on the E-Ink 4 Plus cuts the power, so only a hold of the power button starts
+  it. The owner dropped a wake by five clicks (22 Dec 2026): it needs a light sleep that
+  keeps the chip on. Holding the power button for 300 ms sleeps
+  (`PowerButtonInput::LONG_PRESS_MS`; 400 on other boards).
 - Version: Crossguide has its own number, `[crossguide] version` in `platformio.ini`
   (`[crosspoint] version` stays the upstream version). `scripts/git_branch.py`
   turns it into the string the device shows: `0.1.0` for a release build
@@ -103,37 +134,66 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
 - Artwork comes from Figma exports kept in `assets/kaft/` (node ids in the
   header of the script). One command rebuilds `src/images/ScreenArt.h`,
   `src/components/icons/tabIcons.h`, `statusBarIcons.h`,
-  `controlCenterIcons.h` and `kaftIcons.h` (list, header and picker icons):
+  `controlCenterIcons.h`, `emptyStateIcons.h`, `buttonDeviceArt.h` and `kaftIcons.h`
+  (list, header and picker icons):
   `python3 scripts/make_screen_art.py` (needs `rsvg-convert` and ImageMagick
   `magick`). All masks are drawn through `drawMaskIcon`
-  (`src/components/MaskIcon.h`).
+  (`src/components/MaskIcon.h`). The 24 px icons are stored at twice their size on
+  the panel, so that halving them gives their edges gray levels.
 - Reader status bar and the top status row of list screens: `KaftStatusBar.cpp`
   (`KaftTheme::drawStatusBar`, `drawHeaderStatusRow`). The 16-level grays are
   flat tones (`CROSSPOINT_GRAY_UI_FULL_TONE` in `platformio.ini`;
   `GfxRenderer::tintGray`). Full-tone grays add gray copies to cover
-  thumbnails, so thumbnail cache files are bigger. The status row's Bluetooth
-  icon follows the page turner setting (off glyph when off), then shows
-  disconnected or connected; the radio itself only runs while a remote may link.
+  thumbnails, so thumbnail cache files are bigger. The header has no
+  radio icons: the quick settings' tiles show whether Wi-Fi and Bluetooth are on.
 - UI sizes (design px): status bar 50 (padding 16, row 18), title row 52 plus
   a 1 px divider below it (`headerHeight`), tab bar 72 (padding 16, items 40,
   icon 24).
 - Screen header (Figma "Header"): `kaft/KaftHeader.cpp` overrides
   `drawHeader` (title row, divider). On touch boards the back button is the
-  filled chevron-left in a 40 px box at x=8 and the title starts at x=52; the
+  open chevron (`icon_k_back`, not in Figma) in a 40 px box at x=8 and the title starts at x=52; the
   Library home title also starts at 52, after the logo box. OPDS catalog
   screens use `drawSearchHeader` (the same title row with a 40 px search box
   at the right). With no tab bar, the old tab roots
-  (Settings, Transfer) draw a back arrow home (`BaseTheme::tabRootsHaveBack`). The file browser's header shows only the
+  (Settings on boards without the icon strip, Transfer) draw a back arrow home (`BaseTheme::tabRootsHaveBack`). The file browser's header shows only the
   current folder's name; the path is a breadcrumb bar at the bottom (Figma "Folder: empty",
   `hasBreadcrumbBar` / `drawBreadcrumbBar`, 57 px, 15 px SemiBold names with chevrons). A path that
   fits shows at natural width; a longer one keeps the last name whole and gives the others equal
   shares, cut with "…"; more than five pieces drop the middle folders behind a "more" icon (a tap
   on it opens the nearest hidden folder). Tapping an ancestor opens it. An empty folder shows the
   96 px file icon and "No files found" (`EmptyIcon::File`).
-- Library home (Figma "Library — reading now"): on Crossguide the Library is the
-  home screen (`ActivityManager::goHome`; `HomeActivity` is removed). `BaseTheme`
-  hooks `hasLibraryHeader` / `drawLibraryHeader` (logo, "Crossguide"; on the right add books,
-  a 1 px divider, settings and the control panel last, where the reader has it), `drawSegmentedFooter` (Reading / Unread / Finished,
+- Icon strip, instead of a home screen (`components/NavStrip`, not in Figma): Tools (a wrench), files (an open folder), recorder (a microphone), map (the earth), wiki (binoculars), audio (a speaker), books (an open book); the place where the reader is has a plate behind its icon (`kaftStripIcon`). It is one top row with the battery, in place
+  of the status bar (`kaftStripRow` in `kaft/KaftStatusBar.cpp`), in the menus over a book
+  (`ReaderToolbarUi::Sheet::addStrip`), a map and a wiki article, and on the book list, the audio screen, the wiki's lists and Tools. Screens
+  opened from those have the same row, over the back arrow and title: every screen that shows the battery shows the
+  strip (`KaftTheme::drawHeaderStatusRow`). There `ActivityManager` routes the taps (`components/StripTapTarget.h`,
+  `Activity::leaveFor`), and the marked icon is the part the screen belongs to (`Activity::place`); a tap on it goes to
+  the start of that part. A screen that used Wi-Fi restarts the device on its way out and comes back in the tapped part
+  (`setSilentRestartPlace`). While USB drive is connected to a computer the icons do nothing, like Back.
+  - The battery, at the left edge, is its percentage, after a bolt while it charges (`batteryLabel`; CrossPoint's setting that hides
+    it is removed). A tap opens Tools.
+  - The main action of a screen is a floating button at its lower right (`components/FloatingButton`, Material 3's 56 px
+    with 16 px corners, not in Figma): a plus on the book list, audio, files and the recorder (a stop square while it
+    records), a magnifier on the wiki's lists.
+  - A status line message takes the rest of the row while it lasts, so the places stay in view; on a screen with a
+    title it goes to the title row instead. The clock is left out where there is no room for it (in portrait).
+  - Audio settings are a tile of Tools, besides the player's own button.
+  - `ActivityManager::goHome` opens what was last viewed (`APP_STATE.lastContent`, set by the screens themselves with
+    `CrossPointState::viewing`), or the book list on a card where nothing has been opened; so do startup and waking.
+    Holding Back at startup, a crash and a book that does not open lead to the book list. The Home key opens the menu.
+  - The book icon opens the book last read, and in the book's own menu the book list. The wiki icon opens the article
+    last read (on the wiki's lists too), and in the article's menu the list of articles.
+  - `components/ContentMenu` is the menu over a map (tiles: areas, markers, add; the area's name at the foot) and a wiki article (tiles: home,
+    index, bookmark; at the foot the title with the section's number, then the section, indented, with the percentage,
+    over a progress bar: `kaftTitleFoot`). It keeps the content as
+    the reader menu does (`storeBwBuffer`), so that opening and closing it does not draw the map again.
+  - A wiki page has its title, page number and a progress bar at the foot (`kaftTitleFoot` in
+    `kaft/KaftStatusBar.cpp`, the bar shared with the book's). `WikiIndexActivity` lists the article's sections with
+    their pages: `HtmlWriter` collects the headings with their place in the text, `WikiPages::pageAt` finds the page.
+    Subsections are indented (`rowChild`) and the section being read has an open chevron at its left (`rowMark`, `UIIcon::Here`).
+- Book list (Figma "Library — reading now"; `HomeActivity` is removed). `BaseTheme`
+  hooks `hasLibraryHeader` / `drawLibraryHeader` (battery, the icon strip; the title only where there is
+  room, so not in portrait), `drawSegmentedFooter` (Reading / Unread / Finished,
   40 px, in a 72 px band where the tab bar was) and `drawReadingShelf`
   (`kaft/KaftLibrary.cpp`: a carousel of the Reading books, most recent
   first and in front, no wrap; up to two neighbours peek out on each side,
@@ -188,7 +248,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   `BaseTheme::drawEmptyState` / `KaftTheme::drawEmptyState` (`kaft/KaftLibrary.cpp`) draw a 96 px
   icon (tertiary gray, `components/icons/emptyStateIcons.h`, from `assets/kaft/icons/empty-*.svg`),
   an 18 px SemiBold title and a 14 px line in text/secondary, centred in the area between the title
-  row and the bottom band. `LibraryListActivity::drawKaftChrome` calls it for Unread and Finished
+  row and the bottom band. The icons are stored compressed (see "Firmware size"). `LibraryListActivity::drawKaftChrome` calls it for Unread and Finished
   with no books, and the Reading shelf's `NothingReading` mode uses it. "Welcome" (no books on the
   card at all) is unchanged.
 - Book details (Figma "Book details"): `activities/library/BookDetailsActivity`, a
@@ -204,7 +264,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   y=52, rows from y=147). Chapters swaps the rows for the book's chapter list, built by
   `TocRowWindow` (`activities/reader/`), the same row builder the reader's chapter list uses; the
   rows do nothing when tapped. The first visit loads the book (building its cache if it has none).
-- Header spacing follows the Figma "Header" component: status bar 42 px, then a 49 px header
+- Header spacing follows the Figma "Header" component: the icon strip (48 px, in place of the 42 px status bar), then a 49 px header
   (title row 40, 8 below it, divider), so the divider sits at y=91 (`headerHeight` 111,
   `drawBand`'s `padDesign`). This moved every Crossguide titled screen up about 11 design px. The
   segmented header keeps its old 12 px pad, so its title row moved up by the same amount as the
@@ -324,6 +384,12 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
     "Connection failed" and the reason. With no networks (only the hidden-network row) the message
     "No networks found" fills the space and "Add hidden network..." sits alone at the bottom, with its
     divider above it (`onlyHiddenRow`, `bottomRowTop`). Scanning keeps its old text (no frame).
+    When the radio does not start (`WiFi.mode` fails, most likely for lack of internal RAM) the title is
+    "Wi-Fi could not start" instead (`startFailed`).
+  - Radio notes (`components/RadioNote`, asked for by paul, no frame): small gray text at the foot of the Wi-Fi
+    list, the Bluetooth page turner screen and the Bluetooth audio device list. It says that Bluetooth is off
+    while Wi-Fi is on, and on the Wi-Fi list that only 2.4 GHz networks work (the ESP32-S31 has no 5 GHz radio).
+    With no networks the note is the line under "No networks found".
   - Wi-Fi password / Enter network name: only the titles changed ("Wi-Fi password", "Enter network name")
     and the SSID screen passes "SSID" to `KeyboardEntryActivity::setHeaderValue`. The field, clear button
     and hint line belong to the keyboard screen itself.
@@ -337,7 +403,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
     progress under Status. The setup steps use "1." numbering and curly quotes.
 - Bottom tab bar (touch only): `src/components/NavTabBar.cpp`. The theme says
   whether there is a bar (`BaseTheme::navBarHeight`; Crossguide returns 0, so Crossguide
-  has no tab bar; Settings > Browse files opens the file browser);
+  has no tab bar; the folder icon of the strip opens the file browser);
   screens report their tab with `Activity::navTab()`; list screens leave room
   with `UiListActivity::listBottomInset()`. Taps are hit-tested in
   `ActivityManager::loop` only while the last frame drew the bar. Home has no
@@ -349,24 +415,25 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   the tuned table, as before the December 2026 CrossPoint sync. DU drives only black
   and white, and on the 4 Plus the owner saw light grays go missing, ghosted text and
   patches of deeper black after it. The windowed gray refresh still uses DU; nothing
-  in Crossguide calls it.
-- Control panel (Figma "Frontlight panel"): a theme hook
-  (`BaseTheme::hasControlCenter`, `layoutControlCenter`, `drawControlCenter`),
-  so only Crossguide draws it (`kaft/KaftControlCenter.cpp`); other themes keep the
-  FreeInkUI sheet. `FrontlightPanelActivity` registers the hit rects and runs
-  the actions. The zzz tile sets `deviceSleepRequested` (main.cpp loop sleeps).
+  in Crossguide calls it. Typing is the exception to the tuned table: see Keyboard, "Speed".
+- Quick settings (Figma "Frontlight panel"): `components/QuickSettings`, drawn through a theme hook
+  (`BaseTheme::hasControlCenter`, `layoutControlCenter`, `drawControlCenter`, `kaft/KaftControlCenter.cpp`).
+  They sit under the icon strip of every menu over a book, map or wiki article (`ReaderToolbarUi`), except over
+  sheets that leave no room for them on a landscape screen and the text settings, which keep the page in view.
+  A swipe down from the top edge opens that menu (`Activity::handleLightPanelGesture`); on other screens it
+  opens `FrontlightPanelActivity`, which is the icon strip and the same quick settings. They do their own hit
+  testing, because the menu's table of 24 targets has no room for them. Other themes keep the FreeInkUI sheet.
   A -/+ tap is one fast refresh. So that the old digits do not blink back
   during it, the SDK turns black pixels straight into the light gray behind
   them (`pullBlackToGray` in `EpdiyDriver.cpp`, see `docs/gray16-tuning.md`).
-  The warmth button toggles 0% and the last warm value. Everything below the
-  panel gets a light black veil on the first frame (`GfxRenderer::veilGray`, gray
-  frames only, not repeatable: later frames keep it). Experiment: 20% in code
-  for the design's 10%, because the panel draws level 3 with half the flash of
-  level 2 and the two look about the same (`kGrayUiLevels`). Icons:
+  The warmth button toggles 0% and the last warm value. The page gets one veil,
+  the reader menu's (`kaftReaderVeil`, 30%; gray frames only, not repeatable, so the panel draws it once). Icons:
   `controlCenterIcons.h`, made by `scripts/make_screen_art.py`.
-  The panel has 3 square tiles (sleep device, invert colors, Bluetooth; the
-  Bluetooth tile only when compiled in): refresh, orientation and the touch
-  reader controls tile of the generic sheet are left out on Crossguide.
+  Tiles, 64 px high like every menu tile: Wi-Fi, invert, Bluetooth (only when compiled in). On is a black plate; a
+  radio that is off is also crossed out. The Wi-Fi tile (`network/WifiSwitch`) joins the network used last in the
+  background, or opens the list of networks when none is saved, and leaves the radio on until it is switched off, a
+  screen that uses Wi-Fi closes, or the reader sleeps. The sleep with sound on turns it off first. The generic
+  sheet's refresh, orientation and touch tiles are left out on Crossguide.
   Auto warmth on (and able to run: `autowarmth::target() >= 0`, so warm light and a synced clock):
   the warmth row is drawn disabled, as in Figma 269:61240. The label reads "Auto warmth", the fill is
   fill/track (#acaaa7, gray level 5, a local constant: `KaftShade::TRACK` is the lighter #c4c2be), the
@@ -376,8 +443,6 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   The label sits on the fill, and tinting also lightens what is under the text, so the fill under the
   label is drawn darker first (`disabledTrack`). Icons: the warmth button is now the sun (`warmth.svg`
   was the thermometer), `auto-warmth.svg` is new (`icon_cc_autoWarmth`).
-  The veil needs a gray frame. Sleep now
-  goes through `enterDeepSleep` / `ActivityManager::goToSleep` from main's loop.
 - Minimum touch height: every tappable button or control is at least 40
   design px tall (80 physical, 53 logical). One metric,
   `KaftMetrics::MIN_TOUCH_HEIGHT` -> `ThemeMetrics::minTouchHeight` (0 = no
@@ -469,9 +534,8 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   (e.g. "+20%", "14pt") is Figma heading: Allo 16/21 SemiBold in #5c5b59
   (`UI_HEADING_FONT_ID`, wght 600, drawn in `kaftReaderSubHeader`). Status bar is a full-screen panel
   (`Sheet::fullScreen`, `bottomReserve`): status row, back header and rows on an
-  opaque page, stopping above the reader's real status bar, which stays visible
-  as a live preview. Each change re-lays out the book and the panel's bottom
-  edge follows the new bar height; its option screens (page numbers, progress
+  opaque page, stopping above the status bar, drawn below it as a live preview.
+  The panel's bottom edge follows the bar's height; its option screens (page numbers, progress
   bar with chapter markers and thickness, title, clock) are radio lists.
   Each text setting opens its own sheet over the book instead of a scrolling
   pop-up: segmented controls (Font weight, Reading orientation with icons,
@@ -550,7 +614,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   use Allo Medium at 20 px (`UI_KEY_FONT_ID`). Panels on the bottom edge are
   placed with `UITheme::getBottomDock()`. A tapped key is drawn pressed through
   `KeyboardDrawSpec::flashValue` in the same frame as its letter, and cleared after
-  `FLASH_IDLE_MS` without taps. `I2cBusLock` raises the holder's priority during
+  `FLASH_IDLE_MS` without taps and with no finger down. `I2cBusLock` raises the holder's priority during
   I2C transfers so taps still register during an e-ink refresh.
   The text field (Figma "Rename file"): `KeyboardEntryActivity::kaftField()` holds the
   geometry (48 design px box 32 below the header and 32 in from the sides, text 14 in,
@@ -563,7 +627,18 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   Passwords keep the `[abc]` / `[***]` toggle inside the box at the right, with no clear
   button. The old tips list is not drawn on Crossguide; the button-user cursor hints sit under
   the box. Other themes keep their underline field.
-  Voice and landscape keys (no Figma frame yet): one more row under the keys, drawn from
+  Speed: on the 4 Plus a key acts when the finger lands (`typeOnLanding`), and each finger counts on its own
+  (`InputManager::takeTouchContact`), so two thumbs that overlap type two letters. Holding a
+  key that has a long press takes the letter back and does the long press (`holdLanded`). Done, voice
+  and landscape wait for the lift. Other boards type on the lift and use normal frames.
+  Typing frames use `GfxRenderer::displayBufferQuick()` (`EpdiyDriver::displayGray16Quick`): 10 scan
+  phases in place of 27, changed pixels go to black or white only, and grays that did not change are
+  left alone. The frame after `FLASH_IDLE_MS` is a normal one: it draws the real grays and releases the
+  pressed key. While only the text and the pressed key change, `render()` draws just those over the frame
+  buffer (`FrameBase` says when that is safe). `keyInCurrentLayout()` types the right letter when a
+  finger lands on a layout that is still on the panel but has already changed, as after a capital;
+  only between layers of the same shape.
+  Voice and landscape keys (no Figma frame yet): one more row above the keys, drawn from
   `KeyboardDrawSpec::tools`. They exist only on touch devices with a designed keyboard
   (`KeyboardEntryActivity::hasTools`).
   - Voice: `voice::dictation` records and writes the words out on the reader; the activity
@@ -591,9 +666,8 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   ignored. The Reader section is gone from Settings: all its rows were
   hidden on the device, and the last visible one, Clear reading cache, moved to
   System (`SettingsSection::General`). Settings now has System, Display,
-  Controls, Library and Connectivity. Browse files is the first row of Settings
-  (see "Settings screens" below) and the only way into the file browser on touch. It opens the file browser as a child of
-  Settings (`closeToCaller`), so Back at the root returns to Settings. The
+  Controls, Library and Network. The file browser is a place of the icon strip:
+  its top folder has the strip, the folders in it a title and a back arrow. The
   header draws the Figma back box at x=8 and the title from x=52
   (`drawBackBox` in `kaft/KaftHeader.cpp`); a tap on the box is a Back press.
   The Status bar settings screen (`StatusBarSettingsActivity`) is removed; those
@@ -617,12 +691,12 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   (Crossguide) it draws the designed chrome through hooks on `BaseTheme`; other themes keep the old pop-up. The
   hooks are implemented at the end of `kaft/KaftReaderMenu.cpp` (`KaftTheme::drawSelectionToolbar`,
   `selectionToolbarTile`, `drawSelectionTeardrop`, `drawSelectionFill`).
-- Toolbar: a 131 px (portrait) / 122 px (landscape) bar of three tiles, 16 px padding, 8 px apart, the
+- Toolbar: a bar of three 64 px high tiles, 16 px padding, 8 px apart, the
   reader menu's tile look (`kaftReaderTile`, now with an `enabled` flag: disabled tiles draw icon and label
-  in the tertiary gray). Tiles are always Look up, Add clipping, Add bookmark. Look up is disabled without a
+  in the tertiary gray). Tiles are always Look up, Clip, Bookmark. Look up is disabled without a
   dictionary or when more than one word is selected; in a definition only Look up works. A tap on a disabled
   tile does nothing. The bar sits at the bottom, over the status bar; when the selection reaches down to it
-  the bar moves to the top, and the reader's status bar is drawn (`setStatusBar`). A tap in the bar's gaps
+  the bar moves to the top, and the page's bookmark corner and note are drawn (`setStatusBar`). A tap in the bar's gaps
   keeps the selection; a tap on the page outside the selection cancels, as before.
 - Handles are 40 px teardrops (`ClipSelectionActivity::handleRect`): the start handle above-left of the
   first word, the end handle below-right of the last, the square corner touching the word. Handles and
@@ -642,6 +716,24 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   internal RAM, Wi-Fi had too little left to send, and the Plugin Hub failed
   with a fetch error on a working connection.
   It covers everything that uses wolfSSL, protected books included.
+- Wi-Fi needs internal RAM to start, so two things were moved out of it on the Metalio Plus: the classic Bluetooth
+  code runs from flash (`scripts/classic_bt/to_flash.sh`, `cf_bt_intr_alloc` in `src/btaudio/ClassicLink.cpp`), and
+  the waveform trimmer's work table is on the heap only while it is used (`scripts/patch_epdiy_trim.py`, a patch at
+  build time until the FreeInk SDK has the change).
+- The reader's speaker (`CROSSFADE_AUDIO_SPEAKER`, `OutputRoute::Speaker`, `src/audio/AudioOutputSpeaker.cpp`) is
+  the default output. The sound goes to the audio module as 16 kHz mono (`SpeakerSound.h`); the amplifier is on and the
+  module held only while something plays. `AudioPlayer::wantedRoute` picks the output: the "Play on" choice, the speaker in
+  place of Bluetooth while no headphones are remembered, and for voice notes the speaker unless headphones are connected.
+- The audio module takes seconds to switch to its microphone and speaker. That happens once per start, when the Recorder
+  screen or a keyboard with the voice key opens (`voice::recorder::prepare`), so a recording starts without it.
+- Voice notes have their own screen, the recorder (`NotesActivity`), apart from the audio home: no player, no now-playing
+  bar. Its messages are boxes, because they are longer than the status line.
+- Writing a note out needs about 11 of the 16 MB of PSRAM, which does not fit beside the player's 1.5 MB ring buffer.
+  `voice::transcriber::tick` therefore waits while something plays and then takes that memory
+  (`audio::Player::releaseMemory`); sound that starts takes it back (`beforeSoundHook`, `transcriber::makeRoom`) and the
+  note starts again afterwards. When it still does not fit, `/speech/last-run.txt` has the figures.
+- A voice note opens in `NoteActivity`: the words, and a bar at the foot that plays the recording. It is
+  `DictionaryDefinitionActivity` with a foot (`footHeight`, `drawFoot`, `handleFoot`).
 - The Plugin Hub shows the loading screen while it fetches the list index, also
   after Retry (`PluginCatalogActivity::startBrowse`).
 
@@ -652,7 +744,7 @@ Xteink X4 Pro, device art in the "Devices" component 293:9696 / 293:9695). Code:
 `ButtonMappingActivity` (`src/activities/settings/`). A device drawing with a
 numbered badge by each button, then one row per button: 1 Shortcut,
 2 Volume (the shared Side buttons layout), 3 Power, 4 Home. Shortcut, Power and Home list every action
-that is set (tap, double tap, hold; short click, double click for Power; "Ignore" is skipped), comma
+that is set (tap, double tap, hold; short click, double click for Power; "Nothing" is skipped), comma
 separated, first word capitalised and the rest lower case, cut with "…" when too long. The
 design's Home row shows "3"; it is built as 4 to match the badge on the drawing. On the X4 Pro the rows
 follow its drawing: 1 Power, 2 Left, 3 Right, 4 Home. Left and Right are the one side-key setting shown
@@ -663,9 +755,15 @@ Other themes get the rows without art. Rows open `ButtonOptionsActivity` (one cl
 (bold title, current value at the right, optional description) in the reader menu's style; a row with
 choices opens `ButtonChoiceActivity`, a full screen of radio rows (checked on the current value, a tap
 applies and returns; the list scrolls and opens with the current value in view), an on/off row flips on tap and shows On / Off. Shortcut and Home:
-Tap, Double tap, Long press. Volume ("Volume buttons"): Side buttons (value in short form, sheet in full),
+Tap, Double tap, Long press, each one of: Nothing, Book / turn page, Menu, Frontlight, Play or pause, Bookmark,
+Refresh screen (`home_button::CHOICES` in `src/HomeButtonSettings.h`). "Book / turn page"
+(`HomeButtonAction::BookOrPage`) turns to the next page in a book, closes the reader menu when it is open, and opens the
+last book from any other screen. The Shortcut button's tap does this unless changed. "Menu" is what the Home key does: the menu of
+the screen shown. CrossPoint's other actions (Page turn, Links and footnotes, Confirm, CrossPoint sync, Dictionary,
+Reader menu, Create clipping, Browse files) are not offered; `CrossPointSettings::simplifyButtonActions` moves a
+saved one to the nearest that is (Page turn and Confirm to Book / turn page, Reader menu to Menu, the rest to Nothing). Volume ("Volume buttons"): Side buttons (value in short form, sheet in full),
 Orient side buttons (with a description), Page turn long press. Power: Short click, Double click
-(where the board has it), Quick return from links (only while a power action is Links and footnotes) and a locked
+(where the board has it), both with the same list with Sleep in place of Menu (`powerButtonOptions`), and a locked
 "Hold: Power off" note. The Power button row is gone from the Controls root, so Controls holds Button mapping
 and Vibration. The Home gestures row is gone from the
 Controls root: the Home row here is the way in. The side keys are one shared setting, and the front
@@ -685,11 +783,13 @@ bottom (above the bezel inset only) with no line under the last row (`ListRowSpe
 
 ### Settings screens (Figma section 328:73153)
 
-Root (`SettingsListActivity`, Figma "Settings"): Browse files, Plugins (the number of installed
-plugins, one `PluginLocations::scanPlugins()` per visit; only while the plugin system is on), System,
-Display, Controls, Library, Connectivity, each with a 24 px icon in the secondary gray
-(`assets/kaft/icons/settings-*.svg`, `plugins.svg`, `advanced.svg`), then the version centred at the
-bottom ("Version " + `CROSSPOINT_VERSION`). Rows start right under the header.
+Root (`SettingsListActivity`, shown as "Tools"): Plugins (only while the plugin system is on), System,
+Display, Controls, Library, Network, Audio. The top row is the icon strip, with the quick settings under it
+(`QuickSettings`, the same as in the menus). They are tiles 64 px high, three across
+(one row in landscape), in the look of the
+reader menu (`BaseTheme::drawMenuTile`, `kaftReaderTile`), each with a 24 px icon
+(`assets/kaft/icons/settings-*.svg`, `chip.svg` for System), then the version centred at the
+bottom ("Version " + `CROSSPOINT_VERSION`). The tiles follow the quick ones after the same 8 px gap.
 
 Sections (`SettingsActivity`): Crossguide list rows (`drawThemedRowList`), values in label/medium
 (`UiListActivity::rowValueMedium`), on/off settings as the Figma toggle (`ListRowSpec::toggle`,
@@ -699,10 +799,9 @@ labels. Rows that don't fit are reached by scrolling.
 Crossguide shows only the designed rows: a shared setting with no row here is logged, not shown (other
 themes still list it at the end). Order:
 - System: Language, Keyboard layouts, Show hidden files, Show file extensions, Clock ("5 options"),
-  SD card firmware update, About, Clear reading cache; Check for updates is the button under the list
+  SD card firmware update, Plugins (Enabled / Disabled, a radio screen), About, Clear reading cache; Check for updates is the button under the list
   (`BaseTheme::drawWideButton`; a list row on boards without touch).
-- Display: Auto warmth, UI font, Show battery % (Always / Hidden in reader / Never: the stored
-  `hideBatteryPercentage` values in the same order), Sleep screen, Time to sleep, Restore light on
+- Display: Auto warmth, UI font, Sleep screen, Time to sleep, Restore light on
   wake, Quick resume on timeout (with a description), Refresh frequency. UI font opens a screen with
   Font, Size and Text weight; Sleep screen opens Show and Picture size. Show has three choices,
   the same as Crossguide for KOReader: Book cover, Your own picture (`/sleep.bmp` or a random picture from
@@ -712,14 +811,15 @@ themes still list it at the end). Order:
   cover or Your own picture and turns the cover filter off; Book cover with no book open shows the
   designed sleep screen, as Dark did. These sub-screens are `SettingsGroup` pages of `SettingsActivity`.
 - Controls: Button mapping ("N options", one per button), Haptic feedback ("On touch, low"), which
-  opens Vibrate and Intensity.
+  opens Vibrate, Vibrate on type and Intensity. Vibrate on type (`vibrateOnType`) alone decides whether the
+  on-screen keyboard's keys vibrate (`haptic_feedback::keyPress`); Vibrate covers every other touch. Both use
+  Intensity, which shows while either is on. A settings file from before the option turns it on if Vibrate was on.
 - Library: Use book metadata, Refresh library ("Tap to refresh"). Not on the device any more (still
   saved and on the web page): Hide new files in recent and Clear read books from recent list (the
   Crossguide shelves ignore them) and Move finished books to read folder (it still moves finished books to
   `/read` when on; hidden until the owner decides).
-- Connectivity: Wi-Fi networks, Bluetooth page turner (Off / On / the remote's name while
-  connected), CrossPoint sync (the user name), OPDS servers ("N servers"), Plugins (Enabled /
-  Disabled, a radio screen).
+- Network: Wi-Fi networks, Bluetooth page turner (Off / On / the remote's name while
+  connected), CrossPoint sync (the user name), OPDS servers ("N servers").
 
 Auto warmth (`src/util/AutoWarmth.*`, Display > Auto warmth): the frontlight warmth follows the local
 clock. Day level from the reset hour to the start hour, a straight rise to the peak level at the peak
@@ -853,6 +953,8 @@ are still removed by Clear reading cache. Not measured here (no build): compare 
 - USB drive (`UsbDriveActivity::drawKaftMessage`, Figma 509:39182, 509:39270, 509:39413): message screens with
   the USB icon (`empty-usb.svg`, Figma usb 1:261), or the error icon when the drive fails. "USB drive
   connected" has a third line (`drawEmptyState`'s `lead`: 15 px, ink) between the title and the body.
+  Pulling the cable without ejecting restarts to Home about 2 seconds later (`UsbDriveActivity::loop`): on the 4 Plus
+  the charger tells (`HalGPIO::isUsbConnected`), because the USB driver can go on reporting a connected computer.
 - Control panel without Bluetooth: the two other tiles stretch to fill the row; they keep the height.
 - Catalog errors (`CatalogActivity::buildStatusScreen`): one message screen for all catalog states: icon from
   `errorIconFor` (lock for credentials, cloud for feed and download failures, list for an empty catalog,
@@ -876,19 +978,16 @@ patterns B and E).
   Working (secondary gray #5c5b59) and Note (primary). A note set with
   `NOTE_MS` (3 s) clears itself; on main UI screens the main loop then redraws
   so the clock comes back (`expiredSinceDrawn` in `src/main.cpp`).
-- Main UI: the message replaces the clock in the centre of the header status
-  row (`KaftTheme::drawHeaderStatusRow`, `statusLineSlot` in
-  `src/components/themes/kaft/KaftStatusBar.cpp`). The slot is as wide as fits
-  evenly between the battery with "100%" and the widest set of radio icons;
-  longer text is cut with "…".
+- Main UI: the message goes to the right of the title, or takes the title's place
+  while it lasts where it needs the room (`drawTitleRow` in `KaftHeader.cpp`,
+  `kaftSetStatusSlots` and `statusLineSlot` in `KaftStatusBar.cpp`). A screen without
+  a title shows it beside the icon strip. Longer text is cut with "…".
 - Reader: above the first text line, in the top margin, without moving the
   text (`updateStatusLineSlot` and the end of `renderStatusBar` in
   `EpubReaderActivity.cpp`). UI 10 if it fits, else the small UI font. On the
   4 Plus the top margin is the 2 px glass inset plus the screen margin
   setting (5 to 40 logical px), so at the smallest margins neither font fits
-  and the message takes the status bar's title lane (recorded by
-  `KaftTheme::drawStatusBar`), or, with no status bar text row, a strip at the
-  bottom edge. Notes in the reader are drawn into the page's own frame and
+  and the message takes a strip at the bottom edge, over the text. Notes in the reader are drawn into the page's own frame and
   leave with the next page turn, never with a refresh of their own.
 - Chapter builds: "Preparing this chapter" at once when the build is known to
   be long, else after 1 s. The build lends the framebuffer and gets it back
@@ -1085,6 +1184,25 @@ GitHub builds the same firmware on every push to `main` ("Crossguide build check
 `.github/workflows/crossguide-ci.yml`) and keeps it as a workflow artifact for 7
 days. CrossPoint's own `ci.yml` is left as upstream wrote it.
 
+## Firmware size
+
+`firmware.bin` must fit the 4 Plus app slot (6,553,600 bytes). What Crossguide does to keep it small:
+
+- UI languages: every language but English is stored compressed (`custom_i18n_compress = 1` in
+  `platformio.ini`, `scripts/gen_i18n.py`). `I18n::setLanguage` unpacks the chosen one to PSRAM
+  (up to 24 KB) and keeps it until restart. If that fails the UI is in English. See `docs/i18n.md`.
+- Large icons: the 96 px empty screen icons, the button mapping device art and the screen offset
+  move icon are `PackedMask`s (raw deflate, made by `make_screen_art.py`), drawn with
+  `drawPackedMask` (`components/MaskIcon.cpp`). Boot, sleep and crash art stay uncompressed, so
+  they draw even when memory is short.
+- Removed because nothing calls it: the drawing code of CrossPoint's old Home screen
+  (`drawButtonMenu`, `drawRecentBookCover`, `drawEmptyRecents`, `getMenuRowHeight`,
+  `hasReadingShelf`, `homeCoverThumbHeight`, the `homeCover*`, `homeRecentBooksCount` and
+  `menuRowHeight` metrics), the popup progress bar (`fillPopupProgress`, `popupProgress*`), and the
+  icon headers only that code used. When a CrossPoint update changes these, keep them deleted.
+- `kHiResIcons` (`components/icons/hiResIcons.h`) lists only icons the UI draws. An icon without a
+  row still draws, but softer, so add a row when a CrossPoint update uses a new icon.
+
 ## Screen offset (edge insets)
 
 Simulator only: `-DCROSSPOINT_SIM_ZERO_INSETS` (in `platformio.simulator.ini`) makes the default insets 0 on every side, so screenshots match Figma 1:1. A saved offset still overrides it. Device builds are unchanged.
@@ -1116,7 +1234,7 @@ their own unit.
   px too), live; the area outside the insets is drawn ink. Done, Back or Confirm
   leave, and `onExit` saves once. The move, up and down arrows are exported from
   Figma into `assets/kaft/icons/` (`make_screen_art.py` adds them to `kaftIcons.h`;
-  the 96 px move icon is `KAFT_MOVE_SRC`). Strings: `STR_SCREEN_OFFSET*`.
+  the 96 px move icon is `icon_k_arrowMove`, stored compressed). Strings: `STR_SCREEN_OFFSET*`.
 - Not following the insets yet: the reader status bar (measured from the glass
   edge on purpose, `KaftStatusBar.cpp`), the Crossguide header (fixed `topPadding`),
   and `NavTabBar` (unused on Crossguide).

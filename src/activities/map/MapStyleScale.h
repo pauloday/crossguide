@@ -69,7 +69,13 @@ inline MapStyle scaleMapStyle(const MapStyle& source, const float scale) {
   one(s.routeWidthPx);
   one(s.routeArrowLenPx);
   one(s.routeArrowWidthPx);
-  // The point (POI) and position marker fields are left alone: this screen draws neither.
+  one(s.pointLabelPx);
+  one(s.pointLabelElePx);
+  wide(s.pointLabelMaxWidthPx);
+  one(s.pointLandmarkDotPx);
+  one(s.pointLandmarkDotHaloPx);
+  one(s.pointLandmarkPeakPx);
+  // The place icons are drawn for this panel, so the other point fields stay. The position marker is not drawn.
   return s;
 }
 

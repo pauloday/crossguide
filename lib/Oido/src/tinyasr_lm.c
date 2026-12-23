@@ -122,6 +122,7 @@ struct tasr_decoder {
     float *xs, *gi, *gh, *tmp;
     int8_t *wtmp, *wtmp2;
     int32_t *acc, *acc2;
+    cand_t *cs;   // Changed from Oído: [beam * (1 + 2 * topk)], off the task stack (15 KB there)
 };
 
 typedef struct {
@@ -265,6 +266,7 @@ tasr_decoder_t *tasr_decoder_create(const tasr_lm_t *lm, int V1, int beam, int t
     d->hash = (int *)tasr_alloc(sizeof(int) * d->hash_cap, 0);
     d->max_slots = 2 * MAXB + 2;
     d->free_slots = (int16_t *)tasr_alloc(sizeof(int16_t) * d->max_slots, 1);
+    d->cs = (cand_t *)tasr_alloc(sizeof(cand_t) * (size_t)d->beam * (1 + 2 * (size_t)d->topk), 1);
     if (lm) {
         d->st_h = (float *)tasr_alloc(sizeof(float) * d->max_slots * lm->H, 0);
         d->st_lp = (float *)tasr_alloc(sizeof(float) * d->max_slots * lm->V, 0);
@@ -286,7 +288,7 @@ tasr_decoder_t *tasr_decoder_create(const tasr_lm_t *lm, int V1, int beam, int t
 void tasr_decoder_free(tasr_decoder_t *d)
 {
     if (!d) return;
-    tasr_free(d->nodes); tasr_free(d->hash); tasr_free(d->free_slots);
+    tasr_free(d->nodes); tasr_free(d->hash); tasr_free(d->free_slots); tasr_free(d->cs);
     if (d->lm) {
         tasr_free(d->st_h); tasr_free(d->st_lp); tasr_free(d->xq); tasr_free(d->xs); tasr_free(d->gi);
         tasr_free(d->gh); tasr_free(d->tmp); tasr_free(d->wtmp); tasr_free(d->acc); tasr_free(d->wtmp2); tasr_free(d->acc2);
@@ -320,7 +322,7 @@ void tasr_decoder_step(tasr_decoder_t *d, const float *lp)
             cv[j] = x; cand[j] = v;
         }
     }
-    cand_t cs[MAXB * (1 + 2 * MAXK)];
+    cand_t *cs = d->cs;
     int nn = 0;
     for (int i = 0; i < d->n_beams; i++) {
         const beam_t b = d->beams[i];

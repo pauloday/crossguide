@@ -17,7 +17,7 @@ namespace fui = freeink::ui;
 
 namespace {
 // Header X slot, from the Figma header: 48x40 design px, 4 px from the right
-// edge, with the 24 px icon centred in it. The title row sits 12 px above the
+// edge, with the 24 px icon centred in it. The title row sits 8 px above the
 // header divider.
 struct CloseGeom {
   int x, y, w, h;
@@ -29,7 +29,7 @@ CloseGeom closeGeom(GfxRenderer& r) {
   int t = 0, right = 0, b = 0, left = 0;
   r.getOrientedViewableTRBL(&t, &right, &b, &left);
   const int rowH = designToLogical(r, 40);
-  const int top = header.y + header.height - designToLogical(r, 1) - designToLogical(r, 12) - rowH;
+  const int top = header.y + header.height - designToLogical(r, 1) - designToLogical(r, 8) - rowH;
   const int slotW = designToLogical(r, 48);
   const int slotX = header.x + header.width - right - designToLogical(r, 4) - slotW;
   const int size = designToLogical(r, 24);

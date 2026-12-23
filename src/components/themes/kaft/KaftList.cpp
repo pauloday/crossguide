@@ -28,6 +28,7 @@ constexpr int ROW = 56;       // single-line row, without its divider
 constexpr int PAD = 16;       // around the row's content
 constexpr int ICON = 24;
 constexpr int SHORT_VALUE = 56;  // a value up to this wide is never cut
+constexpr int CHILD_INDENT = 20;  // a row that belongs to one above
 constexpr int ICON_GAP = 12;  // icon to text, title to value
 constexpr int TITLE_BOX = 24;  // title line of a row with a description
 constexpr int DESC_LINE = 20;
@@ -57,7 +58,7 @@ const MaskArt* iconArt(const UIIcon icon) {
     case UIIcon::Usb:
       return &icon_k_usb;
     case UIIcon::Globe:
-      return &icon_k_online;
+      return &icon_k_cloud;
     case UIIcon::Cloud:
       return &icon_k_cloud;
     case UIIcon::WifiSignal100:
@@ -96,15 +97,15 @@ const MaskArt* iconArt(const UIIcon icon) {
     case UIIcon::SettingsPlugins:
       return &icon_k_plugins;
     case UIIcon::SettingsSystem:
-      return &icon_k_advanced;
+      return &icon_k_chip;
     case UIIcon::SettingsDisplay:
       return &icon_k_settingsDisplay;
     case UIIcon::SettingsControls:
       return &icon_k_settingsControls;
     case UIIcon::SettingsLibrary:
-      return &icon_k_settingsLibrary;
+      return &icon_k_bookOpen;
     case UIIcon::SettingsWifi:
-      return &icon_k_settingsWifi;
+      return &icon_k_plug;
     case UIIcon::FileFolder:
       return &icon_k_fileFolder;
     case UIIcon::FileBook:
@@ -115,6 +116,8 @@ const MaskArt* iconArt(const UIIcon icon) {
       return &icon_k_fileFont;
     case UIIcon::FileOther:
       return &icon_k_fileOther;
+    case UIIcon::Speaker:
+      return &icon_k_speaker;
     case UIIcon::Headphones:
       return &icon_k_headphones;
     case UIIcon::Music:
@@ -135,6 +138,8 @@ const MaskArt* iconArt(const UIIcon icon) {
       return &icon_k_volumeHigh;
     case UIIcon::Done:
       return &icon_k_finished;
+    case UIIcon::Here:
+      return &icon_k_here;
     default:  // files of any kind
       return &icon_k_book;
   }
@@ -147,7 +152,8 @@ bool ownColors(const UIIcon icon) {
   return icon == UIIcon::WifiSignal100 || icon == UIIcon::WifiSignal66 || icon == UIIcon::WifiSignal33 ||
          icon == UIIcon::Lock || icon == UIIcon::Next || icon == UIIcon::Badge1 || icon == UIIcon::Badge2 ||
          icon == UIIcon::Badge3 || icon == UIIcon::Badge4 || icon == UIIcon::RadioChecked ||
-         icon == UIIcon::RadioUnchecked || icon == UIIcon::BookInSeries;
+         icon == UIIcon::RadioUnchecked || icon == UIIcon::BookInSeries ||
+         icon == UIIcon::Here;
 }
 
 void drawRowIcon(const GfxRenderer& r, const UIIcon icon, const MaskArt& art, const int x, const int y,
@@ -362,6 +368,12 @@ int kaftSyncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, con
   return y + D(r, 1) - area.y;
 }
 
+void KaftTheme::drawMenuTile(const GfxRenderer& r, const Rect& tile, const UIIcon icon, const char* const label,
+                             const bool highlight) const {
+  kaftReaderTile(r, tile, iconArt(icon), label);
+  if (highlight) kaftReaderFocus(r, tile);
+}
+
 void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const ListRowSpec& spec,
                                const bool highlight) const {
   const int pad = D(r, PAD);
@@ -400,7 +412,14 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     drawRowIcon(r, spec.icon, *art, row.x + pad, row.y + (twoLine ? pad : (body - size) / 2), size, highlight);
   }
 
-  const int textX = row.x + textInset(r, art != nullptr, cover, spec.squareCover);
+  // The marked row's icon; the other rows keep its column free, so that the titles line up.
+  if (const MaskArt* mark = iconArt(spec.mark)) {
+    const int size = D(r, ICON);
+    drawRowIcon(r, spec.mark, *mark, row.x + pad, row.y + (twoLine ? pad : (body - size) / 2), size, highlight);
+  }
+
+  const int textX = row.x + textInset(r, art != nullptr || spec.markColumn, cover, spec.squareCover) +
+                    (spec.child ? D(r, CHILD_INDENT) : 0);
   int textRight = row.x + row.width - pad;
   if (spec.toggle) {
     // Centred on the title line: the whole row, or the first line of a row with a description.
@@ -451,7 +470,7 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     }
   } else {
     const int titleY = row.y + (body - lineH) / 2;
-    drawFit(r, textX, titleY, spec.title, textRight - textX, BOLD);
+    drawFit(r, textX, titleY, spec.title, textRight - textX, spec.child ? EpdFontFamily::REGULAR : BOLD);
 #if CROSSPOINT_GRAY_UI
     // A muted row's title takes the value's gray.
     if (spec.muted) r.tintGray(textX, titleY, std::min(textRight - textX, r.getTextWidth(FONT, spec.title, BOLD)), lineH, VALUE_LEVEL);
@@ -486,8 +505,7 @@ struct DeviceBadge {
 // Figma "Button mapping": the device drawing at its natural size in design px, its gap to the area
 // edge, the badge gaps to the art, and the badges.
 struct DeviceArt {
-  const uint8_t* mask;
-  int maskW, maskH;
+  const PackedMask* mask;
   float artW, artH;
   float padY;
   float leftGap, rightGap;
@@ -495,7 +513,7 @@ struct DeviceArt {
 };
 #if FREEINK_DEVICE_X4PRO
 // 293:9695 in 338:59534: 1 power (top right), 2 left key, 3 right key, 4 home (left of the button).
-constexpr DeviceArt kDeviceArt = {kButtonDeviceX4ProMask, BUTTON_DEVICE_X4_PRO_W, BUTTON_DEVICE_X4_PRO_H,
+constexpr DeviceArt kDeviceArt = {&kButtonDeviceX4ProMask,
                                   131.5f, 204.8f, 41.7f, 7.9f, 8.6f,
                                   {{&icon_k_deviceBadge1, true, 0.117f},
                                    {&icon_k_deviceBadge3, true, 0.297f},
@@ -503,7 +521,7 @@ constexpr DeviceArt kDeviceArt = {kButtonDeviceX4ProMask, BUTTON_DEVICE_X4_PRO_W
                                    {&icon_k_deviceBadge4, false, 0.937f}}};
 #else
 // 293:9696: 1 shortcut, 2 volume, 3 power (right side), 4 home (left of the button).
-constexpr DeviceArt kDeviceArt = {kButtonDeviceMask, BUTTON_DEVICE_W, BUTTON_DEVICE_H,
+constexpr DeviceArt kDeviceArt = {&kButtonDeviceMask,
                                   123.4f, 205.6f, 41.7f, 9.5f, 7.1f,
                                   {{&icon_k_deviceBadge1, true, 0.235f},
                                    {&icon_k_deviceBadge2, true, 0.459f},
@@ -535,7 +553,7 @@ void KaftTheme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
   const int blockW = artW + L(leftExtra + rightExtra);
   const int artX = area.x + (area.width - blockW) / 2 + L(leftExtra);
   const int artY = area.y + (static_cast<int>(availH) - artH) / 2;
-  drawMaskIcon(r, d.mask, d.maskW, d.maskH, true, artX, artY, artW, artH);
+  drawPackedMask(r, *d.mask, artX, artY, artW, artH);
   const int size = D(r, ICON);
   for (const DeviceBadge& b : d.badges) {
     const int x = b.right ? artX + artW + L(d.rightGap) : artX - L(d.leftGap) - size;

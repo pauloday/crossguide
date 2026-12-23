@@ -1,11 +1,13 @@
 set(MAP_DIR "${REPO_ROOT}/src/activities/map")
 
 add_executable(OfflineMapsTest
+  MapPlacesTest.cpp
   OfflineMapsTest.cpp
   ${MAP_DIR}/MapAreaFill.cpp
   ${MAP_DIR}/MapHatch.cpp
   ${MAP_DIR}/MapLabels.cpp
   ${MAP_DIR}/MapModeMask.cpp
+  ${MAP_DIR}/MapPlaceSource.cpp
   ${MAP_DIR}/MapPointMarks.cpp
   ${MAP_DIR}/MapProjection.cpp
   ${MAP_DIR}/MapRegionParse.cpp

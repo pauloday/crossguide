@@ -17,6 +17,8 @@ bool ready();
 void add(const std::string& notePath);
 // Before all others, also the one being written out, which starts again after it: someone is waiting for this one.
 void addFirst(const std::string& notePath);
+// Gives the memory back for sound that is about to play: the note being written out waits and starts again later.
+void makeRoom();
 void remove(const std::string& notePath);
 
 bool busy();

@@ -205,36 +205,32 @@ struct ShortPowerButtonOption {
 };
 
 // Menu order differs from the persisted enum order, so map by value.
-inline std::vector<ShortPowerButtonOption> shortPowerButtonOptions() {
+inline std::vector<ShortPowerButtonOption> powerButtonOptions() {
   std::vector<ShortPowerButtonOption> options = {{StrId::STR_IGNORE, CrossPointSettings::IGNORE},
                                                  {StrId::STR_SLEEP, CrossPointSettings::SLEEP},
-                                                 {StrId::STR_PAGE_TURN, CrossPointSettings::PAGE_TURN},
-                                                 {StrId::STR_FORCE_REFRESH, CrossPointSettings::FORCE_REFRESH},
-                                                 {StrId::STR_FOOTNOTES, CrossPointSettings::FOOTNOTES}};
+                                                 {StrId::STR_BOOK_OR_PAGE, CrossPointSettings::PWR_BOOK_OR_PAGE}};
   options.reserve(CrossPointSettings::SHORT_PWRBTN_COUNT);
-  if (BoardConfig::hasTouch()) {
-    options.push_back({StrId::STR_CONFIRM, CrossPointSettings::PWR_CONFIRM});
-  } else {
-    options.push_back({StrId::STR_SAVE_CLIPPING, CrossPointSettings::CREATE_CLIPPING});
-  }
-  // Touch boards without a home key have no button for these shortcuts; the
-  // EEGO A4 offers them on the power button as well.
-  if (BoardConfig::hasTouch() && (!BoardConfig::hasHomeKey() || BoardConfig::isEegoA4())) {
-    options.push_back({StrId::STR_BOOKMARK_OPTION, CrossPointSettings::PWR_BOOKMARK});
-    options.push_back({StrId::STR_KOSYNC, CrossPointSettings::PWR_SYNC});
+  // Without a home key the menu has no other button.
+  if (CrossPointSettings::powerOpensReaderMenu()) {
     options.push_back({StrId::STR_READER_MENU, CrossPointSettings::PWR_READER_MENU});
   }
+  if (Frontlight.present()) options.push_back({StrId::STR_FRONTLIGHT, CrossPointSettings::PWR_FRONTLIGHT});
+#if CROSSFADE_AUDIO
+  options.push_back({StrId::STR_AUDIO_PLAY_OR_PAUSE, CrossPointSettings::PWR_PLAY_PAUSE});
+#endif
+  options.push_back({StrId::STR_BOOKMARK_OPTION, CrossPointSettings::PWR_BOOKMARK});
+  options.push_back({StrId::STR_FORCE_REFRESH, CrossPointSettings::FORCE_REFRESH});
   return options;
 }
 
 inline std::vector<StrId> buildShortPowerButtonValues() {
   std::vector<StrId> values;
-  for (const auto& option : shortPowerButtonOptions()) values.push_back(option.label);
+  for (const auto& option : powerButtonOptions()) values.push_back(option.label);
   return values;
 }
 
 inline uint8_t shortPowerButtonDisplayValue() {
-  const auto options = shortPowerButtonOptions();
+  const auto options = powerButtonOptions();
   for (size_t i = 0; i < options.size(); i++) {
     if (options[i].value == SETTINGS.shortPwrBtn) return static_cast<uint8_t>(i);
   }
@@ -242,7 +238,7 @@ inline uint8_t shortPowerButtonDisplayValue() {
 }
 
 inline void setShortPowerButtonFromDisplayValue(const uint8_t displayValue) {
-  const auto options = shortPowerButtonOptions();
+  const auto options = powerButtonOptions();
   SETTINGS.shortPwrBtn = displayValue < options.size() ? options[displayValue].value : CrossPointSettings::IGNORE;
 }
 
@@ -251,30 +247,21 @@ inline SettingInfo buildShortPowerButtonSetting() {
                                   setShortPowerButtonFromDisplayValue, "shortPwrBtn", StrId::STR_CAT_CONTROLS);
 }
 
-inline std::vector<ShortPowerButtonOption> doublePowerButtonOptions() {
-  auto options = shortPowerButtonOptions();
-  if (Frontlight.present()) options.push_back({StrId::STR_FRONTLIGHT, CrossPointSettings::PWR_FRONTLIGHT});
-#if CROSSFADE_AUDIO
-  options.push_back({StrId::STR_AUDIO_PLAY_OR_PAUSE, CrossPointSettings::PWR_PLAY_PAUSE});
-#endif
-  return options;
-}
-
 inline SettingInfo buildDoublePowerButtonSetting() {
   std::vector<StrId> labels;
   labels.reserve(CrossPointSettings::SHORT_PWRBTN_COUNT);
-  for (const auto& option : doublePowerButtonOptions()) labels.push_back(option.label);
+  for (const auto& option : powerButtonOptions()) labels.push_back(option.label);
   return SettingInfo::DynamicEnum(
       StrId::STR_POWER_DOUBLE_CLICK, std::move(labels),
       []() -> uint8_t {
-        const auto options = doublePowerButtonOptions();
+        const auto options = powerButtonOptions();
         for (size_t i = 0; i < options.size(); ++i) {
           if (options[i].value == SETTINGS.doublePwrBtn) return static_cast<uint8_t>(i);
         }
         return 0;
       },
       [](uint8_t value) {
-        const auto options = doublePowerButtonOptions();
+        const auto options = powerButtonOptions();
         SETTINGS.doublePwrBtn = value < options.size() ? options[value].value : CrossPointSettings::IGNORE;
       },
       "doublePwrBtn", StrId::STR_CAT_CONTROLS);

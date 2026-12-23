@@ -61,9 +61,13 @@ namespace outdetail {
 SpinLock statusLock;
 OutputStatus usbStatus;
 OutputStatus leStatus;
+OutputStatus speakerStatus;
 void bump() {
   usbStatus.version++;
-  leStatus.version = usbStatus.version;
+  leStatus.version = speakerStatus.version = usbStatus.version;
+}
+OutputStatus& statusOf(const OutputRoute route) {
+  return route == OutputRoute::LeAudio ? leStatus : route == OutputRoute::Speaker ? speakerStatus : usbStatus;
 }
 }  // namespace outdetail
 
@@ -82,10 +86,20 @@ bool Output::allocRing() {
   return true;
 }
 
+void Output::releaseRing() {
+  if (!ringMem_) return;
+  flushRing();  // the feeder is out of the ring after this
+  closeStream();
+  ringCapacity_ = 0;
+  ring_.init(nullptr, 0);
+  free(ringMem_);
+  ringMem_ = nullptr;
+}
+
 void Output::status(OutputStatus& out) const {
   const OutputRoute route = route_.load();
   SpinLock::Guard guard(g_statusLock);
-  out = route == OutputRoute::LeAudio ? outdetail::leStatus : g_status;
+  out = outdetail::statusOf(route);
   out.version = g_status.version;
   out.route = route;
 }
@@ -101,7 +115,7 @@ void Output::clearUnplugged() {
 bool Output::hasOutput() const {
   const OutputRoute route = route_.load();
   SpinLock::Guard guard(g_statusLock);
-  return (route == OutputRoute::LeAudio ? outdetail::leStatus.state : g_status.state) == OutputState::Ready;
+  return outdetail::statusOf(route).state == OutputState::Ready;
 }
 
 uint32_t Output::rateFor(const uint32_t fileRate) const {
@@ -110,8 +124,9 @@ uint32_t Output::rateFor(const uint32_t fileRate) const {
   int count;
   {
     SpinLock::Guard guard(g_statusLock);
-    count = g_status.rateCount;
-    memcpy(rates, g_status.rates, sizeof(rates));
+    const OutputStatus& st = outdetail::statusOf(route_.load());
+    count = st.rateCount;
+    memcpy(rates, st.rates, sizeof(rates));
   }
   if (count == 0) return 48000;
   return chooseOutputRate(fileRate, rates, count);
@@ -133,7 +148,8 @@ uint32_t Output::pullFaded(int16_t* stereo, uint32_t frames) {
     uint32_t rate;
     {
       SpinLock::Guard guard(g_statusLock);
-      rate = g_status.streamRate ? g_status.streamRate : 48000;
+      const uint32_t streamRate = outdetail::statusOf(route_.load()).streamRate;
+      rate = streamRate ? streamRate : 48000;
     }
     const uint32_t ms = std::max<uint32_t>(1, fadeRequestMs_.load());
     const int32_t steps = static_cast<int32_t>(std::max<uint64_t>(1, static_cast<uint64_t>(rate) * ms / 1000));
@@ -302,6 +318,16 @@ Output::Sim& Output::sim() { return g_sim; }
 
 bool Output::start() {
   if (route_.load() == OutputRoute::LeAudio) return leStart();
+  if (route_.load() == OutputRoute::Speaker) {
+    speakerStarted_ = true;
+    startUsb();
+    SpinLock::Guard guard(g_statusLock);
+    outdetail::speakerStatus.state = OutputState::Ready;
+    outdetail::speakerStatus.rates[0] = 48000;
+    outdetail::speakerStatus.rateCount = 1;
+    bumpStatus();
+    return true;
+  }
   return startUsb();
 }
 
@@ -881,6 +907,7 @@ bool createUsbTask(TaskFunction_t fn, const char* name, const uint32_t stack, co
 // Sound the driver holds and has not sent yet (the earbuds route: its FIFO and queued frames).
 uint32_t platformQueuedMs() {
   if (Output::get().route() == OutputRoute::LeAudio) return Output::get().leQueuedMs();
+  if (Output::get().route() == OutputRoute::Speaker) return outdetail::speakerQueuedMs();
   DevLock lock;
   if (!u.uac || !u.streamStarted || u.suspended || u.streamRate == 0) return 0;
   size_t bytes = 0;
@@ -894,6 +921,7 @@ uint32_t platformQueuedMs() {
 
 bool Output::start() {
   if (route_.load() == OutputRoute::LeAudio) return leStart();
+  if (route_.load() == OutputRoute::Speaker) return speakerStart();
   return startUsb();
 }
 
@@ -1001,6 +1029,7 @@ bool Output::startUsb() {
 
 bool Output::openStream(const uint32_t rate) {
   if (route_.load() == OutputRoute::LeAudio) return leOpenStream(rate);
+  if (route_.load() == OutputRoute::Speaker) return speakerOpenStream(rate);
   if (!started_) return false;
   DevLock lock;
   if (!u.uac || u.borrowed) return false;
@@ -1043,6 +1072,10 @@ void Output::closeStream() {
     leSetRunning(false, 0);
     return;
   }
+  if (route_.load() == OutputRoute::Speaker) {
+    speakerClose();
+    return;
+  }
   setRunning(false, 0);
   {
     DevLock lock;
@@ -1058,6 +1091,7 @@ void Output::closeStream() {
 
 bool Output::setRunning(const bool running, const uint32_t fadeMs) {
   if (route_.load() == OutputRoute::LeAudio) return leSetRunning(running, fadeMs);
+  if (route_.load() == OutputRoute::Speaker) return speakerSetRunning(running, fadeMs);
   if (!started_) return false;
   if (running) {
     {
@@ -1111,6 +1145,10 @@ void Output::simPump() {}
 void Output::flushRing() {
   if (route_.load() == OutputRoute::LeAudio) {
     leFlush();
+    return;
+  }
+  if (route_.load() == OutputRoute::Speaker) {
+    speakerFlush();
     return;
   }
   running_ = false;

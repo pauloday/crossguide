@@ -15,7 +15,10 @@ enum class Problem : uint8_t { None, NoMicrophone, Silent, Card, Memory };
 
 // Whether this board has a microphone the firmware can use.
 bool available();
-// False when one is running already, or there is no memory for it. The microphone takes a second to start.
+// Call when a screen that can record opens: the microphone's slow first start happens then, not at the first recording.
+void prepare();
+// False when one is running already, or there is no memory for it. The first start after switching on takes seconds,
+// see prepare().
 bool start(const std::string& path);
 // Ends the recording; the rest is saved in the background (state() goes to Saving, then Idle).
 void stop();

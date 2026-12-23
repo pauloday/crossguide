@@ -70,6 +70,11 @@
 #define CF_TEST_TOOLS CF_DEV_TOOLS
 #endif
 
+// The reader's own speaker as an output (AudioOutputSpeaker.cpp): the Metalio E-Ink 4 Plus.
+#ifndef CROSSFADE_AUDIO_SPEAKER
+#define CROSSFADE_AUDIO_SPEAKER 0
+#endif
+
 #if CROSSFADE_AUDIO && !CROSSFADE_AUDIO_WIRED && !CROSSFADE_AUDIO_LE
 #error "CROSSFADE_AUDIO needs an output: wired (CROSSFADE_AUDIO_WIRED) or earbuds (CROSSFADE_AUDIO_LE)"
 #endif

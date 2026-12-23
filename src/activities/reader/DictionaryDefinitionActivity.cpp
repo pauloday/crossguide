@@ -177,7 +177,7 @@ DictionaryDefinitionActivity::BodyArea DictionaryDefinitionActivity::bodyArea() 
                 metrics.verticalSpacing;
   const int bottomArea = std::max(bottom, metrics.buttonHintsHeight) + metrics.verticalSpacing;
   return {x, y, renderer.getScreenWidth() - contentLeft - contentRight - 2 * metrics.contentSidePadding,
-          renderer.getScreenHeight() - y - bottomArea};
+          renderer.getScreenHeight() - y - bottomArea - footHeight()};
 }
 
 // Styled path: lay the HTML definition out through the EPUB chapter parser
@@ -571,6 +571,7 @@ void DictionaryDefinitionActivity::startSelection(const int x, const int y) {
     return;
   }
   selection->setHeader(content.headword);
+  noteStep({screenstate::Step::Kind::Action, 0, {}});
   startActivityForResult(std::move(selection), [this](const ActivityResult& result) {
     RenderLock lock;
     lookup->selectionPages.clear();
@@ -593,6 +594,80 @@ void DictionaryDefinitionActivity::startSelection(const int x, const int y) {
   });
 }
 
+namespace {
+void saveSelection(const JsonObject out, const int page, const ClipSelectionActivity::Selection& selection) {
+  if (!selection.valid) return;
+  const JsonArray words = out["words"].to<JsonArray>();
+  for (const int value : {page, static_cast<int>(selection.firstPage), static_cast<int>(selection.lastPage),
+                          static_cast<int>(selection.firstWord), static_cast<int>(selection.lastWord)}) {
+    words.add(value);
+  }
+}
+
+void restoreSelection(const JsonArrayConst words, int& page, ClipSelectionActivity::Selection& selection) {
+  if (words.size() != 5) return;
+  page = words[0];
+  selection = {words[1], words[2], words[3], words[4], true};
+}
+}  // namespace
+
+void DictionaryDefinitionActivity::saveState(const JsonObject state) const {
+  state["page"] = content.currentPage;
+  saveSelection(state, content.selectionPage, content.selection);
+  if (!lookup) return;
+  state["query"] = lookup->query;
+  state["styled"] = !content.pages.empty();
+  const JsonArray history = state["history"].to<JsonArray>();
+  for (size_t i = 0; i < lookup->depth; ++i) {
+    const HistoryEntry& entry = lookup->history[i];
+    const JsonObject out = history.add<JsonObject>();
+    out["query"] = entry.query;
+    out["page"] = entry.page;
+    out["styled"] = entry.styled;
+    saveSelection(out, entry.selectionPage, entry.selection);
+  }
+}
+
+bool DictionaryDefinitionActivity::restoreState(const JsonObjectConst state) {
+  if (initialLayoutFailed) return true;
+  RenderLock lock;
+  const int page = state["page"] | 0;
+  if (lookup) {
+    const JsonArrayConst history = state["history"];
+    lookup->depth = 0;
+    for (const JsonObjectConst in : history) {
+      if (lookup->depth == lookup->history.size()) break;
+      HistoryEntry& entry = lookup->history[lookup->depth++];
+      entry.query = in["query"] | "";
+      entry.page = in["page"] | 0;
+      entry.styled = in["styled"] | false;
+      restoreSelection(in["words"], entry.selectionPage, entry.selection);
+    }
+    // A word looked up from the definition that the first word opened.
+    if (const char* query = state["query"] | ""; lookup->query != query) {
+      lookup->query = query;
+      content.releasePayload();
+      content.currentPage = page;
+      if (!restoreCurrentDefinition(state["styled"] | false)) return false;
+    }
+  }
+  content.currentPage = std::clamp(page, 0, std::max(0, content.totalPages - 1));
+  int selectionPage = 0;
+  ClipSelectionActivity::Selection selection;
+  restoreSelection(state["words"], selectionPage, selection);
+  if (selection.valid && selectionPage < content.totalPages) {
+    content.selectionPage = selectionPage;
+    content.selection = selection;
+  }
+  return true;
+}
+
+bool DictionaryDefinitionActivity::repeat(const screenstate::Step& step, const std::string&) {
+  if (step.kind != screenstate::Step::Kind::Action || !lookup || initialLayoutFailed) return false;
+  startSelection();
+  return true;
+}
+
 void DictionaryDefinitionActivity::loop() {
   if (initialLayoutFailed) {
     if (millis() - messageTime >= MESSAGE_DURATION_MS) finish();
@@ -610,6 +685,7 @@ void DictionaryDefinitionActivity::loop() {
       requestUpdate();
     }
   }
+  if (handleFoot()) return;
   const int totalPages = content.totalPages;
   int sx = 0;
   int sy = 0;
@@ -736,9 +812,10 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   drawBody(fontId, body.x, body.y, currentPage);  // scan pass: records codepoints only
   scope.endScanAndPrewarm();
   drawBody(fontId, body.x, body.y, currentPage);
+  drawFoot();
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), lookup ? tr(STR_LOOKUP) : "", (currentPage > 0 ? "<" : ""),
-                                            (currentPage + 1 < totalPages ? ">" : ""));
+  const auto labels = mappedInput.mapLabels(tr(STR_BACK), lookup ? tr(STR_LOOKUP) : confirmLabel(),
+                                            (currentPage > 0 ? "<" : ""), (currentPage + 1 < totalPages ? ">" : ""));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (messageVisible) {
     const bool busy = message == StrId::STR_DICT_LOOKING_UP;

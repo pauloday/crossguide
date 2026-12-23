@@ -33,6 +33,7 @@ class ReaderActivity : public Activity {
   // (e.g. showing a dialog); false finishes it (the default).
   virtual bool handleLoadFailure() { return false; }
   virtual std::string getBookTitle() const = 0;
+  std::string contentTitle() const override { return getBookTitle(); }
   virtual std::string getBookAuthor() const { return ""; }
   virtual std::string getBookThumbBmpPath() const { return ""; }
   // Whole-book progress for the reader.exit plugin event, reusing the
@@ -86,6 +87,8 @@ class ReaderActivity : public Activity {
   void render(RenderLock&& lock) override;
 
   bool isReaderActivity() const final { return true; }
+  navstrip::Place place() const override { return navstrip::Place::Books; }
   bool acceptsRemoteInput() const final { return pageRendered.load(std::memory_order_acquire); }
   bool handleForcedRefresh() final;
+  void saveState(JsonObject state) const override { state["path"] = bookPath; }
 };

@@ -24,6 +24,7 @@ class BleSettingsActivity final : public UiListActivity {
   int listCount() const override { return static_cast<int>(rows.size()); }
   bool rowValueMedium(int) const override { return true; }
   void buildScreen(UiScreen& screen) override;
+  void drawFooter() override;
   void activateIndex(int index) override;
   const char* headerTitle() const override;
 

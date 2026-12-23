@@ -46,6 +46,8 @@ class PluginCatalogActivity final : public CatalogActivity {
 
   void onEnter() override;
   void onExit() override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
 
  private:
   struct Manifest {
@@ -209,6 +211,7 @@ class PluginCatalogActivity final : public CatalogActivity {
   // Row dispatch: pager rows page, picker rows pick, item rows open/download.
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;
+  std::string rowKey(int index) const override;
   bool handleButtons() override;
   void confirmUninstallPlugin(int pickerIndex);
   void render(RenderLock&& lock) override;

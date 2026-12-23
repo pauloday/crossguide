@@ -15,4 +15,14 @@ inline void touchAction(bool longPress = false) {
     HalHaptics::feedback(enabled, true, SETTINGS.hapticIntensity);
   }
 }
+
+// For a key of the on-screen keyboard, which has its own setting. Returns before the pulse ends.
+inline void keyPress(bool longPress = false) {
+  if (!SETTINGS.vibrateOnType) return;
+  if (longPress) {
+    HalHaptics::longPress(true, SETTINGS.hapticIntensity);
+  } else {
+    HalHaptics::feedback(true, true, SETTINGS.hapticIntensity);
+  }
+}
 }  // namespace haptic_feedback

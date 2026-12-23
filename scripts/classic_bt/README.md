@@ -23,6 +23,14 @@ the Arduino libraries. Both must be of the same ESP-IDF commit: `esp-idf.txt` be
 `sdkconfig.defaults` is the Arduino libraries' own configuration for the S31 with Bluedroid and classic Bluetooth in place
 of NimBLE and LE. Take it from the new libraries again if they changed.
 
-The archive's file name matters: the libraries' linker script places the sections of `*libbredr_app.a` in internal RAM.
+The archive's file name matters: the libraries' linker script places the sections of `*libbredr_app.a`.
+
+## Internal RAM
+
+Espressif's libraries put about 26 KB of Bluetooth code in internal RAM. That RAM is taken from boot on, also with
+Bluetooth off, and can leave too little for Wi-Fi to start. `to_flash.sh`, the last step of `build.sh`, moves that code to
+flash. It is modelled on ESP-IDF's `CONFIG_BT_CTRL_RUN_IN_FLASH_ONLY`, which ESP-IDF does not offer for the S31. The two
+Bluetooth interrupts now wait while flash is being written (`cf_bt_intr_alloc` in `src/btaudio/ClassicLink.cpp`), so a long
+write can disturb Bluetooth audio. The firmware update from the memory card stops it first.
 
 Licences: ESP-IDF and Bluedroid are Apache-2.0; the controller library is Espressif's prebuilt esp32s31-bt-lib (its NOTICE is in ESP-IDF).

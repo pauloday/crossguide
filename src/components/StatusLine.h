@@ -59,10 +59,6 @@ struct Slot {
 void setReaderSlot(const Slot& slot);
 void clearReaderSlot();
 const Slot& readerSlot();
-// The reader status bar's title lane, recorded by the theme each time it draws the bar (empty
-// when the bar has no text row): the reader's fallback slot.
-void setReaderTitleLane(const Rect& lane);
-Rect readerTitleLane();
 
 // Draws `text` centred in `rect`, cut with "…" to fit, in the tone's gray. Clears nothing.
 void drawText(const GfxRenderer& renderer, const Rect& rect, int fontId, const char* text, Tone tone);

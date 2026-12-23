@@ -9,12 +9,15 @@
 
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 #include "KaftTheme.h"
 #include "UiFontIds.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/MaskIcon.h"
+#include "components/StatusLine.h"
+#include "components/StripTapTarget.h"
 #include "components/UITheme.h"
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
@@ -110,7 +113,7 @@ int drawBackBox(const GfxRenderer& renderer, const Band& band, const bool backBu
     const int box = D(renderer, CONTENT);
     const int boxX = band.x0 - D(renderer, 16) + D(renderer, 8);
     const int icon = D(renderer, 24);
-    drawMaskArt(renderer, icon_k_chevronLeft, KAFT_ICON_SRC, boxX + (box - icon) / 2,
+    drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, boxX + (box - icon) / 2,
                 band.top + (band.height - icon) / 2, icon, true);
     HeaderBackTapTarget::set(boxX, band.top, box, box);
     return boxX + box + D(renderer, 4);
@@ -131,6 +134,18 @@ void drawTitleRow(const GfxRenderer& renderer, const Band& band, const char* tit
     renderer.drawText(SMALL_FONT_ID, band.x1 - w, band.top + (band.height - renderer.getLineHeight(SMALL_FONT_ID)) / 2,
                       subtitle);
     textRight -= w + D(renderer, 12);
+  }
+
+  // A status line message goes to the right of the title, or in its place where it needs the room.
+  const int titleRight = textX + renderer.getTextWidth(TITLE_FONT, title, BOLD) + D(renderer, 12);
+  const Rect beside(titleRight, band.top, std::max(0, textRight - titleRight), band.height);
+  const Rect over(textX, band.top, std::max(0, textRight - textX), band.height);
+  kaftSetStatusSlots(beside, over);
+  if (statusline::text()) {
+    const Rect slot = GUI.statusLineSlot(renderer);
+    statusline::drawText(renderer, slot, GUI.statusLineFont(), statusline::text(), statusline::tone());
+    statusline::markDrawn();
+    if (slot.x == over.x) return;
   }
   drawFit(renderer, textX, band.textTop(renderer, TITLE_FONT), title, textRight - textX);
 }
@@ -282,57 +297,39 @@ bool KaftTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title
   return true;
 }
 
-// Wiki articles: the Header title row with back, plus a 40 px box with the bookmark at the right.
-bool KaftTheme::drawSaveHeader(const GfxRenderer& r, Rect rect, const char* title, const bool saved,
-                               Rect& saveHit) const {
-  const Band band = drawBand(*this, r, rect, 0, true, 8);
-  const int box = D(r, CONTENT);
-  const int icon = D(r, 24);
-  const int x = band.x1 - box;
-  saveHit = Rect(x, band.top, box, band.height);
-  drawMaskIcon(r, icon_k_bookmarks.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x + (box - icon) / 2,
-               band.top + (band.height - icon) / 2, icon, icon, true, saved ? KaftShade::INK : KaftShade::TERTIARY);
-  drawTitleRow(r, band, title ? title : "", nullptr, true, box + D(r, 8));
-  return true;
+void kaftStripIcon(const GfxRenderer& r, const Rect& box, const MaskArt& icon, const bool here) {
+  const int size = D(r, 24);
+  if (here) {
+    const int inset = D(r, 2);
+    kaftPlate(r, Rect(box.x + inset, box.y + inset, box.width - 2 * inset, box.height - 2 * inset), D(r, 8), true, true,
+              false);
+  }
+  drawMaskArt(r, icon, KAFT_ICON_SRC, box.x + (box.width - size) / 2, box.y + (box.height - size) / 2, size, true);
 }
 
-// The home title row: the title at x=16, and 40 px action boxes at the right: add, maps,
-// wiki, audio (on the audio home: the Library), settings, frontlight.
+int KaftTheme::libraryHeaderHeight(const GfxRenderer& r) const {
+  return kaftStripHeaderHeight(r) - UITheme::getInstance().getMetrics().topPadding;
+}
+
+// The top row of the screens the icon strip leads to: the battery at the left, the strip at the right. It takes the
+// status bar's place.
 void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* title, const bool divider,
+                                  const navstrip::Place here,
                                   LibraryHeaderLayout& layout) const {
-  const bool onAudio = layout.onAudio;
   layout = LibraryHeaderLayout();
-  layout.onAudio = onAudio;
-  const Band band = drawBand(*this, r, rect, 0, divider, 8);
-  const int box = D(r, CONTENT);
-  const int icon = D(r, 24);
-  int x = band.x1;
-  const auto action = [&](const MaskArt& art, Rect& hit) {
-    x -= box;
-    hit = Rect(x, band.top, box, band.height);
-    drawMaskArt(r, art, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
-  };
-  // Control panel on the far right, where the reader's header has it; then settings, maps, a
-  // divider (1 x 24 px with 8 px either side, Figma "Header" actions) and add books.
-  action(icon_k_frontlight, layout.frontlight);
-  action(icon_k_settings, layout.settings);
-#if CROSSFADE_AUDIO
-  // Audio and the Library are two sides of the home screen: the same place switches between them.
-  action(onAudio ? icon_k_library : icon_k_headphones, layout.audio);
-#endif
-#if CROSSPOINT_WIKI
-  if (!layout.onAudio) action(icon_k_wiki, layout.wiki);
-#endif
-#if CROSSPOINT_OFFLINE_MAPS
-  if (!layout.onAudio) action(icon_k_map, layout.maps);
-#endif
-  x -= D(r, 8) + D(r, 1);
-  kaftGrayFill(r, x, band.top + (band.height - icon) / 2, D(r, 1), icon, DIVIDER_LEVEL);
-  x -= D(r, 8);
-  action(icon_k_add, layout.add);
-  // Left out where a translation is too long for it: better than a word cut to a letter.
-  if (title && band.x0 + r.getTextWidth(TITLE_FONT, title, BOLD) <= x) {
-    r.drawText(TITLE_FONT, band.x0, band.textTop(r, TITLE_FONT), title, true, BOLD);
+  HeaderBackTapTarget::clear();
+  StripTapTarget::clear();  // these screens take the taps themselves
+  int t, right, b, left;
+  r.getOrientedViewableTRBL(&t, &right, &b, &left);
+  const int line = D(r, 1);
+  if (divider) kaftGrayFill(r, rect.x, rect.y + rect.height - line, rect.width, line, DIVIDER_LEVEL);
+  const Band band{rect.x + left + D(r, 16), 0, kaftStripRowTop(r), D(r, CONTENT)};
+  const KaftStripRow row = kaftStripRow(r, rect.x + left, rect.x + rect.width - right, here);
+  std::copy(std::begin(row.place), std::end(row.place), layout.place);
+  layout.battery = row.battery;
+  // Left out where it is too long: better than a word cut to a letter.
+  if (title && row.freeLeft + D(r, 16) + r.getTextWidth(TITLE_FONT, title, BOLD) <= row.freeRight) {
+    r.drawText(TITLE_FONT, row.freeLeft + D(r, 16), band.textTop(r, TITLE_FONT), title, true, BOLD);
   }
 }
 

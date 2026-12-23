@@ -26,6 +26,7 @@ class WikiArchive {
   wiki::Marks& marks() { return marks_; }
   // The archive's own name, or the file's when it has none.
   std::string name() const;
+  const std::string& path() const { return path_; }
   // The id of a recent or saved article; false when the archive no longer has it.
   bool locate(const wiki::Mark& mark, uint32_t& articleId);
   void saveMarks() const;

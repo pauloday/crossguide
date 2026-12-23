@@ -1,5 +1,7 @@
 #pragma once
 
+#include "components/StripTapTarget.h"
+
 // Tap rect of the back button BaseTheme::drawHeader paints on touch boards.
 // The header's FreeInkUI frame is non-interactive, so the rect is recorded
 // here at draw time and consumed by MappedInputManager's Back mapping; every
@@ -30,6 +32,8 @@ inline bool containsUnpadded(const int tx, const int ty) {
 inline bool contains(const int tx, const int ty) {
   // Keep near-miss Back taps out of the adjacent control-center tap band.
   constexpr int TOUCH_PADDING = 12;
+  navstrip::Place place;
+  if (StripTapTarget::hit(tx, ty, place)) return false;  // the icon strip above the title row
   return w > 0 && tx >= x - TOUCH_PADDING && tx < x + w + TOUCH_PADDING && ty >= y - TOUCH_PADDING &&
          ty < y + h + TOUCH_PADDING;
 }

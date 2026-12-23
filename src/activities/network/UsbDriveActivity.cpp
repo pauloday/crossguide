@@ -1,13 +1,16 @@
 #include "UsbDriveActivity.h"
 
 #include <Arduino.h>
+#include <HalGPIO.h>
 #include <HalStorage.h>
 #include <I18n.h>
 
+#include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
 #include "components/StatusMessage.h"
+#include "components/StripTapTarget.h"
 #include "components/UITheme.h"
 
 namespace fui = freeink::ui;
@@ -69,6 +72,23 @@ void UsbDriveActivity::loop() {
     hostSuspendPending = false;
   }
 
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  // The Plus's USB core has no cable sensing and may stay mounted, unsuspended, after an unplug.
+  // Its charger does sense the cable. Other boards may infer it from charging, which stops at 100%.
+  if (state == State::Connected && !gpio.isUsbConnected()) {
+    if (!cableOutPending) {
+      cableOutPending = true;
+      cableOutStartedAt = millis();
+    } else if (millis() - cableOutStartedAt >= CABLE_OUT_TIMEOUT_MS) {
+      LOG_INF("USB", "USB Drive cable removed; ending session");
+      restartToHome();
+      return;
+    }
+  } else {
+    cableOutPending = false;
+  }
+#endif
+
   if (state == State::WaitingForHost && millis() - hostWaitStartedAt >= HOST_WAIT_TIMEOUT_MS) {
     LOG_INF("USB", "USB Drive host wait timed out");
     restartToHome();
@@ -100,6 +120,17 @@ void UsbDriveActivity::loop() {
   if (canExitWithInput && (mappedInput.wasPressed(MappedInputManager::Button::Back) ||
                            mappedInput.wasPressed(MappedInputManager::Button::Power) || mappedInput.wasHomeGesture())) {
     if (mappedInput.wasPressed(MappedInputManager::Button::Power)) mappedInput.consumePowerGesture();
+    restartToHome();
+    return;
+  }
+
+  // The manager routes no taps here, and only a restart gives the card back.
+  int x = 0;
+  int y = 0;
+  navstrip::Place place;
+  if (canExitWithInput && mappedInput.wasScreenTapped(x, y) && StripTapTarget::hit(x, y, place)) {
+    haptic_feedback::touchAction();
+    setSilentRestartPlace(place);
     restartToHome();
     return;
   }
@@ -238,5 +269,10 @@ void UsbDriveActivity::restartToHome() {
   restartRequested = true;
   Storage.endUsbDrive();
   delay(20);
-  restartToHomeAfterStorageHandoff();
+  // The restart note draws from this task, so a refresh in progress finishes first. One that never
+  // finishes must not hold up the restart: that goes ahead without the note.
+  const unsigned long waitStartedAt = millis();
+  while (RenderLock::peek() && millis() - waitStartedAt < RENDER_WAIT_TIMEOUT_MS) delay(10);
+  RenderLock lock(RenderLock::Mode::Try);
+  restartToHomeAfterStorageHandoff(lock.ownsLock());
 }

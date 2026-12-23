@@ -5,10 +5,12 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <utility>
 
 #include "activities/Activity.h"
+#include "components/themes/BaseTheme.h"
 #include "util/ButtonNavigator.h"
 
 enum class InputType { Text, Password, Url };
@@ -33,6 +35,9 @@ class KeyboardEntryActivity : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return true; }
+  // All but a dictation, which ends with the screen.
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
 
   // A secondary value at the right of the header, e.g. the quoted name being renamed.
   // (Landscape has no header: the value follows the title in the small line above the field.)
@@ -42,6 +47,10 @@ class KeyboardEntryActivity : public Activity {
   std::string title;
   std::string headerValue;
   std::string text;
+  // Held for a change of `text` or the variant row (main task) and while a frame is drawn from them
+  // (render task), but not while the panel refreshes: a key must not wait for that. Taken after the
+  // render lock where both are needed.
+  std::mutex textMutex;
   size_t maxLength;
   InputType inputType;
   bool passwordVisible = false;
@@ -132,11 +141,55 @@ class KeyboardEntryActivity : public Activity {
   // The key still drawn pressed. Render task only; a rendered frame keeps it
   // until the clear frame, so unrelated redraws do not drop it.
   int16_t flashShown = NO_FLASH_KEY;
-  // Set by render() after a flashed frame is on the panel; loop() turns it into
-  // flashClearDue once no tap has arrived for FLASH_IDLE_MS.
+  // Set by render() after a typing frame is on the panel; loop() turns it into
+  // flashClearDue once no key has been pressed for FLASH_IDLE_MS. That frame clears the
+  // pressed key and draws the grays the typing frames left out.
   std::atomic<bool> flashPending{false};
   std::atomic<unsigned long> flashShownAt{0};
   std::atomic<bool> flashClearDue{false};
+
+  // Typing frames: only the field and the changed keys are drawn, and the panel shows them quickly
+  // (GfxRenderer::displayBufferQuick).
+  std::atomic<bool> quickWanted{false};
+  void requestQuickUpdate();
+  // What the last frame showed besides the text and the pressed key. While it is the same, a typing
+  // frame is drawn over it. Render task only.
+  struct FrameBase {
+    const freeink::ui::KeyboardLayout* layout = nullptr;
+    uint32_t inkResets = 0;
+    uint32_t visit = 0;
+    GfxRenderer::Orientation orientation = GfxRenderer::Orientation::Portrait;
+    bool shifted = false;
+    bool symbols = false;
+    bool clearButton = false;
+    bool plain = false;  // no variant row, button cursor or voice line
+    bool operator==(const FrameBase&) const = default;
+  };
+  FrameBase shownBase;
+  FrameBase currentBase() const;
+  void labelKeys(BaseTheme::KeyboardDrawSpec& spec) const;
+
+  // The key typed by the finger that is on the screen: it acted when it landed, so its lift does nothing
+  // and a hold turns it into the long press.
+  struct Landed {
+    bool typed = false;
+    bool shiftedBefore = false;
+    int16_t value = 0;
+    size_t inserted = 0;     // bytes put into the text
+    size_t cursorAfter = 0;  // where that left the cursor
+  };
+  Landed landed;
+  // The layout whose keys can be touched now. It lags behind currentLayout() until the next frame, which
+  // lost the letter after a capital.
+  std::atomic<const freeink::ui::KeyboardLayout*> shownLayout{nullptr};
+  // The key at the same place in the current layout, for a touch on the one still shown.
+  int16_t keyInCurrentLayout(int16_t value) const;
+  static bool actsOnLanding(int16_t value);
+  void typeOnLanding(int x, int y);
+  void holdLanded();
+  // After a key was accepted by touch: its vibration, its pressed look and the frame.
+  void keyAccepted(int16_t value, bool longPress);
+  void keyFeedback(bool longPress);
 
   // The two keys under the keyboard: speak instead of type, and turn the screen sideways.
   // Touch only; designed keyboards only.
@@ -232,10 +285,12 @@ class KeyboardEntryActivity : public Activity {
 
   void insertUtf8(const char* out);
   bool backspaceUtf8();
+  void clearText();
   static size_t utf8Prev(const std::string& s, size_t pos);
   static size_t utf8Next(const std::string& s, size_t pos);
 
   freeink::ui::Rect keyboardRect() const;
+  freeink::ui::Rect keysRectIn(const freeink::ui::Rect& panel) const;
 
   static constexpr uint16_t LONG_PRESS_MS = 500;
   static constexpr uint16_t DEL_LONG_PRESS_MS = 1500;
@@ -243,9 +298,10 @@ class KeyboardEntryActivity : public Activity {
   // MappedInputManager::TOUCH_DOWN_SELECT_DELAY_MS into the contact.
   static constexpr uint16_t TOUCH_LONG_PRESS_MS = 440;
   static constexpr uint16_t TOUCH_DEL_LONG_PRESS_MS = 990;
-  // Quiet time after a flashed frame before the key is drawn normal again. Each
-  // e-ink refresh takes about a second, so a clear frame between taps would double the wait.
-  static constexpr uint16_t FLASH_IDLE_MS = 600;
+  // Quiet time after a typing frame before the normal frame that releases the pressed key. That one
+  // is slower, so it must not run between taps. Shorter than the second the panel's power stays on
+  // (kPowerHoldUs in EpdiyDriver.cpp), so it does not wait for a power-up.
+  static constexpr uint16_t FLASH_IDLE_MS = 900;
 
   // App-specific key id: toggles the URL snippet panel (URL fields only).
   static constexpr int16_t URL_PANEL_KEY = -3;

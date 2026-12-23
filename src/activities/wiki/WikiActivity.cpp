@@ -7,19 +7,25 @@
 
 #include <algorithm>
 
+#include "CrossPointState.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "WikiArticleActivity.h"
+#include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/StatusLine.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
+#include "components/icons/kaftIcons.h"
 
 namespace fui = freeink::ui;
 
 namespace {
 constexpr char LAST_FILE[] = "/.crosspoint/wiki.txt";
 constexpr size_t RESULTS_MAX = 100;
+// For repeat().
+constexpr int STEP_SEARCH = 1;
+constexpr int STEP_ARTICLE = 2;
 constexpr int ROWS_MAX = 32000;  // the row numbers are 16 bits
 
 bool contains(const Rect& r, const int x, const int y) {
@@ -39,6 +45,20 @@ void WikiActivity::onEnter() {
     }
   }
   UiListActivity::onEnter();
+  if (resume_) openLastRead();
+}
+
+bool WikiActivity::openLastRead() {
+  if (!archive_ || archive_->marks().recent().empty()) return false;
+  uint32_t article = 0;
+  uint32_t position = 0;
+  {
+    RenderLock lock(*this);
+    const wiki::Mark& mark = archive_->marks().recent().front();
+    position = mark.position;
+    if (!archive_->locate(mark, article)) return false;
+  }
+  return openArticle(article, position);
 }
 
 // Does not take the render lock: onEnter runs before the first frame, activateIndex holds it.
@@ -100,7 +120,7 @@ void WikiActivity::showTab(const int tab) {
 Rect WikiActivity::listArea() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
-  const int top = metrics.topPadding + metrics.headerHeight;
+  const int top = metrics.topPadding + (hasStrip() ? GUI.libraryHeaderHeight(renderer) : metrics.headerHeight);
   int bottom = content.y + content.height;
   if (inTabs()) bottom -= GUI.segmentedFooterHeight(renderer);
   if (!mappedInput.hasTouch()) bottom -= metrics.buttonHintsHeight;
@@ -157,20 +177,31 @@ void WikiActivity::drawEmpty(const Rect& area) {
   }
 }
 
-void WikiActivity::drawChrome() {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect header{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight};
+void WikiActivity::drawTitle(const Rect& header) {
   std::string title = tr(STR_WIKI);
   if (view_ == View::Results) {
     title = "“" + query_ + "”";
   } else if (view_ != View::Archives) {
     title = archive_->name();
   }
-  searchHit_ = Rect();
   if (!GUI.drawSearchHeader(renderer, header, title.c_str(), view_ != View::Archives, searchHit_)) {
     GUI.drawHeader(renderer, header, title.c_str());
   }
+}
+
+void WikiActivity::drawChrome() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect header{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight};
   footerHits_ = BaseTheme::SegmentedHeaderLayout();
+  headerHits_ = BaseTheme::LibraryHeaderLayout();
+  searchHit_ = Rect();
+  if (hasStrip()) {
+    GUI.drawLibraryHeader(
+        renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), GUI.libraryHeaderHeight(renderer)}, nullptr,
+        /*divider=*/true, navstrip::Place::Wiki, headerHits_);
+  } else {
+    drawTitle(header);
+  }
   if (!inTabs()) return;
   const char* labels[TABS] = {tr(STR_WIKI_ARTICLES), tr(STR_LIBRARY_TAB_RECENT), tr(STR_WIFI_SAVED_LABEL)};
   BaseTheme::SegmentedHeaderSpec spec;
@@ -184,7 +215,21 @@ void WikiActivity::drawChrome() {
       footerHits_);
 }
 
+void WikiActivity::drawFooter() {
+  if (inTabs()) {
+    searchButton_.draw(renderer, listArea(), &icon_k_search);
+  } else {
+    searchButton_.clear();
+  }
+  UiListActivity::drawFooter();
+}
+
 bool WikiActivity::handleCustomInput() {
+  if (searchButton_.tapped(mappedInput)) {
+    app.clearTapFlash();
+    typeSearch();
+    return true;
+  }
   if (view_ != View::Archives && !mappedInput.hasTouch() &&
       mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, 700)) {
     typeSearch();
@@ -194,16 +239,29 @@ bool WikiActivity::handleCustomInput() {
   int y = 0;
   if (!mappedInput.wasScreenTapped(x, y)) return false;
   Rect search;
+  BaseTheme::LibraryHeaderLayout header;
   BaseTheme::SegmentedHeaderLayout footer;
   {
     RenderLock lock(*this);
     search = searchHit_;
+    header = headerHits_;
     footer = footerHits_;
   }
   if (contains(search, x, y)) {
     haptic_feedback::touchAction();
     app.clearTapFlash();
     typeSearch();
+    return true;
+  }
+  navstrip::Place place;
+  if (header.placeAt(x, y, place)) {
+    haptic_feedback::touchAction();
+    app.clearTapFlash();
+    if (place != navstrip::Place::Wiki) {
+      activityManager.goToPlace(place);
+    } else {
+      openLastRead();  // as the book icon does in the book list
+    }
     return true;
   }
   for (int i = 0; i < footer.count; ++i) {
@@ -222,6 +280,7 @@ void WikiActivity::typeSearch() {
     LOG_ERR("WIKI", "OOM: keyboard");
     return;
   }
+  noteStep({screenstate::Step::Kind::Action, STEP_SEARCH, {}});
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string typed = std::get<KeyboardResult>(result.data).text;
@@ -278,15 +337,64 @@ void WikiActivity::activateIndex(const int index) {
   }
   // An article a rebuilt archive no longer has opens as "can't be shown".
   if (!found) article = UINT32_MAX;
+  openArticle(article, position);
+}
+
+bool WikiActivity::openArticle(const uint32_t article, const uint32_t position) {
   auto screen = makeUniqueNoThrow<WikiArticleActivity>(renderer, mappedInput, archive_, article, position);
   if (!screen) {
     LOG_ERR("WIKI", "OOM: article screen");
-    return;
+    return false;
   }
+  noteStep({screenstate::Step::Kind::Action, STEP_ARTICLE, std::to_string(article)});
   startActivityForResult(std::move(screen), [this](const ActivityResult&) {
     // The article just read is now the first of the recent ones.
     if (view_ == View::Recent) nav.reset();
   });
+  return true;
+}
+
+void WikiActivity::saveState(const JsonObject state) const {
+  UiListActivity::saveState(state);
+  state["view"] = static_cast<int>(view_);
+  if (archive_) state["archive"] = archive_->path();
+  if (view_ != View::Results) return;
+  state["query"] = query_;
+  state["before"] = static_cast<int>(viewBeforeSearch_);
+  saveNav(navBeforeSearch_, state["navBefore"].to<JsonArray>());
+}
+
+bool WikiActivity::restoreState(const JsonObjectConst state) {
+  const int view = state["view"] | -1;
+  if (view < 0 || view > static_cast<int>(View::Results)) return false;
+  RenderLock lock(*this);
+  if (static_cast<View>(view) == View::Archives) {
+    view_ = View::Archives;
+  } else {
+    const std::string path = state["archive"] | "";
+    if (std::find(archives_.begin(), archives_.end(), path) == archives_.end()) return false;
+    if ((!archive_ || archive_->path() != path) && !openArchive(path)) return false;
+    view_ = static_cast<View>(view);
+  }
+  if (view_ == View::Results) {
+    query_ = state["query"] | "";
+    results_ = archive_->reader().search(query_, RESULTS_MAX);
+    viewBeforeSearch_ = static_cast<View>(std::clamp<int>(state["before"] | 0, static_cast<int>(View::Articles),
+                                                          static_cast<int>(View::Saved)));
+    restoreNav(navBeforeSearch_, state["navBefore"]);
+  }
+  restoreNav(nav, state["nav"]);
+  return true;
+}
+
+bool WikiActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  if (step.kind != screenstate::Step::Kind::Action || !archive_) return UiListActivity::repeat(step, child);
+  if (step.index == STEP_SEARCH) {
+    typeSearch();
+    return true;
+  }
+  // The article finds its own place in it.
+  return step.index == STEP_ARTICLE && openArticle(strtoul(step.what.c_str(), nullptr, 10), 0);
 }
 
 void WikiActivity::onBackButton() {
@@ -299,8 +407,10 @@ void WikiActivity::onBackButton() {
     requestUpdate();
   } else if (view_ != View::Archives && archives_.size() > 1) {
     show(View::Archives);
-  } else {
+  } else if (APP_STATE.lastContent != CrossPointState::Content::Wiki) {
     onGoHome();
+  } else if (!openLastRead()) {
+    activityManager.goToLibrary();
   }
 }
 

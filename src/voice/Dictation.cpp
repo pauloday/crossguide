@@ -43,6 +43,7 @@ bool start(Result& why) {
   if (!transcriber::ready()) return false;
   auto& player = audio::Player::get();
   if (player.playing()) player.pause();
+  player.releaseMemory();
   makeFolder();
   clear();
   why = Result::Memory;

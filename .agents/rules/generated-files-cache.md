@@ -33,7 +33,8 @@ alphabetically. `_order` is still required and unique, but does not order the me
 Saved preferences use `_language_code`, not enum ordinals.
 
 `custom_i18n_builtin_langs` / `--builtin-langs` may filter built-ins; English
-remains included. Consult [i18n.md](../../docs/i18n.md) for metadata/build semantics.
+remains included. `custom_i18n_compress` / `--compress` stores the others compressed
+(boards with PSRAM only). Consult [i18n.md](../../docs/i18n.md) for metadata/build semantics.
 
 ### Font generation
 

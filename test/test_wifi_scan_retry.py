@@ -15,7 +15,16 @@ harness = r"""
 #include <string>
 #include <vector>
 #define LOG_DBG(...)
-enum { WIFI_SCAN_RUNNING = -1, WIFI_SCAN_FAILED = -2, WIFI_STA = 1 };
+#define LOG_ERR(...)
+enum { MALLOC_CAP_INTERNAL = 1 };
+unsigned heap_caps_get_free_size(int) { return 0; }
+unsigned heap_caps_get_largest_free_block(int) { return 0; }
+enum { WIFI_SCAN_RUNNING = -1, WIFI_SCAN_FAILED = -2, WIFI_STA = 1, WL_CONNECTED = 3 };
+struct RenderLock {
+  template <class T>
+  explicit RenderLock(T&) {}
+  void unlock() {}
+};
 unsigned long now = 0;
 unsigned long millis() { return now; }
 void delay(unsigned long ms) { now += ms; }
@@ -25,8 +34,10 @@ struct FakeWiFi {
   int scanStarts = 0;
   bool running = false;
   unsigned long startedAt = 0;
-  void mode(int) {}
+  bool modeFails = false;  // the radio does not start
+  bool mode(int) { return !modeFails; }
   void disconnect() {}
+  int status() const { return 0; }
   int16_t scanNetworks(bool) {
     ++scanStarts;
     if (startsRefused > 0) {
@@ -65,11 +76,13 @@ struct WifiSelectionActivity {
   bool manualNetworkListRequested = false;
   ListNav listNav;
   int resultsProcessed = 0;
+  bool startFailed = false;
   void requestUpdate() {}
   void appendHiddenNetworkEntry() { networks.emplace_back(); }
   void rebuildNetworkRowItems() {}
   void startWifiScan(bool autoScan = false);
   void requestScan();
+  bool startRadio();
   void processWifiScanResults();
 };
 """ + methods + r"""
@@ -104,6 +117,19 @@ int main() {
   assert(activity.resultsProcessed == 0 && WiFi.scanStarts == 4);
   assert(activity.state == WifiSelectionState::NETWORK_LIST && !activity.autoConnecting);
   assert(activity.networks.size() == 1 && now - started < 3000);
+
+  // A radio that does not start is not scanned with: the list says so, and a later start that works clears it.
+  WiFi = FakeWiFi{};
+  WiFi.modeFails = true;
+  WifiSelectionActivity noRadio;
+  noRadio.startWifiScan(true);
+  assert(noRadio.startFailed && WiFi.scanStarts == 0 && !noRadio.autoConnecting);
+  assert(noRadio.state == WifiSelectionState::NETWORK_LIST && noRadio.networks.size() == 1);
+  // Failing again, as a join from that list would, does not repeat the entry.
+  assert(!noRadio.startRadio() && noRadio.networks.size() == 1);
+  WiFi.modeFails = false;
+  noRadio.startWifiScan();
+  assert(!noRadio.startFailed && WiFi.scanStarts == 1);
 
   // A scan that ran and timed out is not started again.
   WiFi = FakeWiFi{};

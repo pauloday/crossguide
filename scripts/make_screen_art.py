@@ -7,17 +7,18 @@
   src/components/icons/controlCenterIcons.h  frontlight panel icons
   src/components/icons/kaftIcons.h     list, header and picker icons
   src/components/icons/emptyStateIcons.h  96 px icons of the empty screens
+  src/components/icons/buttonDeviceArt.h  Button mapping device drawings
+  src/components/icons/poi_icons.h     the places on the map
 
 Inputs (Figma file UqA1GqkJgcLfs31Yyye0Y7, exported as SVG / PNG at 2x)
   Icons: logo 1:556, sleep 1:277, error 26:1775, home 1:395, library 4:1392,
-  folder 1:433, transfer 4:1334, settings 1:305, battery-100 1:31, -75 1:37,
-  -50 1:43, -25 1:49, -00 1:55, -charging 1:66, wifi-100 1:192, -66 1:201,
+  folder 1:433, transfer 4:1334, settings 1:305, wifi-100 1:192, -66 1:201,
   -33 1:217, -00 1:233, -off 1:242, bluetooth 1:273, -disconnected 28:3161,
   -off 28:3175. Frontlight panel: minus 1:487, plus 1:491, light 1:363, moon 1:351,
   restart 1:283, warmth 36:5416, orientation-portrait 43:5892, -portrait-inverted
   44:5908, -landscape 44:5934, -landscape-inverted 44:5989. Lists, headers,
   pickers: trash 1:401, chevron-right 1:81, chevron-left 1:77, folder-closed
-  53:8487, book 1:407, usb 1:261, hotspot 68:10388, refresh 1:495, search 49:7284, online 76:16688,
+  53:8487, book 1:407, usb 1:261, hotspot 68:10388, refresh 1:495, search 49:7284,
   frontlight (Figma "controls" art) 96:7745, advanced (settings, icon/secondary) 242:10865, add 107:10264, finished 107:12145, info 107:12101, settings-files /-display /-controls /-library /-wifi
   (Settings root rows, 328:72515 328:72435 328:72467 328:72483 328:72499), file-folder
   /-book /-image /-font /-other (file browser rows, 338:61347 338:62220 338:62392 338:62511 339:62654) (logo and settings
@@ -33,7 +34,9 @@ Inputs (Figma file UqA1GqkJgcLfs31Yyye0Y7, exported as SVG / PNG at 2x)
 Needs rsvg-convert and ImageMagick (magick). Usage, from the repository root:
   python3 scripts/make_screen_art.py [assets/kaft]
 
-Masks are 1 bit, row-major, MSB first, natural orientation. Screen art and
+Masks are 1 bit, row-major, MSB first, natural orientation. The large ones (empty
+screens, the move icon, the device drawings) are stored as raw deflate, see
+PackedMask in components/MaskIcon.h. Screen art and
 status icons are 0 = ink, tab icons 1 = ink, as their drawing code expects
 (see components/MaskIcon.h). Screen art sizes are physical pixels (1.5x UI
 scale: every size is a multiple of 3, so it maps to whole logical units).
@@ -43,11 +46,12 @@ import re
 import subprocess
 import sys
 import tempfile
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCREEN_ICON = 192  # px; the 24 px component at 8x
 TAB_ICON = 112  # px; 28 design px at 4x
-STATUS_ICON = 48  # px; 24 design px at 2x
+STATUS_ICON = 96  # px; 24 design px at 4x, twice the panel size: the halved mask gives the edges their grays
 TITLE_ROWS = 105  # 2x px kept from the top of a title block
 
 SCREEN_ICONS = [("IconBoot", "book"), ("IconSleep", "sleep"), ("IconError", "error")]
@@ -60,12 +64,7 @@ TAB_ICONS = [
     ("kTabIconSettings", "settings"),
 ]
 STATUS_ICONS = [
-    ("icon_battery100_mask", "battery-100"),
-    ("icon_battery75_mask", "battery-75"),
-    ("icon_battery50_mask", "battery-50"),
-    ("icon_battery25_mask", "battery-25"),
-    ("icon_battery00_mask", "battery-00"),
-    ("icon_batteryCharging_mask", "battery-charging"),
+    ("icon_bolt_mask", "bolt"),
     ("icon_wifi66_mask", "wifi-66"),
     ("icon_wifi00_mask", "wifi-00"),
     ("icon_wifiOff_mask", "wifi-off"),
@@ -92,6 +91,7 @@ KAFT_ICONS = [
     ("icon_k_trash_mask", "trash"),
     ("icon_k_chevronRight_mask", "chevron-right"),
     ("icon_k_folder_mask", "folder-closed"),
+    ("icon_k_folderOpen_mask", "folder-open"),
     ("icon_k_book_mask", "book"),
     ("icon_k_wifi_mask", "wifi-100"),
     ("icon_k_library_mask", "library"),
@@ -99,7 +99,6 @@ KAFT_ICONS = [
     ("icon_k_usb_mask", "usb"),
     ("icon_k_refresh_mask", "refresh"),
     ("icon_k_search_mask", "search"),
-    ("icon_k_online_mask", "online"),
     ("icon_k_cloud_mask", "cloud"),
     ("icon_k_frontlight_mask", "frontlight"),
     ("icon_k_add_mask", "add"),
@@ -130,6 +129,7 @@ KAFT_ICONS = [
     ("icon_k_childTertiary_mask", "child-tertiary"),
     ("icon_k_screenshot_mask", "screenshot"),
     ("icon_k_plugins_mask", "plugins"),
+    ("icon_k_qr_mask", "qr"),
     ("icon_k_clearCache_mask", "clear-cache"),
     ("icon_k_radioChecked_mask", "radio-checked"),
     ("icon_k_radioUnchecked_mask", "radio-unchecked"),
@@ -142,7 +142,15 @@ KAFT_ICONS = [
     ("icon_k_time_mask", "time"),
     ("icon_k_image_mask", "image"),
     ("icon_k_map_mask", "map"),
+    ("icon_k_earth_mask", "earth"),
+    ("icon_k_speaker_mask", "speaker"),
+    ("icon_k_bookOpen_mask", "book-open"),
     ("icon_k_wiki_mask", "wiki"),
+    ("icon_k_wrench_mask", "wrench"),
+    ("icon_k_chip_mask", "chip"),
+    ("icon_k_here_mask", "here"),
+    ("icon_k_back_mask", "back"),
+    ("icon_k_areas_mask", "areas"),
     # Button mapping: row badges (dark ink) and the secondary-gray badges drawn on the device and the badges drawn on the device.
     ("icon_k_badge1_mask", "badge-1"),
     ("icon_k_badge2_mask", "badge-2"),
@@ -156,8 +164,7 @@ KAFT_ICONS = [
     ("icon_k_settingsFiles_mask", "settings-files"),
     ("icon_k_settingsDisplay_mask", "settings-display"),
     ("icon_k_settingsControls_mask", "settings-controls"),
-    ("icon_k_settingsLibrary_mask", "settings-library"),
-    ("icon_k_settingsWifi_mask", "settings-wifi"),
+    ("icon_k_plug_mask", "plug"),
     # File browser rows (#5c5b59).
     ("icon_k_fileFolder_mask", "file-folder"),
     ("icon_k_fileBook_mask", "file-book"),
@@ -186,29 +193,28 @@ KAFT_ICONS = [
 ]
 # Screen offset: the 96 px move icon, rendered at 2 panel px per design px.
 MOVE_ICON = 192
-MOVE_ICONS = [("icon_k_arrowMove_mask", "arrow-move")]
 # Empty Library screens: 96 design px icons, in the tertiary gray.
 EMPTY_ICONS = [
-    ("icon_empty_unread_mask", "empty-unread"),
-    ("icon_empty_finished_mask", "empty-finished"),
-    ("icon_empty_book_mask", "empty-book"),
-    ("icon_empty_file_mask", "empty-file"),
+    ("icon_empty_unread", "empty-unread"),
+    ("icon_empty_finished", "empty-finished"),
+    ("icon_empty_book", "empty-book"),
+    ("icon_empty_file", "empty-file"),
     # Message screens (error, result and empty states; Figma "Error" frames 484:*).
-    ("icon_empty_sd_card_mask", "empty-sd-card"),
-    ("icon_empty_image_mask", "empty-image"),
-    ("icon_empty_error_mask", "empty-error"),
-    ("icon_empty_wifi_mask", "empty-wifi"),
-    ("icon_empty_wifi_failed_mask", "empty-wifi-failed"),
-    ("icon_empty_lock_mask", "empty-lock"),
-    ("icon_empty_sync_mask", "empty-sync"),
-    ("icon_empty_cloud_mask", "empty-cloud"),
-    ("icon_empty_list_mask", "empty-list"),
-    ("icon_empty_plugins_mask", "empty-plugins"),
-    ("icon_empty_settings_mask", "empty-settings"),
-    ("icon_empty_crosspoint_mask", "empty-crosspoint"),
-    ("icon_empty_usb_mask", "empty-usb"),
-    ("icon_empty_music_mask", "empty-music"),
-    ("icon_empty_podcast_mask", "empty-podcast"),
+    ("icon_empty_sd_card", "empty-sd-card"),
+    ("icon_empty_image", "empty-image"),
+    ("icon_empty_error", "empty-error"),
+    ("icon_empty_wifi", "empty-wifi"),
+    ("icon_empty_wifi_failed", "empty-wifi-failed"),
+    ("icon_empty_lock", "empty-lock"),
+    ("icon_empty_sync", "empty-sync"),
+    ("icon_empty_cloud", "empty-cloud"),
+    ("icon_empty_list", "empty-list"),
+    ("icon_empty_plugins", "empty-plugins"),
+    ("icon_empty_settings", "empty-settings"),
+    ("icon_empty_crosspoint", "empty-crosspoint"),
+    ("icon_empty_usb", "empty-usb"),
+    ("icon_empty_music", "empty-music"),
+    ("icon_empty_podcast", "empty-podcast"),
 ]
 EMPTY_ICON = 192  # px; 96 design px at 2x
 # Button mapping device drawings (Figma "Devices" 293:9696 and 293:9695), rasterized at 2 panel px
@@ -218,6 +224,22 @@ BUTTON_DEVICES = (
     ("button-device", "ButtonDevice", 247, 411),
     ("button-device-x4pro", "ButtonDeviceX4Pro", 208, 324),
 )
+
+# Places on the map, in the order of MapSafetyCategory (activities/map/MapPointTypes.h).
+POI_ICONS = [
+    ("Water", "water"),
+    ("Shelter", "shelter"),
+    ("Hut", "hut"),
+    ("Lodging", "lodging"),
+    ("Fuel", "fuel"),
+    ("Hospital", "hospital"),
+    ("Pharmacy", "pharmacy"),
+    ("Rescue", "rescue"),
+    ("EmergencyPhone", "emergency-phone"),
+    ("Transport", "transport"),
+    ("Shop", "shop"),
+]
+POI_ICON = 40  # panel px: a white sign in a black circle
 
 
 def run(*args):
@@ -334,6 +356,27 @@ def array(name, data):
     return s + "};\n\n"
 
 
+def packed(name, w, h, data):
+    """`name`, a PackedMask (components/MaskIcon.h): the 1-bit mask as raw deflate. For large art."""
+    packer = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    deflated = packer.compress(data) + packer.flush()
+    return (
+        array(f"{name}_deflated", deflated)
+        + f"static constexpr PackedMask {name} = {{{name}_deflated, sizeof({name}_deflated), {w}, {h}}};\n\n"
+    )
+
+
+def gray_packed(name, svg_path, size, tmp):
+    """An icon drawn in the tertiary gray only, as a PackedMask."""
+    ink, gray, dark = split_layers(svg_path)
+    if ink or dark or not gray:
+        sys.exit(f"error: {svg_path}: expected only the gray layer")
+    data = layer_mask(gray, size, tmp)
+    if all(b == 0xFF for b in data):
+        sys.exit(f"error: {svg_path}: the gray layer has paths but renders empty")
+    return packed(name, size, size, data)
+
+
 def write(path, text):
     with open(os.path.join(ROOT, path), "w") as f:
         f.write(text)
@@ -401,24 +444,25 @@ def main():
             f"constexpr int KAFT_ICON_SRC = {STATUS_ICON};\n\n"
         )
         text += two_tone_header(None, KAFT_ICONS, icons, STATUS_ICON, tmp)
-        text += f"constexpr int KAFT_MOVE_SRC = {MOVE_ICON};\n\n"
-        text += two_tone_header(None, MOVE_ICONS, icons, MOVE_ICON, tmp)
+        text += "// Screen offset: the 96 px move icon. Drawn by drawPackedMask.\n"
+        text += gray_packed("icon_k_arrowMove", f"{icons}/arrow-move.svg", MOVE_ICON, tmp)
         write("src/components/icons/kaftIcons.h", text.rstrip("\n") + "\n")
 
-        # Empty screen icons: same format as the list icons, at 96 design px.
+        # Empty screen icons: one gray layer each, at 96 design px, packed.
         text = (
             "#pragma once\n#include <cstdint>\n\n#include \"components/MaskIcon.h\"\n\n"
             "// Generated by scripts/make_screen_art.py from assets/kaft. The 96 px icons of the\n"
-            "// empty Library screens as 1-bit masks in natural orientation: bit 0 = ink.\n"
-            f"constexpr int EMPTY_ICON_SRC = {EMPTY_ICON};\n\n"
+            "// empty and message screens, bit 0 = ink. Drawn by drawPackedMask.\n\n"
         )
-        text += two_tone_header(None, EMPTY_ICONS, icons, EMPTY_ICON, tmp)
+        for name, f in EMPTY_ICONS:
+            text += gray_packed(name, f"{icons}/{f}.svg", EMPTY_ICON, tmp)
         write("src/components/icons/emptyStateIcons.h", text.rstrip("\n") + "\n")
 
         # Button mapping device drawings: one 0 = ink mask each, rendered at its own size.
         text = (
-            "#pragma once\n#include <cstdint>\n\n// Generated by scripts/make_screen_art.py from assets/kaft. The Button mapping\n"
-            "// device drawings, row-major, MSB first, bit 0 = ink.\n"
+            "#pragma once\n#include <cstdint>\n\n#include \"components/MaskIcon.h\"\n\n"
+            "// Generated by scripts/make_screen_art.py from assets/kaft. The Button mapping\n"
+            "// device drawings, bit 0 = ink. Drawn by drawPackedMask.\n\n"
         )
         for name, cname, dw, dh in BUTTON_DEVICES:
             svg = os.path.join(tmp, "device.svg")
@@ -428,12 +472,32 @@ def main():
             flat = os.path.join(tmp, "device-flat.png")
             run("magick", png, "-alpha", "extract", "-negate", flat)
             w, h, data = to_mask([flat])
-            macro = re.sub(r"(?<!^)(?=[A-Z])", "_", cname).upper()
-            text += (
-                f"\nconstexpr int {macro}_W = {w};\nconstexpr int {macro}_H = {h};\n"
-                + array(f"k{cname}Mask", data)
-            )
+            text += packed(f"k{cname}Mask", w, h, data)
         write("src/components/icons/buttonDeviceArt.h", text.rstrip("\n") + "\n")
 
+        # Places on the map: bit 0 = black. The white of the sign is part of the drawing.
+        text = (
+            "#pragma once\n\n#include <Icon.h>\n\n#include <cstdint>\n\n"
+            "// Generated by scripts/make_screen_art.py from assets/kaft. The places on the map, one\n"
+            "// per MapSafetyCategory, bit 0 = black. Drawn by MapPointMarks.cpp.\n\n"
+        )
+        table = ""
+        for category, f in POI_ICONS:
+            png = os.path.join(tmp, "poi.png")
+            size = str(POI_ICON)
+            open(png, "wb").write(run("rsvg-convert", "-w", size, "-h", size, f"{icons}/poi-{f}.svg").stdout)
+            w, h, data = to_mask([png, "-background", "white", "-alpha", "remove"])
+            name = "icon_poi_" + f.replace("-", "_")
+            text += array(f"{name}_bits", data)
+            text += f"static const freeink::Icon {name} = {{{w}, {h}, {h // 2}, {name}_bits}};\n\n"
+            table += f"    &{name},".ljust(32) + f"// {category}\n"
+        text += (
+            "// Indexed by MapSafetyCategory.\n"
+            "static const freeink::Icon* const kPoiIconByCategory[] = {\n"
+            f"    nullptr,                    // Unknown\n{table}}};\n"
+        )
+        write("src/components/icons/poi_icons.h", text)
 
-main()
+
+if __name__ == "__main__":
+    main()

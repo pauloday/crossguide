@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_mac.h>
 
 #include <algorithm>
@@ -16,12 +17,14 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/KaftShade.h"
 #include "components/MaskIcon.h"  // designToLogical
+#include "components/RadioNote.h"
 #include "components/StatusLine.h"
 #include "components/StatusMessage.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
 #include "components/themes/kaft/KaftTheme.h"
 #include "fontIds.h"
+#include "network/WifiSwitch.h"
 #include "util/PluginEvents.h"
 
 namespace fui = freeink::ui;
@@ -266,6 +269,11 @@ void WifiSelectionActivity::onExit() {
   LOG_DBG("WIFI", "Free heap at onExit end: %d bytes", ESP.getFreeHeap());
 }
 
+void WifiSelectionActivity::leaveFor(const navstrip::Place place) {
+  wifiswitch::turnOff();  // the search turned the radio on
+  Activity::leaveFor(place);
+}
+
 void WifiSelectionActivity::startWifiScan(const bool autoScan) {
   autoConnecting = autoScan;
   manualNetworkListRequested = false;
@@ -283,9 +291,35 @@ void WifiSelectionActivity::startWifiScan(const bool autoScan) {
 
   // Set WiFi mode to station. A live connection is kept so the list can mark
   // it "Connected"; anything else (a pending join) is dropped before scanning.
-  WiFi.mode(WIFI_STA);
+  if (!startRadio()) return;
   scanRetriesLeft = SCAN_RETRIES;
   requestScan();
+}
+
+// False when the radio does not start, most likely for lack of internal RAM for esp_wifi_init. The list then
+// has only the hidden-network entry, under "Wi-Fi could not start" (renderNetworkList).
+bool WifiSelectionActivity::startRadio() {
+  if (WiFi.mode(WIFI_STA)) {
+    startFailed = false;
+    return true;
+  }
+  LOG_ERR("WIFI", "Wi-Fi did not start: internal RAM free %u, largest block %u",
+          static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+          static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+  {
+    // render() reads networks and the cached rows on the render task.
+    RenderLock lock(*this);
+    startFailed = true;
+    networks.clear();
+    realNetworkCount = 0;
+    appendHiddenNetworkEntry();
+    rebuildNetworkRowItems();
+    autoConnecting = false;
+    state = WifiSelectionState::NETWORK_LIST;
+    selectedNetworkIndex = 0;
+  }
+  requestUpdate();
+  return false;
 }
 
 void WifiSelectionActivity::requestScan() {
@@ -601,7 +635,7 @@ void WifiSelectionActivity::attemptConnection() {
   requestUpdate();
 
   WiFi.persistent(false);  // Credentials are managed by WifiCredentialStore; suppress SDK NVS auto-connect
-  WiFi.mode(WIFI_STA);
+  if (!startRadio()) return;
   WiFi.disconnect(true, true);  // Abort any in-progress SDK auto-connect and clear NVS-saved SSID
   delay(100);
 
@@ -970,6 +1004,7 @@ void WifiSelectionActivity::render(RenderLock&&) {
     case WifiSelectionState::FORGET_PROMPT: {
       // The list stays visible under the veil; the popup draws over it.
       renderUi();
+      drawListNote(screen);
       prompt.render(renderer);
       if (!GUI.hasOptionPicker()) {
         const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
@@ -1003,12 +1038,14 @@ void WifiSelectionActivity::buildListScreen(UiScreen& screen) {
   const int macBandHeight =
       themed ? GUI.rowListMinHeight(renderer) : metrics.tabBarHeight + metrics.verticalSpacing;
   const bool hiddenOnly = onlyHiddenRow();
+  const int below = hiddenOnly ? 0
+                    : themed   ? radioNoteHeight(renderer, tr(STR_WIFI_RADIO_NOTE))
+                               : metrics.verticalSpacing * 2;
   screen.setContentMarginFromScreen(fui::Insets{
       static_cast<int16_t>(hiddenOnly ? bottomRowTop()
                                       : safe.y + metrics.topPadding + metrics.headerHeight + macBandHeight),
       static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) +
-                           (hiddenOnly ? 0 : metrics.verticalSpacing * 2)),
+      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) + below),
       static_cast<int16_t>(safe.x)});
 
   if (networks.empty()) {
@@ -1070,6 +1107,14 @@ void WifiSelectionActivity::buildListScreen(UiScreen& screen) {
   rowPitch = drawThemedRowList(screen, renderer, props, options);
 }
 
+// The radio note in the band that buildListScreen keeps free under the list.
+void WifiSelectionActivity::drawListNote(const Rect& screen) {
+  if (!GUI.hasRowList() || onlyHiddenRow()) return;
+  const int height = radioNoteHeight(renderer, tr(STR_WIFI_RADIO_NOTE));
+  drawRadioNote(renderer, Rect{screen.x, screen.y + screen.height - height, screen.width, height},
+                tr(STR_WIFI_RADIO_NOTE));
+}
+
 void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMetrics* metrics) {
   renderUi();
   if (onlyHiddenRow()) {
@@ -1077,9 +1122,12 @@ void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMet
     const int rowTop = bottomRowTop();
     const int line = designToLogical(renderer, 1);
     kaftGrayFill(renderer, screen->x, rowTop - line, screen->width, line, KaftShade::DIVIDER);
-    drawStatusMessage(renderer, Rect{screen->x, top, screen->width, rowTop - line - top}, tr(STR_NO_NETWORKS), nullptr,
-                      0, MessageIcon::Wifi);
+    drawStatusMessage(renderer, Rect{screen->x, top, screen->width, rowTop - line - top},
+                      startFailed ? tr(STR_WIFI_START_FAILED) : tr(STR_NO_NETWORKS),
+                      startFailed ? tr(STR_WIFI_START_FAILED_HINT) : tr(STR_WIFI_RADIO_NOTE), 0,
+                      startFailed ? MessageIcon::WifiFailed : MessageIcon::Wifi);
   }
+  drawListNote(*screen);
   if (networks.empty() && !mappedInput.hasTouch()) {
     // Below the centered "no networks" line the app drew. Touch boards get an
     // on-screen Retry button from the screen builder instead of this hint.

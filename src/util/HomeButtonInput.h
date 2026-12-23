@@ -18,8 +18,28 @@ enum class HomeButtonAction : uint8_t {
   CreateClipping,
   FileBrowser,
   PlayPause,
+  BookOrPage,  // reading: the next page; anywhere else: open the book
   Count
 };
+
+// Settings offers a short list of actions. The nearest one on it for an action saved by an older version.
+constexpr HomeButtonAction offeredAction(const HomeButtonAction action) {
+  switch (action) {
+    case HomeButtonAction::NextPage:
+    case HomeButtonAction::Confirm:
+      return HomeButtonAction::BookOrPage;
+    case HomeButtonAction::ReaderMenu:
+      return HomeButtonAction::Home;
+    case HomeButtonAction::Footnotes:
+    case HomeButtonAction::Sync:
+    case HomeButtonAction::Dictionary:
+    case HomeButtonAction::CreateClipping:
+    case HomeButtonAction::FileBrowser:
+      return HomeButtonAction::Ignore;
+    default:
+      return action;
+  }
+}
 
 class HomeButtonInput {
  public:

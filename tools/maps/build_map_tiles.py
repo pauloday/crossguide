@@ -6,7 +6,7 @@
 
 REGION.osm.pbf is any OpenStreetMap extract, for example from
 https://download.geofabrik.de. Copy the contents of OUT_DIR to a folder named
-`maps` on the card, so that the card has /maps/areas and /maps/base. Areas can
+`maps` on the card, so that the card has /maps/areas, /maps/base and /maps/points. Areas can
 share a card, but where two of them meet the last one copied wins a shared tile;
 for neighbouring regions, merge the extracts first (osmium merge).
 
@@ -14,6 +14,7 @@ The output is ExplorInk's .tib tile format, version 4, as its reader
 (src/activities/map/MapTileReader.cpp) defines it. ExplorInk does not publish
 its own tile builder, so this one is written against that reader. Three levels
 are written: z13 (streets, buildings), z12 (roads and paths) and z11 (main roads).
+Places such as stations and pharmacies go to OUT_DIR/points (map_places.py).
 
 Map data (c) OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright
 """
@@ -32,8 +33,8 @@ from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import linemerge, polygonize, unary_union
 
-R = 6378137.0
-WORLD = 2.0 * math.pi * R
+from map_places import R, WORLD, classify, lround, name_bytes, tile_of, tile_origin, write_places
+
 FORMAT_VERSION = 4
 HEADER_LEN = 37
 DIR_ENTRY_LEN = 21
@@ -42,7 +43,6 @@ LAYER_IDS = (WATER, BUILDINGS, ROADS, PLACES, JUNCTIONS, LANDUSE, RELIEF, ROAD_L
 CELL_GRID = 8
 MIN_INDEXED_LAYER_BYTES = 8192
 MAX_POINTS = 250  # the reader rejects a record over 256
-MAX_NAME_BYTES = 63
 
 # MapClassEnum.h
 ROAD_CLASS = {
@@ -87,23 +87,6 @@ def merc_to_lonlat(x, y):
     return math.degrees(x / R), math.degrees(2 * math.atan(math.exp(y / R)) - math.pi / 2)
 
 
-def lround(v):
-    """C's lround: halves go away from zero."""
-    return int(math.floor(v + 0.5)) if v >= 0 else int(math.ceil(v - 0.5))
-
-
-def tile_origin(z, col, row):
-    n = 1 << z
-    return lround(col / n * WORLD - WORLD / 2), lround(WORLD / 2 - row / n * WORLD)
-
-
-def tile_of(x, y, z):
-    n = 1 << z
-    col = int((x + WORLD / 2) / WORLD * n)
-    row = int((WORLD / 2 - y) / WORLD * n)
-    return min(max(col, 0), n - 1), min(max(row, 0), n - 1)
-
-
 def way_merc(nodes):
     return [lonlat_to_merc(n.lon, n.lat) for n in nodes if n.location.valid()]
 
@@ -118,14 +101,21 @@ class Reader(osmium.SimpleHandler):
         self.buildings = []
         self.places = []  # (x, y, rank, name)
         self.coast = []
+        self.points = []  # map_places.Place
         self.wkb = osmium.geom.WKBFactory()
 
     def node(self, n):
+        if not n.tags:
+            return
         rank = PLACE_RANK.get(n.tags.get("place"))
         name = n.tags.get("name")
         if rank is not None and name and n.location.valid():
             x, y = lonlat_to_merc(n.location.lon, n.location.lat)
             self.places.append((x, y, rank, name))
+        if n.location.valid():
+            for place in classify(n.tags):
+                x, y = lonlat_to_merc(n.location.lon, n.location.lat)
+                self.points.append(place._replace(x=x, y=y))
 
     def way(self, w):
         t = w.tags
@@ -196,13 +186,19 @@ class Reader(osmium.SimpleHandler):
             kind = BUILT_UP
         elif t.get("natural") in ("bare_rock", "scree"):
             kind = ROCK
-        if kind is None:
+        points = classify(t)
+        if kind is None and not points:
             return
         try:
             geom = shapely.from_wkb(self.wkb.create_multipolygon(a))
         except (RuntimeError, shapely.errors.GEOSException):
             return  # a broken area: the rest of the map is still good
         geom = shapely.transform(geom, _merc_array)
+        if points and not geom.is_empty:
+            spot = geom.centroid if geom.contains(geom.centroid) else geom.representative_point()
+            self.points += [p._replace(x=spot.x, y=spot.y) for p in points]
+        if kind is None:
+            return
         for poly in polygons(geom):
             if kind == "building":
                 self.buildings.append(Polygon(poly.exterior))  # courtyards are left out: outlines are one ring
@@ -364,13 +360,6 @@ def add_way(layer, cls, flags, pts, minimum):
         layer.add(struct.pack(f"<BBHH{len(flat)}h", cls, 0, flags, len(part), *flat), xs, ys)
 
 
-def name_bytes(name):
-    raw = name.encode("utf-8")
-    if len(raw) > MAX_NAME_BYTES:
-        raw = raw[:MAX_NAME_BYTES].decode("utf-8", "ignore").encode("utf-8")
-    return raw
-
-
 def street_labels(roads):
     """One (x, y, dx, dy, run, class, name) per about 120 m of each named street."""
     by_name = defaultdict(list)
@@ -472,7 +461,8 @@ def build_lod(lod, src, sea, extent, out_dir, epochs):
     labels = sorted(street_labels(src.roads), key=lambda v: (v[5], -v[4])) if lod.detail else []
 
     trees = [STRtree(g) for g in (road_geoms, stream_geoms, areas, buildings)]
-    written = total = 0
+    written = set()
+    total = 0
     for col in range(c0, c1 + 1):
         for row in range(r0, r1 + 1):
             ox, oy = tile_origin(lod.z, col, row)
@@ -517,10 +507,10 @@ def build_lod(lod, src, sea, extent, out_dir, epochs):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as f:
                 f.write(data)
-            written += 1
+            written.add((col, row))
             total += len(data)
-    print(f"  z{lod.z}: {written} tiles, {total / 1e6:.1f} MB", flush=True)
-    return total
+    print(f"  z{lod.z}: {len(written)} tiles, {total / 1e6:.1f} MB", flush=True)
+    return total, written
 
 
 def start_view(src, extent):
@@ -571,7 +561,10 @@ def main():
     west, north = tile_origin(LODS[0].z, *first)
     east, south = tile_origin(LODS[0].z, last[0] + 1, last[1] + 1)
     sea = sea_polygons(src.coast, box(west, south, east, north))
-    total = sum(build_lod(lod, src, sea, extent, args.output, epochs) for lod in LODS)
+    built = [build_lod(lod, src, sea, extent, args.output, epochs) for lod in LODS]
+    total = sum(size for size, _ in built)
+    # Places go where this run drew the map, so that both come from the same extract.
+    total += write_places(src.points, built[0][1], args.output)
     lon, lat = start_view(src, extent)
     name = args.name or os.path.basename(args.input).split(".")[0]
     os.makedirs(os.path.join(args.output, "areas"), exist_ok=True)

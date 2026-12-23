@@ -28,7 +28,14 @@ void DictionaryWordSelectActivity::onEnter() {
   requestUpdate();
 }
 
-void DictionaryWordSelectActivity::performLookup() {
+bool DictionaryWordSelectActivity::repeat(const screenstate::Step& step, const std::string&) {
+  if (step.kind != screenstate::Step::Kind::Action) return false;
+  lookupPending = false;
+  performLookup(/*again=*/true);
+  return true;
+}
+
+void DictionaryWordSelectActivity::performLookup(const bool again) {
   {
     RenderLock lock;
     popupMsg = StrId::STR_DICT_LOOKING_UP;
@@ -67,7 +74,7 @@ void DictionaryWordSelectActivity::performLookup() {
       page.reset();
       statusline::clear();
     }
-    if (SETTINGS.vocabularyHistoryEnabled &&
+    if (SETTINGS.vocabularyHistoryEnabled && !again &&
         !VocabularyStore::append(vocabulary, lookupText, headword, definition, dict.definitionsAreHtml())) {
       LOG_ERR("VOCAB", "Could not save successful dictionary lookup");
     }
@@ -81,6 +88,7 @@ void DictionaryWordSelectActivity::performLookup() {
       requestUpdate();
       return;
     }
+    noteStep({screenstate::Step::Kind::Action, 0, {}});
     startActivityForResult(std::move(activity), [this](const ActivityResult& result) {
       setResult(ActivityResult{result});
       finish();

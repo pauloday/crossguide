@@ -62,6 +62,24 @@ void OpdsSettingsActivity::onEnter() {
   }
 }
 
+// A new server gets its place in the list with the first field that is filled in.
+void OpdsSettingsActivity::saveState(const JsonObject state) const {
+  UiListActivity::saveState(state);
+  state["server"] = serverIndex;
+}
+
+bool OpdsSettingsActivity::restoreState(const JsonObjectConst state) {
+  const int index = state["server"] | -1;
+  const OpdsServer* server = index >= 0 ? OPDS_STORE.getServer(static_cast<size_t>(index)) : nullptr;
+  if (index >= 0 && !server) return false;
+  UiListActivity::restoreState(state);
+  RenderLock lock(*this);
+  serverIndex = index;
+  isNewServer = !server;
+  if (server) editServer = *server;
+  return true;
+}
+
 void OpdsSettingsActivity::activateIndex(const int index) {
   nav.selected = index;
   // Activation opens a keyboard or leaves the screen; a lingering flash would

@@ -13,10 +13,13 @@ class BmpViewerActivity final : public Activity {
   BmpViewerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string filePath);
 
   void onEnter() override;
+  void saveState(JsonObject state) const override { state["path"] = filePath; }
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
   void onExit() override;
   void loop() override;
 
  private:
+  void askSleepCover();
   void loadSiblingImages();
   void doSetSleepCover();
   bool canSetSleepCover() const;

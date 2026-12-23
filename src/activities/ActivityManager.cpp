@@ -13,16 +13,20 @@
 
 #include "Activity.h"
 #include "CrossPointSettings.h"
+#include "CrossPointState.h"
 #include "HapticFeedback.h"
 #include "OpdsServerStore.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
 #include "audio/AudioHomeActivity.h"
+#include "audio/NotesActivity.h"
 #include "audio/AudioService.h"
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/OptionPopup.h"
+#include "components/StripTapTarget.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "home/CrashActivity.h"
@@ -104,7 +108,9 @@ void ActivityManager::renderTaskLoop() {
       const bool grayFrame = currentActivity->wantsGrayFrame() && renderer.beginGrayFrame();
 #endif
       NavTabBar::beginFrame();
+      navstrip::setHere(place());
       currentActivity->render(std::move(lock));
+      StripTapTarget::dropStale(renderer.inkResetCount());
 #if CROSSPOINT_GRAY_UI
       if (grayFrame) renderer.endGrayFrame();
 #endif
@@ -157,12 +163,30 @@ void ActivityManager::loop() {
 
   // Radio shutdown can defer a screen change after the outgoing activity has released its resources.
   if (currentActivity && pendingAction == PendingAction::None) {
-    if (!currentActivity->isHomeActivity() && mappedInput.wasHomeGesture()) {
+    if (mappedInput.wasHomeGesture()) {
       if (currentActivity->handleHomeGesture()) {
         return;
       }
       goHome();
       return;
+    }
+    // A reader turns the page itself. The dark screen of a playing sleep stays as it is.
+    if (mappedInput.homeButtonAction() == HomeButtonAction::BookOrPage && !currentActivity->isReaderActivity() &&
+        currentActivity->name != "AudioSleep") {
+      goToBook();
+      return;
+    }
+
+    // The icon strip above a title row.
+    if (mappedInput.hasTouch()) {
+      int tx = 0;
+      int ty = 0;
+      navstrip::Place tapped;
+      if (mappedInput.wasScreenTapped(tx, ty) && StripTapTarget::hit(tx, ty, tapped)) {
+        haptic_feedback::touchAction();
+        currentActivity->leaveFor(tapped);
+        return;
+      }
     }
 
     // Tap-first control-center entry: a tap on the status-bar band of the
@@ -170,8 +194,8 @@ void ActivityManager::loop() {
     // panels' etched glass makes unreliable). The reader keeps its clean page
     // (no status bar there to tap). Touch boards only, like the swipe itself.
     bool statusBarTap = false;
-    if (mappedInput.hasTouch() && (currentActivity->name == "Home" ||
-                                   (currentActivity->name == "Library" && GUI.hasLibraryHeader()) ||
+    if (mappedInput.hasTouch() && !GUI.hasLibraryHeader() &&
+        (currentActivity->name == "Home" ||
                                    currentActivity->name == "FileBrowser" ||
                                    currentActivity->name == "Settings" || currentActivity->name == "SettingsList" ||
                                    currentActivity->name == "NetworkModeSelection")) {
@@ -183,7 +207,9 @@ void ActivityManager::loop() {
     if (mappedInput.hasTouch() && currentActivity->name != "FrontlightPanel" &&
         (statusBarTap || mappedInput.wasLightPanelGesture())) {
       if (statusBarTap) haptic_feedback::touchAction();  // the swipe-down gesture stays silent
-      pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
+      if (!currentActivity->handleLightPanelGesture()) {
+        pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
+      }
       return;
     }
 
@@ -208,6 +234,9 @@ void ActivityManager::loop() {
         }
       }
     }
+
+    // What it notes from here on is about what it opens now; an open sheet still needs its own.
+    if (!screenstate::openSheet()) currentActivity->steps_.clear();
 
     // Note: do not hold a lock here, the loop() method must be responsible for acquire one if needed
     currentActivity->loop();
@@ -249,6 +278,7 @@ void ActivityManager::loop() {
         currentActivity = std::move(stackActivities.back());
         stackActivities.pop_back();
         LOG_DBG("ACT", "Popped from activity stack, new size = %zu", stackActivities.size());
+        currentActivity->steps_.clear();
         // Handle result if necessary
         if (currentActivity->resultHandler) {
           LOG_DBG("ACT", "Handling result for popped activity");
@@ -281,12 +311,14 @@ void ActivityManager::loop() {
           stackActivities.back()->onExit();
           stackActivities.pop_back();
         }
+        setSilentRestartPlace(navstrip::NOWHERE);
       } else if (pendingAction == PendingAction::Push) {
         // Move current activity to stack
         stackActivities.push_back(std::move(currentActivity));
         // The parent's header back rect must not route taps on the pushed
         // screen (which may draw no header of its own).
         HeaderBackTapTarget::clear();
+        StripTapTarget::clear();
         LOG_DBG("ACT", "Pushed to activity stack, new size = %zu", stackActivities.size());
       }
       mappedInput.discardBufferedTouch();
@@ -320,6 +352,7 @@ void ActivityManager::exitActivity(const RenderLock& lock) {
   // The outgoing screen's header back button must not eat taps on the next
   // screen; the next header draw re-records it.
   HeaderBackTapTarget::clear();
+  StripTapTarget::clear();
 }
 
 void ActivityManager::replaceActivity(std::unique_ptr<Activity>&& newActivity) {
@@ -384,14 +417,16 @@ void ActivityManager::goToMaps() {
 #endif
 }
 
-void ActivityManager::goToWiki() {
+void ActivityManager::goToWiki(const bool resume) {
 #if CROSSPOINT_WIKI
-  auto activity = makeUniqueNoThrow<WikiActivity>(renderer, mappedInput);
+  auto activity = makeUniqueNoThrow<WikiActivity>(renderer, mappedInput, resume);
   if (!activity) {
     LOG_ERR("ACT", "OOM: wiki activity");
     return;
   }
   replaceActivity(std::move(activity));
+#else
+  (void)resume;
 #endif
 }
 
@@ -399,13 +434,15 @@ void ActivityManager::goToFileBrowser(std::string path) {
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
 }
 
-void ActivityManager::goToLibrary() {
-  auto activity = makeUniqueNoThrow<LibraryListActivity>(renderer, mappedInput);
+void ActivityManager::goToRecorder() {
+#if CROSSFADE_AUDIO && CROSSPOINT_VOICE_NOTES
+  auto activity = makeUniqueNoThrow<NotesActivity>(renderer, mappedInput);
   if (!activity) {
-    LOG_ERR("ACT", "OOM: library activity");
+    LOG_ERR("ACT", "OOM: recorder activity");
     return;
   }
   replaceActivity(std::move(activity));
+#endif
 }
 
 void ActivityManager::goToAudio(const bool openPlayer) {
@@ -457,8 +494,26 @@ void ActivityManager::goToReader(std::string path, const bool allowFastInitialRe
   }
 }
 
+std::string ActivityManager::contentTitle() const {
+  std::string title = currentActivity ? currentActivity->contentTitle() : std::string();
+  for (auto it = stackActivities.rbegin(); title.empty() && it != stackActivities.rend(); ++it) {
+    title = (*it)->contentTitle();
+  }
+  return title;
+}
+
+navstrip::Place ActivityManager::place() const {
+  if (currentActivity && currentActivity->place() != navstrip::NOWHERE) return currentActivity->place();
+  for (auto it = stackActivities.rbegin(); it != stackActivities.rend(); ++it) {
+    if ((*it)->place() != navstrip::NOWHERE) return (*it)->place();
+  }
+  return navstrip::Place::Settings;  // Tools leads to every other screen
+}
+
+bool ActivityManager::fillsScreen() const { return currentActivity && currentActivity->fillsScreen(); }
+
 bool ActivityManager::goToSleep(bool fromTimeout) {
-  auto sleep = std::make_unique<SleepActivity>(renderer, mappedInput, fromTimeout);
+  auto sleep = std::make_unique<SleepActivity>(renderer, mappedInput, contentTitle(), fillsScreen(), fromTimeout);
   auto* screen = sleep.get();
   replaceActivity(std::move(sleep));
   if (pendingAction == PendingAction::Replace) pendingAction = PendingAction::ReplaceForSleep;
@@ -473,7 +528,7 @@ void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::
                                                               HalDisplay::FAST_REFRESH, icon));
 }
 
-void ActivityManager::goHome(bool cleanInitialRefresh) {
+void ActivityManager::goToLibrary(bool cleanInitialRefresh) {
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS
   // Leaving a book: its anti-aliased greys and the fast page turns before them
   // leave traces that a changed-pixels-only update keeps, so draw Home clean
@@ -493,7 +548,6 @@ void ActivityManager::goHome(bool cleanInitialRefresh) {
   // EEGO A4: after a gray reader page, a fast refresh leaves the page ghosting
   // in Home's dithered areas.
   if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
-  // The Library is the home screen.
   auto library = makeUniqueNoThrow<LibraryListActivity>(renderer, mappedInput);
   if (!library) {
     LOG_ERR("ACT", "OOM: library activity");
@@ -502,6 +556,101 @@ void ActivityManager::goHome(bool cleanInitialRefresh) {
   library->setCleanInitialRefresh(cleanInitialRefresh);
   replaceActivity(std::move(library));
 }
+
+// The book last read and rendered. A book that failed to open is not it (ReaderActivity::onEnter forgets the path).
+bool ActivityManager::hasBook() const {
+  return !APP_STATE.openEpubPath.empty() && Storage.exists(APP_STATE.openEpubPath.c_str());
+}
+
+void ActivityManager::goToBook() {
+  if (hasBook()) {
+    goToReader(APP_STATE.openEpubPath);
+  } else {
+    goToLibrary();
+  }
+}
+
+void ActivityManager::leaveFor(const navstrip::Place to) {
+  // A screen that used Wi-Fi restarts the reader on its way out.
+  setSilentRestartPlace(to);
+  if (to == navstrip::Place::Books && place() == to) {
+    goToLibrary();
+  } else {
+    goToPlace(to);
+  }
+  if (pendingAction != PendingAction::Replace) setSilentRestartPlace(navstrip::NOWHERE);  // it could not open
+}
+
+void ActivityManager::goToPlace(const navstrip::Place place) {
+  using navstrip::Place;
+  switch (place) {
+    case Place::Books:
+      goToBook();
+      break;
+    case Place::Files:
+      goToFileBrowser("/");
+      break;
+    case Place::Recorder:
+      goToRecorder();
+      break;
+    case Place::Map:
+      goToMaps();
+      break;
+    case Place::Wiki:
+      goToWiki(/*resume=*/true);
+      break;
+    case Place::Audio:
+      goToAudio();
+      break;
+    case Place::Settings:
+      goToSettings();
+      break;
+  }
+}
+
+bool ActivityManager::openContent(const CrossPointState::Content content) {
+  using Content = CrossPointState::Content;
+  switch (content) {
+    case Content::Book:
+      if (!hasBook()) return false;
+      goToBook();
+      return true;
+#if CROSSPOINT_OFFLINE_MAPS
+    case Content::Map:
+      goToMaps();
+      return true;
+#endif
+#if CROSSPOINT_WIKI
+    case Content::Wiki:
+      goToWiki(/*resume=*/true);
+      return true;
+#endif
+#if CROSSFADE_AUDIO
+    case Content::Audio:
+      goToAudio();
+      return true;
+#endif
+    default:
+      return false;
+  }
+}
+
+bool ActivityManager::hasContent() const {
+  using Content = CrossPointState::Content;
+  return APP_STATE.lastContent != Content::None && (APP_STATE.lastContent != Content::Book || hasBook());
+}
+
+void ActivityManager::goBackFromAudio() {
+  if (!openContent(APP_STATE.lastRead)) goToLibrary();
+}
+
+// With the icon strip there is no home screen: the reader is always on what was last viewed. Other themes, and a card
+// where nothing has been opened, have the book list.
+void ActivityManager::goHome(const bool cleanInitialRefresh) {
+  if (GUI.hasLibraryHeader() && openContent(APP_STATE.lastContent)) return;
+  goToLibrary(cleanInitialRefresh);
+}
+
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
 
 void ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {
@@ -599,8 +748,202 @@ void ActivityManager::prepareForSleep() {
   if (currentActivity) currentActivity->prepareForSleep();
 }
 
+void ActivityManager::noteChoice(const int index) {
+  if (currentActivity) currentActivity->noteStep({screenstate::Step::Kind::Choice, index, {}});
+}
+
+void ActivityManager::keepScreens() {
+  JsonDocument doc;
+  // The screen of a playing sleep: what it replaced was kept as it opened. The sound has moved on since.
+  const bool kept = currentActivity && currentActivity->name == "AudioSleep";
+  if (kept) {
+    if (!screenstate::read(doc)) return;
+  } else {
+    RenderLock lock;
+    const JsonArray screens = doc["screens"].to<JsonArray>();
+    const size_t count = currentActivity ? stackActivities.size() + 1 : 0;
+    const auto at = [this](const size_t i) {
+      return i < stackActivities.size() ? stackActivities[i].get() : currentActivity.get();
+    };
+    // File transfer opens its list of ways by itself: nothing runs until one is chosen.
+    if (count == 2 && at(1)->name == "NetworkModeSelection") screens.add<JsonObject>()["name"] = at(0)->name;
+    for (size_t i = 0; i < count && screenstate::canReturnTo(at(i)->name); ++i) {
+      const Activity& activity = *at(i);
+      const JsonObject screen = screens.add<JsonObject>();
+      screen["name"] = activity.name;
+      activity.saveState(screen["state"].to<JsonObject>());
+      if (i + 1 < count && screenstate::canReturnTo(at(i + 1)->name)) {
+        screenstate::toJson(activity.steps_, screen["steps"].to<JsonArray>());
+      } else if (const OptionPopup* sheet = screenstate::openSheet(); sheet && i + 1 == count) {
+        screenstate::toJson(activity.steps_, screen["steps"].to<JsonArray>());
+        doc["sheet"]["captions"] = sheet->captions();
+        doc["sheet"]["cursor"] = sheet->cursor();
+        doc["sheet"]["top"] = sheet->top();
+      }
+    }
+  }
+#if CROSSFADE_AUDIO
+  audioservice::keep(doc["audio"].to<JsonObject>());
+#endif
+  // Another version can have other numbers for what is kept.
+  doc["version"] = CROSSPOINT_VERSION;
+  if (doc["screens"].size() == 0 || !screenstate::write(doc)) screenstate::discard();
+}
+
+bool ActivityManager::openKeptRoot(const std::string& name, const std::string& path,
+                                   const bool allowFastInitialRefresh) {
+  if (name == "EpubReader" || name == "XtcReader") {
+    if (!Storage.exists(path.c_str())) return false;
+    // As on any start into a book: counted until it opens, so that a book that crashes the reader is not opened again.
+    APP_STATE.openEpubPath = "";
+    APP_STATE.readerActivityLoadCount++;
+    APP_STATE.saveToFile();
+    goToReader(path, allowFastInitialRefresh);
+  } else if (name == "BmpViewer") {
+    if (!Storage.exists(path.c_str())) return false;
+    goToReader(path);
+  } else if (name == "Library") {
+    goToLibrary();
+  } else if (name == "FileBrowser") {
+    goToFileBrowser(path);
+  } else if (name == "CrossPointWebServer") {
+    goToFileTransfer();
+  } else if (name == "SettingsList") {
+    goToSettings();
+  } else if (name == "PluginCatalog") {
+    goToPlugins();
+#if CROSSPOINT_OFFLINE_MAPS
+  } else if (name == "OfflineMap") {
+    goToMaps();
+#endif
+#if CROSSPOINT_WIKI
+  } else if (name == "Wiki") {
+    goToWiki();
+#endif
+#if CROSSFADE_AUDIO
+  } else if (name == "AudioHome") {
+    goToAudio();
+#if CROSSPOINT_VOICE_NOTES
+  } else if (name == "Notes") {
+    goToRecorder();
+#endif
+#endif
+  } else {
+    return false;
+  }
+  return true;
+}
+
+bool ActivityManager::repeatSteps(const screenstate::Steps& steps, const std::string& child) {
+  if (steps.empty()) return false;
+  for (const auto& step : steps) {
+    if (step.kind == screenstate::Step::Kind::Choice) {
+      OptionPopup* const sheet = screenstate::openSheet();
+      if (!sheet || !sheet->choose(step.index)) return false;
+    } else if (!currentActivity->repeat(step, child)) {
+      return false;
+    }
+    if (pendingAction != PendingAction::None) break;  // a repeat may go straight to the screen
+  }
+  currentActivity->steps_ = steps;
+  return true;
+}
+
+void ActivityManager::enterPushed() {
+  {
+    RenderLock lock;
+    stackActivities.push_back(std::move(currentActivity));
+    HeaderBackTapTarget::clear();
+    StripTapTarget::clear();
+    ++screenVisit;
+    pendingAction = PendingAction::None;
+    currentActivity = std::move(pendingActivity);
+  }
+  currentActivity->onEnter();
+}
+
+bool ActivityManager::restoreScreens(const bool allowFastInitialRefresh) {
+  constexpr unsigned long SETTLE_MAX_MS = 10000;
+  JsonDocument doc;
+  if (!screenstate::take(doc)) return false;
+  const JsonArrayConst screens = doc["screens"];
+  const JsonObjectConst sheet = doc["sheet"];
+  if (screens.size() == 0 || strcmp(doc["version"] | "", CROSSPOINT_VERSION) != 0) return false;
+#if CROSSFADE_AUDIO
+  audioservice::reopen(doc["audio"]);
+#endif
+
+  const auto hold = [this](const bool held) {
+    restoring = held;
+    RenderLock lock;
+    renderer.holdDisplay(held);
+  };
+  // An image is drawn as it opens, not by render(): on its own it needs no holding, and could not be shown after it.
+  hold(screens.size() > 1 || !sheet.isNull() || screens[0]["name"] != "BmpViewer");
+  if (!openKeptRoot(screens[0]["name"] | "", screens[0]["state"]["path"] | "", allowFastInitialRefresh)) {
+    hold(false);
+    return false;
+  }
+  // The splash is on until here: its screen is replaced on a loop pass.
+  for (int i = 0; i < 200 && pendingAction == PendingAction::Replace; ++i) {
+    loop();
+    delay(5);
+  }
+
+  for (size_t i = 0; i < screens.size(); ++i) {
+    const JsonObjectConst kept = screens[i];
+    const JsonObjectConst state = kept["state"];
+    if (pendingAction != PendingAction::None || !currentActivity || currentActivity->name != (kept["name"] | "")) break;
+    if (!currentActivity->restoreState(state)) {
+      LOG_INF("ACT", "%s is not what was open", currentActivity->name.c_str());
+      if (i > 0) popActivity();
+      break;
+    }
+    const unsigned long start = millis();
+    while (!currentActivity->settle() && millis() - start < SETTLE_MAX_MS) delay(1);
+    currentActivity->restoreMenu(state);
+
+    const bool last = i + 1 == screens.size();
+    if (last && sheet.isNull()) break;
+    // What opens next draws over this screen, or asks it what is on it.
+    requestUpdateAndWait();
+    const std::string child = last ? "" : screens[i + 1]["name"] | "";
+    const auto steps = screenstate::fromJson(kept["steps"]);
+    bool opened = true;
+    if (child == "FrontlightPanel") {
+      pushActivity(makeUniqueNoThrow<FrontlightPanelActivity>(renderer, mappedInput));
+    } else if (!steps.empty() || !last) {  // a sheet without steps came with its screen
+      opened = repeatSteps(steps, child);
+    }
+    if (last) {
+      OptionPopup* const open = screenstate::openSheet();
+      if (open && opened && pendingAction == PendingAction::None && open->captions() == (sheet["captions"] | "")) {
+        open->setView(sheet["cursor"] | 0, sheet["top"] | 0);
+        break;
+      }
+      opened = false;
+    }
+    if (!opened || pendingAction != PendingAction::Push || !pendingActivity || pendingActivity->name != child) {
+      LOG_INF("ACT", "%s: what was open over it is gone", currentActivity->name.c_str());
+      if (OptionPopup* const open = screenstate::openSheet()) open->dismiss();
+      if (pendingAction == PendingAction::Push) {
+        pendingActivity.reset();
+        pendingAction = PendingAction::None;
+      }
+      currentActivity->resultHandler = nullptr;
+      currentActivity->steps_.clear();
+      break;
+    }
+    enterPushed();
+  }
+  hold(false);
+  requestUpdate();
+  return true;
+}
+
 void ActivityManager::requestUpdate(bool immediate) {
-  if (immediate) {
+  // restoreScreens() draws when a screen is whole: a frame in between would run beside the next screen's onEnter().
+  if (immediate && !restoring) {
     if (renderTaskHandle) {
       xTaskNotify(renderTaskHandle, 1, eIncrement);
     }

@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "AudioConfig.h"
+
 // Settings › Sound and the Music app's look, saved in
 // /.crosspoint/apps/audio/settings.bin (not in the reader's settings file).
 namespace audio {
@@ -16,7 +18,8 @@ struct AudioSettings {
   // c.9: 0 USB-C earphones, 1 Bluetooth earbuds (was reserved: 0 in older files). 6p round 7: a fresh start (no
   // settings.bin) begins on the earbuds; a saved file keeps its choice. A build without the earbuds route plays on
   // USB-C whatever this says (Output::earbudsFor()), one without USB-C on the earbuds.
-  uint8_t output = 1;
+  // 2: the reader's own speaker, where there is one, and there a fresh start begins on it.
+  uint8_t output = CROSSFADE_AUDIO_SPEAKER ? 2 : 1;
   uint8_t sleepHintsShown = 0;  // c.9.10.2: screen sleeps that showed the button hints (was reserved: 0 in older files)
   // 6j: the earbud link. 0 Indoor (best sound: LE 2M, full quality), 1 Outdoor (more reliable: LE 1M at 100 octets,
   // which reaches the far-side earbud through a body about 4 dB better). Was reserved: 0 in older files.

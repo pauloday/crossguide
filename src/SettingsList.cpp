@@ -50,9 +50,6 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_QUICK_RESUME_TIMEOUT, &CrossPointSettings::quickResumeSleepScreen,
                          {StrId::STR_STATE_OFF, StrId::STR_STATE_ON}, "quickResumeSleepScreen",
                          StrId::STR_CAT_DISPLAY));
-  emit(SettingInfo::Enum(StrId::STR_HIDE_BATTERY, &CrossPointSettings::hideBatteryPercentage,
-                         {StrId::STR_NEVER, StrId::STR_IN_READER, StrId::STR_ALWAYS}, "hideBatteryPercentage",
-                         StrId::STR_CAT_DISPLAY));
   emit(SettingInfo::Enum(StrId::STR_REFRESH_FREQ, &CrossPointSettings::refreshFrequency,
                          {StrId::STR_PAGES_1, StrId::STR_PAGES_5, StrId::STR_PAGES_10, StrId::STR_PAGES_15,
                           StrId::STR_PAGES_30, StrId::STR_NEVER},
@@ -164,6 +161,8 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_HAPTIC_INTENSITY, &CrossPointSettings::hapticIntensity,
                          {StrId::STR_HAPTIC_LOW, StrId::STR_HAPTIC_MEDIUM, StrId::STR_HAPTIC_HIGH}, "hapticIntensity",
                          StrId::STR_CAT_CONTROLS));
+  emit(SettingInfo::Toggle(StrId::STR_VIBRATE_ON_TYPE, &CrossPointSettings::vibrateOnType, "vibrateOnType",
+                           StrId::STR_CAT_CONTROLS));
 #endif
   // Button mapping (Settings > Controls): the buttons act everywhere. Options written out in full,
   // upper button first.
@@ -221,7 +220,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
     emit(SettingInfo::Toggle(StrId::STR_BACK_SHORT_TO_FILE_BROWSER, &CrossPointSettings::backShortToFileBrowser,
                              "backShortToFileBrowser", StrId::STR_CAT_CONTROLS));
 
-  // Persisted here; set from the Connectivity -> Plugins popup.
+  // Persisted here; set from the System -> Plugins popup.
   emit(SettingInfo::Toggle(StrId::STR_PLUGINS, &CrossPointSettings::pluginsEnabled, "pluginsEnabled").withWebHidden());
   emit(SettingInfo::Toggle(StrId::STR_PLUGIN_HUB, &CrossPointSettings::pluginHubPromptHidden, "pluginHubPromptHidden")
            .withWebHidden());
@@ -432,16 +431,21 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   // on next WiFi connect, which is useful when crossing time zones.
   emit(SettingInfo::Toggle(StrId::STR_CLOCK_SYNCED, &CrossPointSettings::clockHasBeenSynced, "clockHasBeenSynced",
                            StrId::STR_CUSTOMISE_STATUS_BAR));
+  // Button mapping has the rows on the device. Saved by CrossPointSettings, as the lists are shorter than the actions.
+  const auto emitKey = [&emit](const StrId label, uint8_t CrossPointSettings::* const field, const char* const key) {
+    emit(SettingInfo::DynamicEnum(
+             label, home_button::choiceLabels(), [field] { return home_button::choiceIndex(field); },
+             [field](const uint8_t index) { home_button::choose(field, index); }, key, StrId::STR_CAT_CONTROLS)
+             .withDeviceHidden());
+  };
   if (BoardConfig::hasHomeKey()) {
     for (unsigned i = 0; i < 3; ++i) {
-      emit(SettingInfo::StaticEnum(home_button::GESTURE_LABELS[i], home_button::FIELDS[i], home_button::ACTION_LABELS,
-                                   home_button::KEYS[i], StrId::STR_CAT_CONTROLS));
+      emitKey(home_button::GESTURE_LABELS[i], home_button::FIELDS[i], home_button::KEYS[i]);
     }
   }
   if (BoardConfig::isMetalioEInk4Plus()) {
     for (unsigned i = 0; i < 3; ++i) {
-      emit(SettingInfo::StaticEnum(shortcut_button::GESTURE_LABELS[i], shortcut_button::FIELDS[i],
-                                   home_button::ACTION_LABELS, shortcut_button::KEYS[i], StrId::STR_CAT_CONTROLS));
+      emitKey(shortcut_button::GESTURE_LABELS[i], shortcut_button::FIELDS[i], shortcut_button::KEYS[i]);
     }
   }
 }

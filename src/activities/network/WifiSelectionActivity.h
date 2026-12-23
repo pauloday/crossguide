@@ -125,6 +125,8 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   static constexpr unsigned long SCAN_RETRY_DELAY_MS = 500;
   static constexpr unsigned long SCAN_REFUSED_WITHIN_MS = 5000;
   uint8_t scanRetriesLeft = 0;
+  bool startFailed = false;  // the radio did not start, so there was no scan
+  bool startRadio();
   unsigned long scanRequestedAt = 0;
 
   // The UiAppHost app hosts the network list and the save/forget prompts
@@ -149,6 +151,7 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   void onPromptDismissed();
 
   void renderNetworkList(const Rect* screen, const ThemeMetrics* metrics);
+  void drawListNote(const Rect& screen);
   void renderPasswordEntry(const Rect* screen, const ThemeMetrics* metrics) const;
   void renderConnecting(const Rect* screen, const ThemeMetrics* metrics) const;
   void renderConnected(const Rect* screen, const ThemeMetrics* metrics) const;
@@ -178,6 +181,7 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
                                  bool statusOverReader = false);
   void onEnter() override;
   void onExit() override;
+  void leaveFor(navstrip::Place place) override;
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return true; }

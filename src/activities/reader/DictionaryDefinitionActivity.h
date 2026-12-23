@@ -18,7 +18,7 @@
 // through the EPUB chapter parser into styled Pages; anything else (plain
 // text, or HTML too damaged to parse) is word-wrapped once on entry and each
 // page renders spans of the original string, so no per-line copies are held.
-class DictionaryDefinitionActivity final : public Activity {
+class DictionaryDefinitionActivity : public Activity {
  public:
   explicit DictionaryDefinitionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string headword,
                                         std::string definition, bool htmlDefinition = false)
@@ -32,6 +32,17 @@ class DictionaryDefinitionActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
+
+ protected:
+  // A bar under the text, for a subclass that shows something else than a definition.
+  virtual int footHeight() const { return 0; }
+  virtual void drawFoot() {}
+  // Before page turns, on every pass. True: the input was for the bar.
+  virtual bool handleFoot() { return false; }
+  virtual const char* confirmLabel() const { return ""; }
 
  private:
   // One wrapped display line: a byte span of `definition`. Wrapping keeps

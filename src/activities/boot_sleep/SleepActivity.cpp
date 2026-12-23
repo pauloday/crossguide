@@ -1,5 +1,7 @@
 #include "SleepActivity.h"
 
+#include "SleepPage.h"
+
 #include <BitmapHelpers.h>
 #include <BmpToBmpConverter.h>
 #include <BoardConfig.h>
@@ -30,7 +32,6 @@
 #include "fontIds.h"
 #include "activities/boot_sleep/StatusScreen.h"
 #include "images/ScreenArt.h"
-#include "images/MoonIcon.h"
 
 namespace {
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
@@ -710,16 +711,10 @@ void SleepActivity::onEnter() {
   // A choice Kaft doesn't offer can still arrive from the web settings page.
   if (UITheme::getInstance().isKaft()) SETTINGS.useKaftSleepScreens();
 
-  const bool renderQuickResume =
-      SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
-      (fromTimeout &&
-       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
-
-  if (renderQuickResume) {
-    // Quick Resume keeps the current frame as-is, so the driver's inversion
-    // state stays too: a night-mode page sleeps in night polarity, and the
-    // moon icon inverts with it at transfer like any other draw.
-    return renderLastScreenSleepScreen();
+  // The current frame stays as it is, in its own polarity (night mode too), under a header.
+  if (sleeppage::wanted(fromTimeout)) {
+    renderer.setOrientation(orientation);
+    return sleeppage::show(renderer, title, fullPage, sleeppage::State::Off);
   }
 
   const bool frameWasInverted = display.isInverted();
@@ -1169,37 +1164,6 @@ void SleepActivity::renderCoverSleepScreen() const {
   }
 
   return (this->*renderNoCoverSleepScreen)();
-}
-
-void SleepActivity::renderLastScreenSleepScreen() const {
-#if CROSSPOINT_GRAY_UI
-  // A screen shown in grays gets the moon in grays too: a B/W update would redraw every gray pixel.
-  const bool grayFrame = renderer.grayLevelsCurrent() && renderer.beginGrayFrame();
-#endif
-  int top, right, bottom, left;
-  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  // Clear the rounded bottom corner too: how far its arc cuts in at the icon's bottom row.
-  const int radius = BoardConfig::ACTIVE.bottomCornerRadius != 0 ? BoardConfig::ACTIVE.bottomCornerRadius
-                                                                 : BoardConfig::ACTIVE.cornerRadius;
-  const int d = std::max(0, radius - bottom);
-  const int intrusion =
-      radius > 0 ? static_cast<int>(std::ceil(radius - std::sqrt(static_cast<float>(radius * radius - d * d)))) : 0;
-  const int moonX = std::max(left, intrusion);
-  const int moonY = renderer.getScreenHeight() - bottom - MOONICON_HEIGHT;
-  // drawImage leaves recorded grays in place; fillRect drops those under the moon.
-  renderer.fillRect(moonX, moonY, MOONICON_WIDTH, MOONICON_HEIGHT, false);
-  renderer.drawImage(MoonIcon, moonX, moonY, MOONICON_WIDTH, MOONICON_HEIGHT);
-  // Only the moon differs from the displayed frame, so a differential FAST
-  // update adds it without the flashing clean pass (which sweeps the panel
-  // through the inverse — a full white flash on a night-mode page).
-  if (gpio.deviceIsX3()) {
-    renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
-  } else {
-    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-  }
-#if CROSSPOINT_GRAY_UI
-  if (grayFrame) renderer.endGrayFrame();
-#endif
 }
 
 void SleepActivity::renderBlankSleepScreen() const {

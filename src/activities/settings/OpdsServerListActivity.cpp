@@ -162,6 +162,7 @@ void OpdsServerListActivity::onAddEvent(const fui::ActionEvent&, void* user) {
 
 // Opens the editor for a new server; the list reloads when it closes.
 void OpdsServerListActivity::addServer() {
+  noteStep({screenstate::Step::Kind::Action, 0, {}});
   auto editor = makeUniqueNoThrow<OpdsSettingsActivity>(renderer, mappedInput, -1);
   if (!editor) {
     LOG_ERR("OPS", "OOM: OPDS settings activity");
@@ -173,6 +174,12 @@ void OpdsServerListActivity::addServer() {
     rebuildRowItems();
     requestUpdate();
   });
+}
+
+bool OpdsServerListActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  if (step.kind != screenstate::Step::Kind::Action) return UiListActivity::repeat(step, child);
+  addServer();
+  return true;
 }
 
 void OpdsServerListActivity::activateIndex(const int index) {

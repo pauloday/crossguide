@@ -3,7 +3,6 @@
 #include "components/icons/kaftIcons.h"
 #include "components/icons/controlCenterIcons.h"
 #include "HomeButtonSettings.h"
-#include "activities/util/FrontlightPanelActivity.h"
 #include "util/PluginEvents.h"
 
 #include <BlePageTurner.h>
@@ -74,7 +73,9 @@
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
 #include "components/StatusMessage.h"
+#include "components/StripTapTarget.h"
 #include "components/UITheme.h"
+#include "components/themes/kaft/KaftTheme.h"
 #include "fontIds.h"
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
@@ -91,6 +92,9 @@ bool xteinkClassPanel() {
 }
 
 constexpr int PAGE_TURN_RATES[] = {1, 1, 3, 6, 12};
+using MenuAction = EpubReaderMenuActivity::MenuAction;
+// Beside the menu's actions, for repeat(): the definition of a word chosen on the page.
+constexpr int STEP_LOOKUP = 1000;
 constexpr float bookmarkProgressEpsilon = 0.0001f;
 constexpr int CLIP_SELECTION_PAGE_WINDOW = 3;
 
@@ -494,7 +498,7 @@ void EpubReaderActivity::dropBuildPageSnapshot() {
 
 
 // The status line's place on a book page: the top margin above the first text line when a UI
-// font fits there, else the status bar's title lane, else the bottom edge of the glass.
+// font fits there, else the bottom edge of the glass, over the text.
 void EpubReaderActivity::updateStatusLineSlot(const int marginTop, const int marginLeft, const int marginRight) {
   int t, r, b, l;
   renderer.getOrientedViewableTRBL(&t, &r, &b, &l);
@@ -504,19 +508,12 @@ void EpubReaderActivity::updateStatusLineSlot(const int marginTop, const int mar
     // Ascender plus a quarter for descenders, and 1 logical px clear above and below.
     const int needed = renderer.getTextHeight(font) * 5 / 4 + 2;
     if (space >= needed) {
-      statusLineInTitle = false;
       statusline::setReaderSlot({Rect(marginLeft, t, width, space), font});
       return;
     }
   }
-  statusLineInTitle = true;
-  const Rect lane = statusline::readerTitleLane();
-  if (lane.width > 0) {
-    statusline::setReaderSlot({lane, UI_10_FONT_ID});
-  } else {
-    const int h = renderer.getLineHeight(SMALL_FONT_ID);
-    statusline::setReaderSlot({Rect(marginLeft, renderer.getScreenHeight() - b - h, width, h), SMALL_FONT_ID});
-  }
+  const int h = renderer.getLineHeight(SMALL_FONT_ID);
+  statusline::setReaderSlot({Rect(marginLeft, renderer.getScreenHeight() - b - h, width, h), SMALL_FONT_ID});
 }
 
 const char* EpubReaderActivity::readerNote(const bleturner::LinkNote link, statusline::Tone& tone) const {
@@ -729,13 +726,17 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
                                                            marginTop, initialX, initialY, mode);
   if (activity && restoreSelection.valid) activity->setInitialSelection(restoreSelection);
-  // Themed selection: the page's status bar shows when the toolbar moves to the top.
+  // Themed selection: the page's corner and note show when the toolbar moves to the top.
   if (activity && UITheme::getInstance().isKaft()) activity->setStatusBar([this] { renderStatusBar(); });
   if (!activity) {
     LOG_ERR("CLIP", "Failed to allocate clipping selection activity");
     requestUpdate();
     return;
   }
+  noteStep({screenstate::Step::Kind::Action,
+        static_cast<int32_t>(mode == ClipSelectionActivity::Mode::Clip ? MenuAction::SAVE_CLIPPING
+                                                                       : MenuAction::DICTIONARY),
+        {}});
   startActivityForResult(std::move(activity), [this, spineIndex, pageNumber, pageCount, layoutSignature,
                                                bookTitle = std::move(bookTitle), author = std::move(author),
                                                chapterTitle = std::move(chapterTitle)](const ActivityResult& result) {
@@ -799,6 +800,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
         return;
       }
       lookupReturnSelection = lookupReturnSelectionFor(clipping);
+      noteStep({screenstate::Step::Kind::Action, STEP_LOOKUP, clipping.text});
       startActivityForResult(std::move(lookup), [this](const ActivityResult& result) {
         if (!result.isCancelled && !mappedInput.hasTouch()) {
           pendingLookupSelection = lookupReturnSelection;
@@ -848,6 +850,8 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
     return;
   }
   if (UITheme::getInstance().isKaft()) selector->setStatusBar([this] { renderStatusBar(); });
+  noteStep({screenstate::Step::Kind::Action, static_cast<int32_t>(MenuAction::FOOTNOTES),
+        reopenMenuOnCancel ? "menu" : ""});
   startActivityForResult(std::move(selector), [this, reopenMenuOnCancel](const ActivityResult& result) {
     if (result.isCancelled) {
       if (reopenMenuOnCancel) {
@@ -873,6 +877,7 @@ void EpubReaderActivity::openClippings() {
     LOG_ERR("CLIP", "OOM: clipping list");
     return;
   }
+  noteStep({screenstate::Step::Kind::Action, static_cast<int32_t>(MenuAction::VIEW_CLIPPINGS), {}});
   startActivityForResult(std::move(list), [this](const ActivityResult& result) {
     if (!result.isCancelled) {
       if (const auto* progress = std::get_if<ProgressChangeResult>(&result.data)) {
@@ -985,6 +990,10 @@ void EpubReaderActivity::loop() {
   if (overlay != Overlay::None) {
     // Hold the interval at zero elapsed so closing the panel starts a fresh one.
     lastPageTurnTime = millis();
+    if (mappedInput.homeButtonAction() == HomeButtonAction::BookOrPage) {
+      closeOverlayToPage();  // back to the book; the next press turns the page
+      return;
+    }
     handleOverlayInput();
     return;
   }
@@ -1398,6 +1407,8 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     }
   };
 
+  // The openers called below that need more than this note it themselves.
+  noteStep({screenstate::Step::Kind::Action, static_cast<int32_t>(action), {}});
   switch (action) {
     case EpubReaderMenuActivity::MenuAction::SELECT_CHAPTER: {
       int tocIndex;
@@ -1481,7 +1492,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
       break;
     }
     case EpubReaderMenuActivity::MenuAction::GO_HOME: {
-      onGoHome();
+      activityManager.goToLibrary();
       return;
     }
     case EpubReaderMenuActivity::MenuAction::DELETE_CACHE: {
@@ -1500,7 +1511,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
           }
         }
       }
-      onGoHome();
+      activityManager.goToLibrary();
       return;
     }
     case EpubReaderMenuActivity::MenuAction::SCREENSHOT: {
@@ -1670,8 +1681,10 @@ void EpubReaderActivity::toggleAutoPageTurn(const uint8_t selectedPageTurnOption
   pageTurnDuration = (1UL * 60 * 1000) / PAGE_TURN_RATES[selectedPageTurnOption];
   automaticPageTurnActive = true;
 
+  // Room for the note about it, which Crossguide shows in the menu only.
   const uint8_t statusBarHeight = UITheme::getInstance().getStatusBarHeight();
-  if (statusBarHeight == 0 || statusBarHeight == UITheme::getInstance().getProgressBarHeight()) {
+  if (!UITheme::getInstance().isKaft() &&
+      (statusBarHeight == 0 || statusBarHeight == UITheme::getInstance().getProgressBarHeight())) {
     RenderLock lock;
     if (section) {
       rememberCurrentContentOffset();
@@ -1916,9 +1929,11 @@ void EpubReaderActivity::renderBook() {
   orientedMarginLeft += SETTINGS.screenMargin;
   orientedMarginRight += SETTINGS.screenMargin;
 
-  const uint8_t statusBarHeight = UITheme::getReaderStatusBarHeight();
+  // Crossguide's page is text only: its status bar is in the menu (renderMenuStatusBar).
+  const bool textOnly = UITheme::getInstance().isKaft();
+  const uint8_t statusBarHeight = textOnly ? 0 : UITheme::getReaderStatusBarHeight();
 
-  if (automaticPageTurnActive &&
+  if (automaticPageTurnActive && !textOnly &&
       (statusBarHeight == 0 || statusBarHeight == UITheme::getInstance().getProgressBarHeight())) {
     orientedMarginBottom +=
         SETTINGS.screenMargin + statusBarHeight + UITheme::getInstance().getMetrics().statusBarVerticalMargin;
@@ -2419,7 +2434,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       page->renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     }
     // A4 replaces the whole frame with its gray planes, including the status bar.
-    if (absoluteImageGrayscale || BoardConfig::isEegoA4() || statusBarOverlayTrack) renderStatusBar();
+    if (absoluteImageGrayscale || BoardConfig::isEegoA4()) renderStatusBar();
   };
 
 #if CROSSPOINT_GRAY_UI
@@ -2492,15 +2507,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     renderer.clearScreen();
   }
 
-#if CROSSPOINT_GRAY_UI
-  // Kaft's bar: black in the B/W pass, its track lightened by the gray pass.
-  struct TrackFlag {
-    bool& flag;
-    ~TrackFlag() { flag = false; }
-  } trackFlag{statusBarOverlayTrack};
-  statusBarOverlayTrack = UITheme::getInstance().isKaft() && !renderer.hasGray16Panel() && needsTextGrayscale &&
-                          grayscale.supported() && !absoluteImageGrayscale && !BoardConfig::isEegoA4();
-#endif
   [[maybe_unused]] const bool drewClippingHighlights =
       drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
   page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
@@ -2864,6 +2870,35 @@ bool EpubReaderActivity::drawClippingHighlights(const Page& page, const int font
 }
 
 void EpubReaderActivity::renderStatusBar() const {
+  // The status line message: build, note, Bluetooth link.
+  statusline::Tone noteTone;
+  const char* note = readerNote(linkNoteTitle.draw(true, bleturner::linkNote()), noteTone);
+  if (!UITheme::getInstance().isKaft()) {
+    drawStatusBar(note);  // other themes: the note stands in for the title, as the Bluetooth note did
+    return;
+  }
+  if (currentPageBookmarked) kaftBookmarkCorner(renderer);
+  if (!note) return;
+  const statusline::Slot& slot = statusline::readerSlot();  // set by updateStatusLineSlot
+  renderer.fillRect(slot.rect.x, slot.rect.y, slot.rect.width, slot.rect.height, false);
+  statusline::drawText(renderer, slot.rect, slot.fontId, note, noteTone);
+  statusline::markDrawn();
+}
+
+// Without the battery, which the menu has in its top row.
+int EpubReaderActivity::menuStatusBarHeight() {
+  auto sb = SETTINGS.statusBarSpec();
+  sb.showBattery = false;
+  const bool lane = sb.textLaneVisible(halClock.isAvailable());
+  const int height = GUI.statusBarReserve(lane, sb.progressBarHeightPx);
+  // The text sits lower by the board's offset, clamped as KaftStatusBar clamps it (to its 11 px padding);
+  // what is above it keeps a little clearance.
+  constexpr int LANE_CLEARANCE = 4;
+  const int offset = std::min<int>(BoardConfig::ACTIVE.statusBarOffsetY, 11);
+  return lane ? std::max(height, height + LANE_CLEARANCE - offset) : height;
+}
+
+void EpubReaderActivity::drawStatusBar(const char* note) const {
   const int currentPage = section ? section->currentPage + 1 : 1;
   const float pageCount = section ? section->estimatedTotalPages() : 1;
   const float sectionChapterProg = (pageCount > 0) ? (static_cast<float>(currentPage) / pageCount) : 0;
@@ -2874,16 +2909,9 @@ void EpubReaderActivity::renderStatusBar() const {
   std::string title;
   int textYOffset = 0;
   const auto sb = SETTINGS.statusBarSpec();
-
-  // The status line message (build, note, Bluetooth link) has its own slot; in the title lane it
-  // takes the title's place.
-  statusline::Tone noteTone;
-  const char* note = readerNote(linkNoteTitle.draw(true, bleturner::linkNote()), noteTone);
   const bool kaft = UITheme::getInstance().isKaft();
-  if (note && !kaft) {
-    title = note;  // other themes: the note stands in for the title, as the Bluetooth note did
-  } else if (note && statusLineInTitle) {
-    // Drawn below, in the lane the bar leaves for its title.
+  if (note) {
+    title = note;
   } else if (automaticPageTurnActive) {
     title = tr(STR_AUTO_TURN_ENABLED) + std::to_string(60 * 1000 / pageTurnDuration);
     const uint8_t statusBarHeight = UITheme::getInstance().getStatusBarHeight();
@@ -2903,7 +2931,7 @@ void EpubReaderActivity::renderStatusBar() const {
   }
 
   BaseTheme::StatusBarExtras extras;
-  extras.overlayGrayTrack = statusBarOverlayTrack;
+  extras.battery = !kaft;
   if (sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS) {
     if (SETTINGS.statusBarChapterMarks != 0) {
       if (!chapterMarksLoaded) loadChapterMarks();
@@ -2915,16 +2943,8 @@ void EpubReaderActivity::renderStatusBar() const {
     extras.bookPage = bookPage;
     extras.bookPageCount = bookPages;
   }
-  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true, currentPageBookmarked,
-                    section ? section->isBuilding() : false, &extras);
-  if (!note || !kaft) return;
-  statusline::Slot slot = statusline::readerSlot();  // set by updateStatusLineSlot
-  if (statusLineInTitle && statusline::readerTitleLane().width > 0) {
-    slot = {statusline::readerTitleLane(), UI_10_FONT_ID};  // the lane this bar just left
-    statusline::setReaderSlot(slot);
-  }
-  statusline::drawText(renderer, slot.rect, slot.fontId, note, noteTone);
-  statusline::markDrawn();
+  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true,
+                    !kaft && currentPageBookmarked, section ? section->isBuilding() : false, &extras);
 }
 
 bool EpubReaderActivity::loadSpineEnds() const {
@@ -3047,9 +3067,8 @@ namespace {
 // picker row for font n (0 = built-in) and ID_VALUE_OPTION + n option n of the
 // current option sheet, so those four must stay last.
 enum MenuId : int {
-  ID_HOME = 1,
-  ID_SUN,
-  ID_NAVIGATION,
+  ID_PLACE = 1,  // the icon strip: + navstrip::Place
+  ID_NAVIGATION = ID_PLACE + navstrip::COUNT,
   ID_TYPOGRAPHY,
   ID_SPACING,
   ID_ADVANCED,
@@ -3110,7 +3129,6 @@ enum MenuId : int {
   ID_STATUS_BAR,
   ID_STATUS_BOOK_PERCENT,
   ID_STATUS_CHAPTER_MARKS,
-  ID_STATUS_BATTERY,
   ID_STATUS_THICKNESS,  // + 0..2: the thickness segments of the Progress bar screen
   ID_STATUS_THICKNESS_1,
   ID_STATUS_THICKNESS_2,
@@ -3399,8 +3417,10 @@ void EpubReaderActivity::selectSheetOption(const int option) {
     }
     case Overlay::StatusBarOption: {
       const OptionSheet& opt = kStatusBarOptions[statusBarOption];
-      if (option < 0 || option >= opt.count) return;
-      set(SETTINGS.*opt.field, optionValueOf(opt, option));  // the status bar changes the page area
+      if (option < 0 || option >= opt.count || (SETTINGS.*opt.field) == optionValueOf(opt, option)) return;
+      SETTINGS.*opt.field = static_cast<uint8_t>(optionValueOf(opt, option));
+      SETTINGS.saveToFile();
+      repaintOverlay();  // the bar is in the menu only
       return;
     }
 #if CROSSPOINT_VECTOR_FONTS
@@ -3596,6 +3616,7 @@ void EpubReaderActivity::openOverlay(Overlay target) {
 // Xteink-class panels, and any page shown with grays, re-render to restore
 // them; otherwise the B/W snapshot is restored.
 void EpubReaderActivity::closeOverlayToPage() {
+  StripTapTarget::clear();  // the page has no icon strip
   mappedInput.resetHomeButtonInput();
   overlay = Overlay::None;
   sliderDirty = false;
@@ -3623,10 +3644,10 @@ void EpubReaderActivity::closeOverlayToPage() {
 
 void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int bookPercent) {
   using Kind = ReaderToolbarUi::Kind;
-  const auto tile = [&sheet](const int id, const StrId label, const MaskArt* icon, std::string sub = {}) {
+  const auto tile = [&sheet](const int id, const StrId label, const MaskArt* icon, const bool on = false) {
     auto& t = sheet.add(Kind::Tile, id);
     t.label = I18N.get(label);
-    t.sub = std::move(sub);
+    t.on = on;
     t.icon = icon;
   };
   // Visible rows of the Advanced settings and Page turning sheets, in order; Page turning's
@@ -3791,35 +3812,24 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
   const bool fullScreen = current == Overlay::StatusBar || current == Overlay::StatusBarOption;
   sheet.overPage = isTextSheet(current) && !fullScreen;
   if (fullScreen) {
-    // The panel stops above the page's own status bar, which stays visible as a live preview.
-    // The bar is measured from the glass edge, so its block is statusBarHeight tall there; the
-    // panel keeps 4 px clearance above a text lane (less the board's offset). No status bar at
+    // The panel stops above the menu's status bar, which is its live preview. No status bar at
     // all: the panel takes the screen.
-    const int barHeight = UITheme::getReaderStatusBarHeight();
-    const bool lane = SETTINGS.statusBarSpec().textLaneVisible(true);
-    // The text lane sits lower by the board's offset, clamped as KaftStatusBar clamps it (to its 11 px
-    // padding); the panel keeps a little clearance above the lane.
-    constexpr int kStatusLaneClearance = 4;
-    const int laneOffset = std::min<int>(BoardConfig::ACTIVE.statusBarOffsetY, 11);
-    fullReserve = barHeight <= 0 ? 0
-                                 : std::max(barHeight, barHeight + (lane ? kStatusLaneClearance - laneOffset : 0));
+    fullReserve = menuStatusBarHeight();
     sheet.fullScreen = true;
     sheet.bottomReserve = fullReserve;
   } else if (!sheet.overPage) {
-    // Header band: home (left) and frontlight (right), both tap targets.
-    sheet.add(Kind::Header, ID_HOME).icon = &icon_k_home;
-    sheet.add(Kind::Header, ID_SUN).icon = &icon_k_frontlight;
+    sheet.addStrip(navstrip::Place::Books, ID_PLACE);
   }
 
   switch (current) {
     case Overlay::Toolbar:
-      tile(ID_NAVIGATION, StrId::STR_NAVIGATION, &icon_k_list, std::to_string(bookPercent) + "%");
-      tile(ID_TYPOGRAPHY, StrId::STR_FONT, &icon_k_type, fontFamilyLabel());
+      sheet.bottomReserve = menuStatusBarHeight();
+      tile(ID_NAVIGATION, StrId::STR_NAVIGATION, &icon_k_list);
+      tile(ID_TYPOGRAPHY, StrId::STR_FONT, &icon_k_type);
       tile(ID_SPACING, StrId::STR_SPACING_AND_LAYOUT, &icon_k_device);
       tile(ID_ADVANCED, StrId::STR_ADVANCED_SETTINGS, &icon_k_advanced);
-      // The action toggles: on a bookmarked page it removes the bookmark.
-      tile(ID_ADD_BOOKMARK, currentPageBookmarked ? StrId::STR_REMOVE_BOOKMARK : StrId::STR_ADD_BOOKMARK,
-           &icon_k_bookmarks);
+      // A switch: on a bookmarked page it removes the bookmark.
+      tile(ID_ADD_BOOKMARK, StrId::STR_BOOKMARK_OPTION, &icon_k_bookmarks, currentPageBookmarked);
       tile(ID_MORE, StrId::STR_MORE_ACTIONS, &icon_k_more);
       break;
 
@@ -3981,7 +3991,7 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
     case Overlay::More: {
       back(StrId::STR_MORE_ACTIONS);
       tile(ID_SCREENSHOT, StrId::STR_SCREENSHOT_BUTTON, &icon_k_screenshot);
-      tile(ID_PAGE_QR, StrId::STR_PAGE_AS_QR, &icon_k_plugins);
+      tile(ID_PAGE_QR, StrId::STR_PAGE_AS_QR, &icon_k_qr);
       tile(ID_DELETE_CACHE, StrId::STR_DELETE_CACHE, &icon_k_clearCache);
       break;
     }
@@ -4014,21 +4024,18 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
     case Overlay::StatusBar: {
       back(StrId::STR_STATUS_BAR);
       // Rows in order; the clock needs an RTC. Hidden rows keep their saved values.
-      int rows[6];
+      int rows[5];
       int n = 0;
       rows[n++] = ID_STATUS_BAR_OPTION + 0;
       rows[n++] = ID_STATUS_BOOK_PERCENT;
       rows[n++] = ID_STATUS_BAR_OPTION + 1;
       rows[n++] = ID_STATUS_BAR_OPTION + 2;
-      rows[n++] = ID_STATUS_BATTERY;
       if (halClock.isAvailable()) rows[n++] = ID_STATUS_BAR_OPTION + 3;
       pagedRows(n, statusBarPage, 0, [&](ReaderToolbarUi::Item& it, const int i) {
         const int rowId = rows[i];
         if (rowId == ID_STATUS_BOOK_PERCENT) {
           setRow(it, Kind::Toggle, rowId, StrId::STR_BOOK_PROGRESS_PERCENTAGE, {},
                  SETTINGS.statusBarBookProgressPercentage != 0);
-        } else if (rowId == ID_STATUS_BATTERY) {
-          setRow(it, Kind::Toggle, rowId, StrId::STR_BATTERY, {}, SETTINGS.statusBarBattery != 0);
         } else if (rowId == ID_STATUS_BAR_OPTION + 1) {
           // "Book, chapter markers, thin": the bar, its marks (book bar only) and thickness.
           std::string summary;
@@ -4432,9 +4439,6 @@ void EpubReaderActivity::renderOverlay() {
   // drawn from here on has its levels recorded.
   if (!overlayGrayFrame) {
     overlayGrayFrame = renderer.beginGrayFrame();
-    // A four-tone page has its bar all black, its track grayed only by the
-    // page's own gray pass: draw it again so the frame records its grays.
-    if (overlayGrayFrame && !renderer.hasGray16Panel()) renderStatusBar();
   }
 #endif
   ReaderToolbarUi::Sheet& sheet = toolbarUi->sheet();
@@ -4444,6 +4448,7 @@ void EpubReaderActivity::renderOverlay() {
   // A sheet that got shorter (Spacing page flip) must not leave the cursor past its last item.
   if (sheet.cursor >= sheet.count) sheet.cursor = sheet.count - 1;
   toolbarUi->render();
+  if (sheet.bottomReserve > 0) drawStatusBar(nullptr);
 }
 
 // Paints the sheet over the clean page: the page is restored first, so the dim
@@ -4512,28 +4517,56 @@ void EpubReaderActivity::runMenuLeaf(EpubReaderMenuActivity::MenuAction action) 
   if (action != MA::GO_HOME && action != MA::DELETE_CACHE) requestUpdate();
 }
 
+void EpubReaderActivity::leaveFor(const navstrip::Place place) {
+  overlay = Overlay::None;
+  discardOverlayPage();
+  {
+    RenderLock lock;  // the next screen paints the framebuffer
+    settleOverlayRefresh();
+    releaseDictionaries();
+  }
+  Activity::leaveFor(place);
+}
+
+// Over the menu; closing it returns to the sheet it was opened from.
+void EpubReaderActivity::openQuickSettingsScreen(const QuickSettings::Result which) {
+  const Overlay from = overlay.load();
+  overlay = Overlay::None;
+  discardOverlayPage();
+  {
+    RenderLock lock;  // that screen paints the framebuffer
+    settleOverlayRefresh();
+  }
+  QuickSettings::openScreen(*this, which, renderer, mappedInput, [this, from] { openReaderMenu(from); });
+  noteStep({screenstate::Step::Kind::Quick, static_cast<int32_t>(which), std::to_string(static_cast<int>(from))});
+}
+
+bool EpubReaderActivity::handleLightPanelGesture() {
+  if (!GUI.hasLibraryHeader() || isAtEndOfBook()) return false;
+  return overlay != Overlay::None || handleHomeGesture();
+}
+
+bool EpubReaderActivity::handleHomeGesture() {
+  if (!GUI.hasLibraryHeader()) return false;
+  if (overlay != Overlay::None) {
+    closeOverlayToPage();
+  } else if (isAtEndOfBook()) {
+    activityManager.goToLibrary();
+  } else {
+    automaticPageTurnActive = false;
+    openOverlay(Overlay::Toolbar);
+  }
+  return true;
+}
+
 // One routed id: a leaf action, a sub-sheet, a toggle (applied live) or a picker.
 void EpubReaderActivity::activateMenuId(const int id) {
   using MA = EpubReaderMenuActivity::MenuAction;
+  if (id >= ID_PLACE && id < ID_PLACE + navstrip::COUNT) {
+    leaveFor(static_cast<navstrip::Place>(id - ID_PLACE));
+    return;
+  }
   switch (id) {
-    case ID_HOME:
-      runMenuLeaf(MA::GO_HOME);
-      return;
-    case ID_SUN: {
-      // Frontlight and night mode, the same panel the status-bar swipe opens. Closing
-      // it returns to the menu sheet it was opened from.
-      const Overlay from = overlay.load();
-      overlay = Overlay::None;
-      discardOverlayPage();
-      {
-        RenderLock lock;  // the panel paints the framebuffer next
-        settleOverlayRefresh();
-        releaseDictionaries();
-      }
-      startActivityForResult(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput),
-                             [this, from](const ActivityResult&) { openReaderMenu(from); });
-      return;
-    }
     case ID_BACK:
       menuBack();
       return;
@@ -4719,34 +4752,22 @@ void EpubReaderActivity::activateMenuId(const int id) {
       return;
     case ID_STATUS_BOOK_PERCENT:
       SETTINGS.statusBarBookProgressPercentage = SETTINGS.statusBarBookProgressPercentage ? 0 : 1;
-      applyTextSettingLive();
-      return;
-    case ID_STATUS_BATTERY:
-      SETTINGS.statusBarBattery = SETTINGS.statusBarBattery ? 0 : 1;
-      applyTextSettingLive();
+      SETTINGS.saveToFile();
+      repaintOverlay();
       return;
     case ID_STATUS_THICKNESS:
     case ID_STATUS_THICKNESS_1:
     case ID_STATUS_THICKNESS_2:
       if (SETTINGS.statusBarProgressBarThickness != id - ID_STATUS_THICKNESS) {
-        const int reserve = UITheme::getStatusBarHeight();
         SETTINGS.statusBarProgressBarThickness = static_cast<uint8_t>(id - ID_STATUS_THICKNESS);
-        if (UITheme::getStatusBarHeight() != reserve) {
-          applyTextSettingLive();  // the bar's height changes the page area
-        } else {
-          SETTINGS.saveToFile();
-          discardOverlayPage();
-          requestUpdate();
-        }
+        SETTINGS.saveToFile();
+        repaintOverlay();
       }
       return;
     case ID_STATUS_CHAPTER_MARKS:
-      // The marks sit on the bar only: save, then redraw the page under the sheet
-      // without a re-layout.
       SETTINGS.statusBarChapterMarks = SETTINGS.statusBarChapterMarks ? 0 : 1;
       SETTINGS.saveToFile();
-      discardOverlayPage();
-      requestUpdate();
+      repaintOverlay();
       return;
     case ID_IMAGE_DISPLAY:
       openOverlay(Overlay::ImageDisplay);
@@ -4817,6 +4838,11 @@ void EpubReaderActivity::handleOverlayInput() {
   // Touch first: FreeInkUI routes the frame against the targets the last render
   // registered and hands back the id it mapped to.
   const auto routed = toolbarUi->route(mappedInput);
+  if (routed.quick != QuickSettings::Result::None) {
+    if (routed.quick == QuickSettings::Result::Redraw) repaintOverlay();
+    if (QuickSettings::opensScreen(routed.quick)) openQuickSettingsScreen(routed.quick);
+    return;
+  }
   if (routed.id == ReaderToolbarUi::kDismiss) {
     closeOverlayToPage();  // a tap on the page above the sheet closes the menu
     return;
@@ -5029,6 +5055,106 @@ void EpubReaderActivity::prepareForSleep() {
     position.hasResolvedSpineIndex = true;
   }
   syncEngine::noteSleepBook(epub->getPath(), position);
+}
+
+// The page itself is in the book's progress file.
+void EpubReaderActivity::saveState(const JsonObject state) const {
+  ReaderActivity::saveState(state);
+  if (isAtEndOfBook()) state["end"] = true;
+  if (automaticPageTurnActive) state["turnEvery"] = pageTurnDuration;
+  if (overlay == Overlay::None) return;
+  state["sheet"] = static_cast<int>(overlay.load());
+  const JsonArray pages = state["pages"].to<JsonArray>();
+  for (const int page : {spacingPage, settingsPage, pickerPage, pageTurningPage, statusBarPage}) pages.add(page);
+  state["turnOption"] = pageTurnOption;
+  state["barOption"] = statusBarOption;
+  state["percent"] = goToPercentDraft;
+  if (toolbarUi && panelCursorShown) state["cursor"] = toolbarUi->sheet().cursor;
+}
+
+bool EpubReaderActivity::restoreState(const JsonObjectConst state) {
+  if (!epub) return true;  // the message why it cannot be opened
+  if (const unsigned long every = state["turnEvery"] | 0UL) {
+    pageTurnDuration = every;
+    lastPageTurnTime = millis();
+    automaticPageTurnActive = true;
+  }
+  const int sheet = state["sheet"] | 0;
+  const bool open = sheet > static_cast<int>(Overlay::None) && sheet <= static_cast<int>(Overlay::StatusBarOption);
+  RenderLock lock;
+  if (state["end"] | false) {
+    currentSpineIndex = epub->getSpineItemsCount();
+    section.reset();
+  }
+  if (!open) return true;
+  const auto target = static_cast<Overlay>(sheet);
+  if (target == Overlay::Dictionary) scanDictionaries();
+  // The page and the sheet over it are drawn as one frame.
+  openReaderMenu(target);
+  const JsonArrayConst pages = state["pages"];
+  spacingPage = pages[0] | 0;
+  settingsPage = pages[1] | 0;
+  pickerPage = pages[2] | -1;
+  pageTurningPage = pages[3] | 0;
+  statusBarPage = pages[4] | 0;
+  pageTurnOption = state["turnOption"] | 0;
+  statusBarOption = state["barOption"] | 0;
+  goToPercentDraft = state["percent"] | -1;
+  if (!state["cursor"].isNull()) {
+    panelCursorShown = true;
+    toolbarUi->sheet().cursor = state["cursor"] | -1;
+  }
+  return true;
+}
+
+bool EpubReaderActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  using Kind = screenstate::Step::Kind;
+  if (!epub) return false;
+  if (step.kind == Kind::Quick) {
+    // Closing that screen goes back to the sheet it was opened from.
+    overlay = static_cast<Overlay>(std::clamp(atoi(step.what.c_str()), 0, static_cast<int>(Overlay::StatusBarOption)));
+    openQuickSettingsScreen(static_cast<QuickSettings::Result>(step.index));
+    return true;
+  }
+  if (step.kind != Kind::Action) return false;
+  if (step.index == STEP_LOOKUP) {
+    reopenLookup(step.what);
+    return true;
+  }
+  const auto action = static_cast<MenuAction>(step.index);
+  switch (action) {
+    case MenuAction::FOOTNOTES:
+      if (currentPageFootnotes.size() < 2) return false;
+      openFootnoteSelect(!step.what.empty());
+      return true;
+    case MenuAction::SELECT_CHAPTER:
+    case MenuAction::GO_TO_PERCENT:
+    case MenuAction::BOOKMARKS:
+    case MenuAction::SAVE_CLIPPING:
+    case MenuAction::VIEW_CLIPPINGS:
+    case MenuAction::DISPLAY_QR:
+    case MenuAction::DICTIONARY:
+    case MenuAction::TAP_TARGETS:
+      onReaderMenuConfirm(action);
+      return true;
+    default:
+      return false;
+  }
+}
+
+void EpubReaderActivity::reopenLookup(const std::string& text) {
+  auto page = section ? section->loadPage(section->currentPage) : nullptr;
+  if (!page) return;
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page),
+                                                                left + SETTINGS.screenMargin,
+                                                                top + SETTINGS.screenMargin, text);
+  if (!lookup) {
+    LOG_ERR("CLIP", "OOM: dictionary lookup activity");
+    return;
+  }
+  startActivityForResult(std::move(lookup), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void EpubReaderActivity::loadCachedBookmarks() {

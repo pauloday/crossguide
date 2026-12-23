@@ -215,12 +215,15 @@ class EpubReaderActivity final : public ReaderActivity {
   bool makeRoomForChapterBuild();
   static constexpr uint32_t BUILD_ROOM_WAIT_MS = 5000;
   static constexpr uint32_t BUILD_ROOM_STEP_MS = 50;
+  // The menu, since there is no home screen to go to.
+  bool handleHomeGesture() override;
+  void leaveFor(navstrip::Place place) override;
+  bool handleLightPanelGesture() override;
   bool inputOverPage() const override { return overlay != Overlay::None || ReaderActivity::inputOverPage(); }
   // "Connecting Bluetooth…" or "Bluetooth failed" in the status line slot.
   mutable LinkNoteTitle linkNoteTitle;
   // Status line (components/StatusLine.h): true when no font fits in the top margin and messages
   // take the status bar's title slot instead.
-  bool statusLineInTitle = false;
   void updateStatusLineSlot(int marginTop, int marginLeft, int marginRight);
   // The message the page shows in the status line slot, if any (build, note, Bluetooth link).
   const char* readerNote(bleturner::LinkNote link, statusline::Tone& tone) const;
@@ -256,8 +259,6 @@ class EpubReaderActivity final : public ReaderActivity {
   bool overlayGrayFrame = false;
   // The page on screen went out with a grayscale pass (images or AA text).
   bool pageShownWithGrays = false;
-  // The page's overlay gray pass redraws the status bar to lighten its track.
-  bool statusBarOverlayTrack = false;
   void endOverlayGrayFrame();
   void openOverlay(Overlay target);
   void closeOverlayToPage();
@@ -270,6 +271,7 @@ class EpubReaderActivity final : public ReaderActivity {
   void activateMenuId(int id);
   void menuBack();
   void repaintOverlay();
+  void openQuickSettingsScreen(QuickSettings::Result which);
   void runMenuLeaf(EpubReaderMenuActivity::MenuAction action);
   void selectSheetOption(int option);
   void commitSliderDraft();
@@ -294,6 +296,8 @@ class EpubReaderActivity final : public ReaderActivity {
                           ClipSelectionActivity::Mode mode = ClipSelectionActivity::Mode::Clip);
   int clippingAtPoint(const Page& page, int x, int y) const;
   void openClippings();
+  // The word again whose definition was open. It is in the vocabulary already.
+  void reopenLookup(const std::string& text);
   void applyProgressChange(const ProgressChangeResult& progress);
   // fromMenu: the reader menu is on screen, showing "Syncing progress…" on its button.
   bool launchKOReaderSync(bool fromMenu = false);
@@ -310,7 +314,11 @@ class EpubReaderActivity final : public ReaderActivity {
   void renderContents(std::unique_ptr<Page> page, int orientedMarginTop, int orientedMarginRight,
                       int orientedMarginBottom, int orientedMarginLeft, bool sheetOpen);
   bool drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
+  // What a page shows besides its text. Crossguide: the bookmark corner and a note; other themes: the status bar.
   void renderStatusBar() const;
+  // The status bar itself; on Crossguide at the foot of the menu.
+  void drawStatusBar(const char* note) const;
+  static int menuStatusBarHeight();
   bool loadSpineEnds() const;
   void loadChapterMarks() const;
   // Book page and page count, estimated from the chapters laid out so far;
@@ -370,8 +378,13 @@ class EpubReaderActivity final : public ReaderActivity {
   void onReturnFromEndOfBook() override;
 
   bool skipLoopDelay() override;
+  bool fillsScreen() const override { return overlay == Overlay::None; }
   // Auto page turn is reading without input, so it must not trip the sleep timeout.
   bool preventAutoSleep() override { return automaticPageTurnActive; }
+
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
 
   ScreenshotInfo getScreenshotInfo() const override;
   CrossPointPosition getCurrentPosition() const;

@@ -1,0 +1,71 @@
+plugins {
+    id "com.android.application"
+}
+
+// build.sh passes these.
+def appVersion = findProperty("crossguideVersion") ?: "android"
+def key = findProperty("crossguideKey")
+
+android {
+    namespace "com.crossguide.simulator"
+    compileSdk 35
+    ndkVersion "28.2.13676358"
+
+    defaultConfig {
+        applicationId "com.crossguide.simulator"
+        // Android 10: the first with a curl command, which the simulator downloads with.
+        minSdk 29
+        // 35 would draw behind the system bars.
+        targetSdk 34
+        // Grows with time, so a new build always installs over an older one.
+        versionCode((System.currentTimeMillis() / 60000) as int)
+        versionName appVersion
+        ndk {
+            abiFilters(*(findProperty("abi") ?: "arm64-v8a").split(","))
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DCROSSGUIDE_VERSION=$appVersion", "-DANDROID_STL=c++_shared"
+                if (findProperty("ccache")) {
+                    arguments "-DCMAKE_C_COMPILER_LAUNCHER=ccache", "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+                }
+                targets "main"
+            }
+        }
+    }
+
+    signingConfigs {
+        shared {
+            if (key) {
+                storeFile file(key)
+                storePassword "android"
+                keyAlias "crossguide"
+                keyPassword "android"
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // The same key each time, or Android refuses to update the app.
+            signingConfig key ? signingConfigs.shared : signingConfigs.debug
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "CMakeLists.txt"
+            version "3.22.1"
+        }
+    }
+    sourceSets.main {
+        java.srcDirs "src/main/java", "../.deps/SDL2/android-project/app/src/main/java"
+        assets.srcDirs "../.deps/assets"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds false
+    }
+}

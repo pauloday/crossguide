@@ -26,6 +26,7 @@ while read -r s; do roots+=(-u "$s"); done < "$build/keep.txt"
   --start-group "$build/esp-idf/bt/libbt.a" "$controller/libbredr_app.a" "$controller/libbtdm_common.a" --end-group
 "${p}objcopy" --strip-debug --remove-section=.comment --keep-global-symbols="$build/keep.txt" "$build/all.o" "$build/cf_bt_all.o"
 "${p}objcopy" --strip-unneeded "$build/cf_bt_all.o"
+"$here/to_flash.sh" "$build/cf_bt_all.o"
 
 mkdir -p "$out"
 rm -f "$out/cf_libbredr_app.a"

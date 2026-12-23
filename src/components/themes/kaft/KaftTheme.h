@@ -21,9 +21,9 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  // Title row centring: the status bar (67) less the title frame's
                                  // 16 design px bottom padding (21), less topPadding.
                                  .batteryBarHeight = 36,
-                                 // Figma Header: status bar 42 + header 49 design px (title row 40, 8 below, divider 1), less topPadding.
+                                 // Icon strip 48 + header 49 design px (title row 40, 8 below, divider 1), less topPadding.
                                  // Plus the bezel offset that lowers the status row (X4 Pro), so the title keeps its gap.
-                                 .headerHeight = 111 + BoardConfig::DEFAULT_DEVICE.headerOffsetY,
+                                 .headerHeight = 119 + BoardConfig::DEFAULT_DEVICE.headerOffsetY,
                                  .verticalSpacing = 16,
                                  .previewPadding = 12,
                                  .previewHeightPercent = 30,
@@ -43,16 +43,12 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  .headerTitleAlign = 0,  // left
                                  .headerBatterySide = 0,
                                  .headerClockCentered = false,
-                                 .menuRowHeight = 64,
                                  .menuSpacing = 8,
                                  .tabSpacing = 8,
                                  .tabBarHeight = 48,
                                  .scrollBarWidth = 4,
                                  .scrollBarRightOffset = 5,
                                  .homeTopPadding = 67,  // under the 50 design px status bar
-                                 .homeCoverHeight = 226,
-                                 .homeCoverTileHeight = 242,
-                                 .homeRecentBooksCount = 1,
                                  .homeContinueReadingInMenu = false,
                                  .homeMenuTopOffset = 16,
                                  .buttonHintsHeight = 40,
@@ -75,11 +71,6 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  .popupTextBold = false,
                                  .popupTextInverted = false,
                                  .popupTextBaselineOffsetY = -2,
-                                 .popupProgressBarHeight = 4,
-                                 .popupProgressDrawOutline = false,
-                                 .popupProgressClampPercent = false,
-                                 .popupProgressFillInverted = false,
-                                 .popupProgressOutlineInverted = false,
                                  .optionPopupItemSpacing = 8,
                                  .optionPopupInnerPadding = 20,
                                  .optionPopupSelectionVPadding = 12,
@@ -97,6 +88,40 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
 // The light button plate shared by the frontlight panel and the option picker
 // (KaftControlCenter.cpp).
 void kaftPlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
+// One 40 px box of the icon strip (components/NavStrip.h): the icon, on a plate where the reader is now (KaftHeader.cpp).
+void kaftStripIcon(const GfxRenderer& r, const Rect& box, const MaskArt& icon, bool here);
+// The top row of the screens with the icon strip, in place of the status bar (KaftStatusBar.cpp): 8 design px,
+// battery and Wi-Fi at `left` (the edge of the screen), and the places in 40 px boxes up to 8 px
+// from `right` (the other edge).
+struct KaftStripRow {
+  Rect place[navstrip::COUNT];  // by navstrip::Place; empty for a part this build leaves out
+  Rect battery;                 // takes taps: opens Tools
+  int freeLeft = 0, freeRight = 0;  // what is left between the two groups
+};
+int kaftStripRowTop(const GfxRenderer& r);
+int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top: the row, 8 px and a 1 px divider
+// `withMessage`: a status line message takes the battery's place while it lasts.
+KaftStripRow kaftStripRow(const GfxRenderer& r, int left, int right, navstrip::Place here, bool withMessage = true);
+// Where status line messages go on the screen being drawn (KaftStatusBar.cpp).
+void kaftSetStatusSlots(const Rect& beside, const Rect& over);
+// One line of text at the foot of a menu, where the book's menu has its status bar.
+int kaftFootLineHeight();
+// Centred, or at the left with `right` at the other end.
+void kaftFootLine(const GfxRenderer& r, const char* text, const char* right);
+// The title of a text, `right` at the other end, over a progress bar. `sub` is an indented line between them.
+struct KaftTitleFoot {
+  std::string title;
+  std::string right;
+  std::string sub;
+  std::string subRight;
+  int percent = -1;  // -1: not known, the bar stays empty
+};
+int kaftTitleFootHeight(const KaftTitleFoot& foot);
+void kaftTitleFoot(const GfxRenderer& r, const KaftTitleFoot& foot);
+// Height of a menu tile, design px.
+constexpr int KAFT_TILE_HEIGHT = 64;
+// The folded corner of a bookmarked book page, at its top right (KaftStatusBar.cpp).
+void kaftBookmarkCorner(const GfxRenderer& r);
 // A flat rectangle at a panel gray level (0 paper .. 15 ink); a light dither
 // where the frame has no grays (KaftList.cpp).
 void kaftGrayFill(const GfxRenderer& r, int x, int y, int w, int h, int level);
@@ -116,13 +141,6 @@ class KaftTheme : public BaseTheme {
   void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                        const char* btn4) const override;
   void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const override;
-  void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
-                      const std::function<std::string(int index)>& buttonLabel,
-                      const std::function<UIIcon(int index)>& rowIcon) const override;
-  void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
-                           const int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
-                           std::function<bool()> storeCoverBuffer, int progress) const override;
-  void drawEmptyRecents(const GfxRenderer& renderer, const Rect rect) const;
   bool showsFileIcons() const override { return true; }
   // Figma "Status Bar": one row of battery, clock, title, page numbers over a
   // chapter-segmented progress bar (KaftStatusBar.cpp).
@@ -154,16 +172,14 @@ class KaftTheme : public BaseTheme {
   bool drawSearchHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool search,
                         Rect& searchHit) const override;
   bool drawAddHeader(const GfxRenderer& renderer, Rect rect, const char* title, Rect& addHit) const override;
-  bool drawSaveHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool saved,
-                      Rect& saveHit) const override;
   // Library home (KaftHeader.cpp, KaftLibrary.cpp): title row, bottom band, Reading shelf.
   bool hasLibraryHeader() const override { return true; }
+  int libraryHeaderHeight(const GfxRenderer& renderer) const override;
   void drawLibraryHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool divider,
-                         LibraryHeaderLayout& layout) const override;
+                         navstrip::Place here, LibraryHeaderLayout& layout) const override;
   int segmentedFooterHeight(const GfxRenderer& renderer) const override;
   void drawSegmentedFooter(const GfxRenderer& renderer, Rect rect, const SegmentedHeaderSpec& spec,
                            SegmentedHeaderLayout& layout) const override;
-  bool hasReadingShelf() const override { return true; }
   int readingShelfThumbHeight(const GfxRenderer& renderer) const override;
   void releaseReadingShelf() const override;
   void drawReadingShelf(GfxRenderer& renderer, Rect area, const ReadingShelfSpec& spec,
@@ -186,6 +202,8 @@ class KaftTheme : public BaseTheme {
                       bool highlight) const override;
   void drawRowPager(const GfxRenderer& renderer, const Rect& rect, const char* text, bool prevEnabled,
                     bool nextEnabled) const override;
+  void drawMenuTile(const GfxRenderer& renderer, const Rect& tile, UIIcon icon, const char* label,
+                    bool highlight) const override;
   void drawButtonDevice(const GfxRenderer& renderer, const Rect& area) const override;
   void drawWideButton(const GfxRenderer& renderer, const Rect& rect, const char* label, bool pressed) const override;
   void drawStrongButton(const GfxRenderer& renderer, const Rect& rect, const char* label) const override;
@@ -194,7 +212,7 @@ class KaftTheme : public BaseTheme {
   void layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
                            ControlCenterLayout& layout) const override;
   void drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& spec, const ControlCenterLayout& layout,
-                         const ControlCenterState& state, bool veil) const override;
+                         const ControlCenterState& state) const override;
   // Figma "Settings - option picker" (KaftOptionPicker.cpp).
   bool hasOptionPicker() const override { return true; }
   void layoutOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,

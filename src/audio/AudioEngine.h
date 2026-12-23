@@ -41,6 +41,8 @@ class Engine {
   void pause();
   void resume();
   void stop();
+  // stop(), and the memory for sound given back; returns when that is done. The next play() takes it again.
+  void release();
   void seek(uint32_t ms);
   void setSpeed(float speed);
   void status(EngineStatus& out) const;

@@ -19,6 +19,8 @@ class BookDetailsActivity final : public UiListActivity {
                       std::string author);
 
   void onEnter() override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
 
  protected:
   int listCount() const override;

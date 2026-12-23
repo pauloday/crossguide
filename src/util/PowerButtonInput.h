@@ -4,7 +4,11 @@
 
 class PowerButtonInput {
  public:
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
+  static constexpr uint16_t LONG_PRESS_MS = 300;
+#else
   static constexpr uint16_t LONG_PRESS_MS = 400;
+#endif
 
   void begin(bool suppressHold, bool held) {
     state = !held ? State::Normal : suppressHold ? State::Suppressed : State::LongOnly;

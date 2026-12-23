@@ -80,7 +80,7 @@ struct CrossPointSettings {
     return BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmPowerHold;
   }
   uint16_t getPowerButtonDuration() const { return shortPwrBtn == SLEEP ? 10 : 400; }
-  int vibration = VIBRATION_OFF, hapticIntensity = 0;
+  int vibration = VIBRATION_OFF, hapticIntensity = 0, vibrateOnType = 0;
   int homeButtonTapAction = 0, homeButtonDoubleTapAction = 0, homeButtonLongPressAction = 0;
   int shortcutButtonTapAction = 0, shortcutButtonDoubleTapAction = 0, shortcutButtonLongPressAction = 0;
 } SETTINGS;

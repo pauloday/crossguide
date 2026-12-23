@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ArduinoJson.h>
+
 #include "audio/AudioConfig.h"
 
 // The player as a service of the firmware: it goes on whatever screen is open. main.cpp calls these; the player itself
@@ -15,6 +17,9 @@ void makeFolders();
 bool releaseForUsbDrive();
 // Tells the Bluetooth link whether an audio screen is open, so a remembered device is connected in time for a play.
 void screenOpen(bool open);
+// What is loaded in the player, for the start after a sleep (activities/ScreenState.h), and that loaded again, paused.
+void keep(JsonObject out);
+void reopen(JsonObjectConst in);
 
 #endif
 

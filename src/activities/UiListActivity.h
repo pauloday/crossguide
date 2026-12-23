@@ -26,6 +26,9 @@ class UiListActivity : public Activity, protected UiAppHost {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
 
  protected:
   // Set before the first frame to draw it with a clean (half) refresh, e.g. after leaving a book.
@@ -69,6 +72,13 @@ class UiListActivity : public Activity, protected UiAppHost {
   void configureSwipeDelete(UiScreen& screen, freeink::ui::ListProps& props);
   void closeSwipeDelete();
 #endif
+  // What row `index` is about (a path or title), where the rows can differ on the next start (ScreenState.h).
+  virtual std::string rowKey(int index) const { return {}; }
+  // activateIndex() and onRowLongPress() for a tap or a button.
+  void activateRow(int index);
+  void longPressRow(int index);
+  static void saveNav(const freeink::ui::ListNav& nav, JsonArray out);
+  static void restoreNav(freeink::ui::ListNav& nav, JsonArrayConst in);
   // The selection/viewport state the loop, sync, and row dispatch operate on.
   // Default is the single `nav` member; UiTabListActivity redirects it to the
   // active tab's per-tab state.
@@ -100,6 +110,11 @@ class UiListActivity : public Activity, protected UiAppHost {
   virtual bool rowMuted(int index) const { return false; }
   // Row `index` draws its value in Medium (Figma label/medium) instead of Regular.
   virtual bool rowValueMedium(int index) const { return false; }
+  // Row `index` belongs to a row above it (themed rows only).
+  virtual bool rowChild(int index) const { return false; }
+  // Icon left of the title of one row, in a column that every row keeps.
+  virtual bool hasRowMarks() const { return false; }
+  virtual UIIcon rowMark(int index) const { return UIIcon::None; }
   // Book cover of row `index` (themed rows only); sets `path` for Art.
   virtual BaseTheme::ListRowSpec::Cover rowCover(int index, const char*& path) const {
     return BaseTheme::ListRowSpec::Cover::None;

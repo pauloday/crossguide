@@ -184,6 +184,9 @@ struct MapLabelScratch {
 
   MapOccupancyGrid route;
   MapOccupancyGrid taken;
+  // Where the place icons are. Apart from `taken`, because a street name is tested against these along its own line
+  // and not by its box: stops stand along streets, and a box round a slanted name holds half a block.
+  MapOccupancyGrid marks;
   MapLabelCandidate candidates[kMaxCandidates];
   uint8_t count = 0;
   // Street names, kept apart from the place candidates above.
@@ -273,6 +276,7 @@ struct MapLabelScratch {
   void reset() {
     route.clear();
     taken.clear();
+    marks.clear();
     count = 0;
     roadCount = 0;
     roadPlaced = 0;

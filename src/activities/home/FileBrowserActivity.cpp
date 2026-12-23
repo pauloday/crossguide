@@ -20,10 +20,12 @@
 #include "MappedInputManager.h"
 #include "ReadStateStore.h"
 #include "RecentBooksStore.h"
+#include "activities/ActivityManager.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/controlCenterIcons.h"
 #include "fontIds.h"
 #include "sync/SyncEngine.h"
 #include "util/BookCacheUtils.h"
@@ -108,10 +110,9 @@ void formatFileExtension(const std::string& filename, char* buffer, const size_t
 }
 
 FileBrowserActivity::FileBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                         std::string initialPath, const Mode mode, const bool closeToCaller)
+                                         std::string initialPath, const Mode mode)
     : UiListActivity("FileBrowser", renderer, mappedInput, /*wantsTouchLongPress=*/true),
       mode(mode),
-      closeToCaller(closeToCaller),
       basepath(initialPath.empty() ? "/" : std::move(initialPath)) {}
 
 void FileBrowserActivity::loadFiles() {
@@ -254,6 +255,11 @@ void FileBrowserActivity::onEnter() {
   } else {
     loadFiles();
   }
+}
+
+void FileBrowserActivity::saveState(const JsonObject state) const {
+  UiListActivity::saveState(state);
+  state["path"] = basepath;
 }
 
 void FileBrowserActivity::onExit() {
@@ -757,8 +763,31 @@ bool FileBrowserActivity::handleBreadcrumbTap() {
   return true;
 }
 
+bool FileBrowserActivity::handleStripTap() {
+  int x = 0;
+  int y = 0;
+  if (!mappedInput.wasScreenTapped(x, y)) return false;
+  BaseTheme::LibraryHeaderLayout strip;
+  {
+    RenderLock lock(*this);
+    strip = stripHits;
+  }
+  navstrip::Place place;
+  if (!strip.placeAt(x, y, place)) return false;
+  haptic_feedback::touchAction();
+  app.clearTapFlash();
+  if (place != navstrip::Place::Files) activityManager.goToPlace(place);
+  return true;
+}
+
 bool FileBrowserActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
+  if (addButton.tapped(mappedInput)) {
+    app.clearTapFlash();
+    activityManager.goToFileTransfer();
+    return true;
+  }
+  if (handleStripTap()) return true;
   if (handleBreadcrumbTap()) return true;
 
   // Long press BACK (1s+) goes to root folder (Books mode only).
@@ -783,8 +812,7 @@ bool FileBrowserActivity::handleCustomInput() {
 
 bool FileBrowserActivity::handleButtons() {
   if (mode == Mode::Books && mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, GO_HOME_MS)) {
-    app.clearTapFlash();
-    showEntryActions();
+    if (nav.selected >= 0 && nav.selected < listCount()) longPressRow(nav.selected);
     return true;
   }
 
@@ -798,8 +826,8 @@ bool FileBrowserActivity::handleButtons() {
     if (mappedInput.getHeldTime() < GO_HOME_MS) {
       if (basepath != "/") {
         showFolder(pathPrefix(basepath, pathDepth(basepath) - 1));
-      } else if (mode == Mode::PickFirmware || closeToCaller) {
-        // Firmware picker (or Settings) at root: cancel back to caller instead of going home.
+      } else if (mode == Mode::PickFirmware) {
+        // Firmware picker at root: cancel back to caller instead of going home.
         ActivityResult res;
         res.isCancelled = true;
         setResult(std::move(res));
@@ -842,7 +870,7 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
     const Rect content = UITheme::getContentArea(renderer);
     bottomInset += renderer.getScreenHeight() - (content.y + content.height) + GUI.breadcrumbBarHeight(renderer);
   }
-  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
+  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + headerHeight()), 0,
                                                 static_cast<int16_t>(bottomInset), 0});
   fui::ListProps props;
   const bool themed = prepareThemedRows(props);
@@ -910,6 +938,10 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   drawRows(screen, props, themed);
 }
 
+int FileBrowserActivity::headerHeight() const {
+  return hasStrip() ? GUI.libraryHeaderHeight(renderer) : UITheme::getInstance().getMetrics().headerHeight;
+}
+
 void FileBrowserActivity::drawChrome() {
   const auto pageWidth = renderer.getScreenWidth();
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -922,7 +954,13 @@ void FileBrowserActivity::drawChrome() {
           : ((basepath == "/") ? std::string(tr(STR_SD_CARD)) : basepath.substr(basepath.rfind('/') + 1));
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
-  GUI.drawHeader(renderer, band, folderName.c_str());
+  stripHits = BaseTheme::LibraryHeaderLayout();
+  if (hasStrip()) {
+    GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, pageWidth, headerHeight()}, nullptr, /*divider=*/true,
+                          navstrip::Place::Files, stripHits);
+  } else {
+    GUI.drawHeader(renderer, band, folderName.c_str());
+  }
 
   if (pathInBar()) {
     // The path bar sits on the bottom edge of the content; an empty folder shows its message
@@ -933,7 +971,7 @@ void FileBrowserActivity::drawChrome() {
     const int barY = content.y + content.height - hints - barH;
     GUI.drawBreadcrumbBar(renderer, Rect{0, barY, pageWidth, barH}, tr(STR_SD_CARD), basepath.c_str(), crumbs);
     if (files.empty()) {
-      const int top = metrics.topPadding + metrics.headerHeight;
+      const int top = metrics.topPadding + headerHeight();
       GUI.drawEmptyState(renderer, Rect{content.x, top, content.width, barY - top}, BaseTheme::EmptyIcon::File,
                          mode == Mode::PickFirmware ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND), nullptr);
     }
@@ -941,8 +979,13 @@ void FileBrowserActivity::drawChrome() {
 }
 
 void FileBrowserActivity::drawFooter() {
+  if (mode == Mode::Books && pathInBar()) {
+    const Rect content = UITheme::getContentArea(renderer);
+    const int bar = GUI.breadcrumbBarHeight(renderer);
+    addButton.draw(renderer, Rect{content.x, content.y, content.width, content.height - bar}, &icon_cc_plus);
+  }
   const char* backLabel =
-      (basepath == "/") ? (mode == Mode::PickFirmware || closeToCaller ? tr(STR_BACK) : tr(STR_HOME)) : tr(STR_BACK);
+      (basepath == "/") ? (mode == Mode::PickFirmware ? tr(STR_BACK) : tr(STR_HOME)) : tr(STR_BACK);
   // In PickFirmware mode, Confirm on a .bin returns the path to the caller (not "open"); show
   // STR_SELECT instead. Directories in the same picker still descend, so keep STR_OPEN there.
   const bool selectingFirmwareFile = mode == Mode::PickFirmware && !files.empty() && nav.selected >= 0 &&

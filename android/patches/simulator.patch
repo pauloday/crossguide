@@ -1,0 +1,377 @@
+diff --git a/src/BoardConfig.h b/src/BoardConfig.h
+index 7f29f41..d2e0fd5 100644
+--- a/src/BoardConfig.h
++++ b/src/BoardConfig.h
+@@ -250,6 +250,8 @@ struct ViewableInsets {
+   uint8_t left = 3;
+ };
+ 
++inline constexpr int8_t PIN_UNASSIGNED = -1;
++
+ struct BoardProfile {
+   Board board;
+   const char *name;
+@@ -260,6 +262,8 @@ struct BoardProfile {
+     int8_t up;
+     int8_t down;
+     int8_t toggleSwitch = -1;
++    int8_t back = -1;
++    int8_t power = -1;
+   } input;
+   ViewableInsets viewableInsets = {};
+   uint16_t displayWidth = 800;
+@@ -274,6 +278,7 @@ struct BoardProfile {
+   uint8_t tabBarWidthPct = 100;
+   uint8_t wifiMaxTxPower = 0;
+   float uiScale = 1.0f;
++  uint16_t pixelsPerInch = 0;
+ };
+ 
+ #if defined(SIMULATOR_DISPLAY_UC8179)
+@@ -342,7 +347,8 @@ inline constexpr BoardProfile METALIO_EINK4_PLUS = {
+     .displayHeight = 684,
+     .touch = {TouchController::Ft6336u},
+     .wifiMaxTxPower = 60,
+-    .uiScale = 1.5f};
++    .uiScale = 1.5f,
++    .pixelsPerInch = 297};
+ 
+ inline constexpr BoardProfile EEGO_A4 = {Board::EegoA4,
+                                          "eego_a4",
+@@ -458,6 +464,7 @@ inline bool hasTouch() {
+          isEegoA4() || isPicco();
+ }
+ inline bool hasHomeKey() { return isX4Pro() || isMetalioEInk4() || isEegoA4() || isMetalioEInk4Plus(); }
++inline bool hasHorizontalKeys() { return ACTIVE.inputStyle == InputStyle::XteinkAdcLadder; }
+ inline bool hasPwmFrontlight() { return isX4Pro() || isPaperMono() || isMetalioEInk4Plus(); }
+ inline bool hasI2cFrontlight() { return isEegoA4() || isPicco(); }
+ 
+diff --git a/src/HalClock.h b/src/HalClock.h
+index 638cffc..1eccc1a 100644
+--- a/src/HalClock.h
++++ b/src/HalClock.h
+@@ -12,7 +12,11 @@ extern HalClock halClock;
+ class HalClock {
+   bool _available = false;
+ 
+- public:
++public:
++  bool utcNow(time_t &out) const {
++    out = time(nullptr);
++    return true;
++  }
+   void begin();
+   bool isAvailable() const { return _available; }
+   void setTimezone(const char *posixTz);
+diff --git a/src/HalDisplay.cpp b/src/HalDisplay.cpp
+index 7c61037..8ee8b33 100644
+--- a/src/HalDisplay.cpp
++++ b/src/HalDisplay.cpp
+@@ -91,7 +91,13 @@ struct ScreenshotEvent {
+ std::mutex screenshotMutex;
+ std::vector<ScreenshotEvent> screenshotEvents;
+ bool screenshotEventsInitialized = false;
++#ifdef __ANDROID__
++// Android loads this library on the UI thread but runs main() on another one;
++// begin() sets it.
++std::thread::id simulatorMainThread;
++#else
+ const std::thread::id simulatorMainThread = std::this_thread::get_id();
++#endif
+ 
+ void initializeScreenshotEvents() {
+   if (screenshotEventsInitialized)
+@@ -312,6 +318,16 @@ static bool isPortraitOrientation(GfxRenderer::Orientation orientation) {
+          orientation == GfxRenderer::PortraitInverted;
+ }
+ 
++// On Android the app shows the panel as the device does: fixed in place, so a
++// landscape page is read by turning the phone. Other hosts turn the window.
++static GfxRenderer::Orientation viewOrientation() {
++#ifdef __ANDROID__
++  return GfxRenderer::Portrait;
++#else
++  return renderer.getOrientation();
++#endif
++}
++
+ static void getLogicalWindowSize(GfxRenderer::Orientation orientation,
+                                  int *width, int *height) {
+   const bool isPortrait = isPortraitOrientation(orientation);
+@@ -423,7 +439,39 @@ static constexpr const char *WINDOW_TITLE =
+ 
+ #undef SIMULATOR_CONTROLLER_TITLE
+ 
++static void createTexture() {
++  if (texture)
++    SDL_DestroyTexture(texture);
++  texture = SDL_CreateTexture(sdl_renderer, SDL_PIXELFORMAT_ARGB8888,
++                              SDL_TEXTUREACCESS_STREAMING,
++                              HalDisplay::DISPLAY_WIDTH,
++                              HalDisplay::DISPLAY_HEIGHT);
++}
++
++// The window lost its picture (app switch, resize): present the last frame
++// again, with a new texture when the graphics context was replaced.
++void simulatorRepaint(bool graphicsReset) {
++  if (graphicsReset && sdl_renderer)
++    createTexture();
++  pendingPresent.store(true);
++}
++
++// The panel as it is held in portrait, DISPLAY_HEIGHT x DISPLAY_WIDTH ARGB.
++void simulatorCopyPortraitPixels(uint32_t *out) {
++  constexpr int W = HalDisplay::DISPLAY_WIDTH;
++  constexpr int H = HalDisplay::DISPLAY_HEIGHT;
++  const std::lock_guard<std::mutex> lock(pixelBufMutex);
++  for (int y = 0; y < W; y++) {
++    for (int x = 0; x < H; x++)
++      out[y * H + x] = pixelBuf[(H - 1 - x) * W + y];
++  }
++}
++
+ void HalDisplay::begin() {
++#ifdef __ANDROID__
++  simulatorMainThread = std::this_thread::get_id();
++  SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait");
++#endif
+ #ifdef SDL_HINT_WINDOWS_DPI_AWARENESS
+   // Windows scales a DPI-unaware window by the display scale (300 % on a 4K
+   // screen turns 480x800 into 1440x2400). Declaring awareness keeps the window
+@@ -439,7 +487,7 @@ void HalDisplay::begin() {
+   int winW = 0;
+   int winH = 0;
+   extern GfxRenderer renderer;
+-  getLogicalWindowSize(renderer.getOrientation(), &winW, &winH);
++  getLogicalWindowSize(viewOrientation(), &winW, &winH);
+ 
+   // SDL_WINDOW_ALLOW_HIGHDPI lets the renderer use full Retina/HiDPI pixels on
+   // macOS so we get crisp 1:1 rendering instead of a blurry upscale.
+@@ -461,9 +509,7 @@ void HalDisplay::begin() {
+   // Linear filtering: Bayer-dithered pixels average to correct gray at scaled
+   // sizes rather than showing harsh black/white patterns.
+   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+-  texture = SDL_CreateTexture(sdl_renderer, SDL_PIXELFORMAT_ARGB8888,
+-                              SDL_TEXTUREACCESS_STREAMING, DISPLAY_WIDTH,
+-                              DISPLAY_HEIGHT);
++  createTexture();
+ }
+ 
+ void HalDisplay::begin(bool /*seamless*/) { begin(); }
+@@ -559,7 +605,7 @@ void HalDisplay::presentIfNeeded() {
+     return;
+ 
+   extern GfxRenderer renderer;
+-  const GfxRenderer::Orientation orientation = renderer.getOrientation();
++  const GfxRenderer::Orientation orientation = viewOrientation();
+   applyWindowGeometryIfNeeded(orientation);
+ 
+   {
+diff --git a/src/HalDisplay.h b/src/HalDisplay.h
+index 16be767..a2f22a3 100644
+--- a/src/HalDisplay.h
++++ b/src/HalDisplay.h
+@@ -3,6 +3,10 @@
+ #include <BoardConfig.h>
+ #include <EInkDisplay.h>
+ 
++#ifndef CROSSPOINT_GRAY_UI_4TONE
++#define CROSSPOINT_GRAY_UI_4TONE 0
++#endif
++
+ class HalDisplay {
+ public:
+   using Controller = BoardConfig::DisplayController;
+@@ -81,6 +85,7 @@ public:
+   void waitRefreshComplete();
+   bool supportsAsyncRefresh() const;
+   void displayWindow(int x, int y, int w, int h);
++  void displayWindow(int x, int y, int w, int h, bool) { displayWindow(x, y, w, h); }
+   void refreshDisplay(RefreshMode mode = RefreshMode::FAST_REFRESH,
+                       bool turnOffScreen = false);
+   void setBusyWaitSliceHook(bool (*)(int8_t, uint8_t)) {}
+@@ -113,6 +118,11 @@ public:
+   void copyGrayscaleMsbBuffers(const uint8_t *msbBuffer);
+   void cleanupGrayscaleBuffers(const uint8_t *bwBuffer);
+ 
++  void refreshVcom() {}
++  void imageGrayLevels(uint8_t levels[4]) const {
++    levels[0] = 0, levels[1] = 85, levels[2] = 170, levels[3] = 255;
++  }
++  void setGlassFrame(const uint8_t *) {}
+   void displayGrayBuffer(bool turnOffScreen = false,
+                          const unsigned char *lut = nullptr,
+                          bool factoryMode = false);
+@@ -122,6 +132,7 @@ public:
+   // preview shows an even ramp; the panel's level table only matters on glass.
+   bool supportsGray16Image() const;
+   bool displayGray16Image(const uint8_t *levels, bool fast = false);
++  bool displayGray16ImageAsync(const uint8_t *levels, bool fast) { return displayGray16Image(levels, fast); }
+   bool setGray16Levels(const uint8_t (*)[3]) { return false; }
+   bool getGray16Levels(uint8_t (*)[3]) const { return false; }
+ 
+diff --git a/src/HalGPIO.cpp b/src/HalGPIO.cpp
+index 119362a..7fc1341 100644
+--- a/src/HalGPIO.cpp
++++ b/src/HalGPIO.cpp
+@@ -25,6 +25,7 @@ extern std::atomic<bool> quitRequested;
+ extern GfxRenderer renderer;
+ // Defined in HalDisplay.cpp: saves the next presented frame to `path`.
+ void scheduleSimulatorScreenshot(const std::string &path);
++void simulatorRepaint(bool graphicsReset);
+ 
+ // Keyboard mapping:
+ //   BTN_BACK    (0) → Escape
+@@ -144,8 +145,24 @@ unsigned long waitTimeoutMs = 30000;
+ 
+ float clamp01(float value) { return std::max(0.0f, std::min(1.0f, value)); }
+ 
++// Matches HalDisplay: the Android app keeps the panel fixed in portrait.
++GfxRenderer::Orientation viewOrientation() {
++#ifdef __ANDROID__
++  return GfxRenderer::Portrait;
++#else
++  return renderer.getOrientation();
++#endif
++}
++
++void handleWindowEvent(const SDL_Event &e) {
++  if (e.type == SDL_RENDER_DEVICE_RESET || e.type == SDL_RENDER_TARGETS_RESET)
++    simulatorRepaint(true);
++  else if (e.type == SDL_WINDOWEVENT || e.type == SDL_APP_DIDENTERFOREGROUND)
++    simulatorRepaint(false);
++}
++
+ bool isPortraitOrientation() {
+-  const auto o = renderer.getOrientation();
++  const auto o = viewOrientation();
+   return o == GfxRenderer::Portrait || o == GfxRenderer::PortraitInverted;
+ }
+ 
+@@ -170,7 +187,7 @@ void logicalToPanelNormalized(float logicalNx, float logicalNy, float &panelNx,
+ 
+   int physicalX = 0;
+   int physicalY = 0;
+-  switch (renderer.getOrientation()) {
++  switch (viewOrientation()) {
+   case GfxRenderer::Portrait:
+     physicalX = ly;
+     physicalY = HalDisplay::DISPLAY_HEIGHT - 1 - lx;
+@@ -758,6 +775,7 @@ void HalGPIO::update() {
+   // split between two callers (HalDisplay::presentIfNeeded only renders).
+   SDL_Event e;
+   while (SDL_PollEvent(&e) != 0) {
++    handleWindowEvent(e);
+     if (e.type == SDL_QUIT) {
+       quitRequested.store(true);
+     } else if (e.type == SDL_KEYDOWN && !e.key.repeat) {
+@@ -804,6 +822,13 @@ void HalGPIO::update() {
+       }
+     } else if (e.type == SDL_MOUSEBUTTONDOWN &&
+                e.button.button == SDL_BUTTON_LEFT) {
++#ifdef __ANDROID__
++      // The margins around the panel are not glass.
++      if (e.button.x < 0 || e.button.y < 0 ||
++          e.button.x >= orientedPanelWidth() ||
++          e.button.y >= orientedPanelHeight())
++        continue;
++#endif
+       const float logicalNx =
+           static_cast<float>(e.button.x) /
+           std::max(1, orientedPanelWidth() - 1);
+@@ -1047,6 +1072,7 @@ void HalGPIO::startDeepSleep() {
+ 
+     SDL_Event e;
+     while (SDL_PollEvent(&e) != 0) {
++      handleWindowEvent(e);
+       if (e.type == SDL_QUIT) {
+         quitRequested.store(true);
+         return;
+@@ -1066,9 +1092,10 @@ void HalGPIO::startDeepSleep() {
+       }
+     }
+ 
++    display.presentIfNeeded();
+     SDL_Delay(10);
+   }
+ }
+-bool HalGPIO::verifyPowerButtonWakeup() { return true; }
++bool HalGPIO::verifyPowerButtonWakeup(unsigned long) { return true; }
+ 
+ HalGPIO gpio;
+diff --git a/src/HalGPIO.h b/src/HalGPIO.h
+index 1834301..8fcfc72 100644
+--- a/src/HalGPIO.h
++++ b/src/HalGPIO.h
+@@ -38,6 +38,7 @@ class HalGPIO {
+ #endif
+ 
+ public:
++  bool consumeTouchEdge() { return false; }
+   enum class DeviceType : uint8_t { X4, X3 };
+ 
+ private:
+@@ -109,8 +110,7 @@ public:
+   void startDeepSleep();
+ 
+   // Verify power button was held long enough after wakeup.
+-  // The host wake path is synthetic, so verification always succeeds.
+-  bool verifyPowerButtonWakeup();
++  bool verifyPowerButtonWakeup(unsigned long = 0);
+   bool isPowerButtonPhysicallyPressed() const { return true; }
+ 
+   // Check if USB is connected
+diff --git a/src/SimHttpFetch.h b/src/SimHttpFetch.h
+index ff2527a..cdb5e44 100644
+--- a/src/SimHttpFetch.h
++++ b/src/SimHttpFetch.h
+@@ -196,7 +196,10 @@ inline bool fetchWithCurl(const std::string& url, const char* method, const std:
+   tmpBuffer.push_back('\0');
+   char* tmpTemplate = tmpBuffer.data();
+ #else
+-  char tmpTemplate[] = "/tmp/crosspoint-sim-http-XXXXXX";
++  // Android has no /tmp; the app sets TMPDIR.
++  const char* tempDir = std::getenv("TMPDIR");
++  std::string tmpPath = std::string(tempDir && tempDir[0] ? tempDir : "/tmp") + "/crosspoint-sim-http-XXXXXX";
++  char* tmpTemplate = tmpPath.data();
+ #endif
+   int fd = mkstemp(tmpTemplate);
+   if (fd < 0) return false;
+diff --git a/src/SimulatorLifecycle.cpp b/src/SimulatorLifecycle.cpp
+index b234fe0..6cc82a7 100644
+--- a/src/SimulatorLifecycle.cpp
++++ b/src/SimulatorLifecycle.cpp
+@@ -20,6 +20,11 @@
+ #include <windows.h>
+ #endif
+ 
++#ifdef __ANDROID__
++// Defined by the Android app.
++void simulatorRestartApp(const char *wakeReason);
++#endif
++
+ namespace {
+ 
+ constexpr const char *kWakeReasonEnv = "CROSSPOINT_SIM_WAKE_REASON";
+@@ -130,6 +135,10 @@ WakeReason consumeWakeReason() {
+     std::fprintf(stderr, "SimulatorLifecycle: CreateProcessW failed (%lu)\n",
+                  GetLastError());
+   }
++#elif defined(__ANDROID__)
++  // The app starts itself again; the environment is passed along.
++  std::fflush(nullptr);
++  simulatorRestartApp("power");
+ #else
+   execvp(gArgv[0], gArgv);
+   std::perror("execvp");
+diff --git a/src/firmware_link_stubs.cpp b/src/firmware_link_stubs.cpp
+index 4c13736..f15fa48 100644
+--- a/src/firmware_link_stubs.cpp
++++ b/src/firmware_link_stubs.cpp
+@@ -95,3 +95,6 @@ extern "C" uint32_t uzlib_crc32(const void* data, unsigned int length, uint32_t
+   }
+   return crc ^ 0xffffffff;
+ }
++
++// Kaft 1.1.0: src/platform/S31TlsMemory.cpp is not built for the desktop.
++void useS31PsramForTls() {}

@@ -74,6 +74,26 @@ TEST(PlayerBook, OpenedWithoutEarphonesKeepsItsPlace) {
   EXPECT_GE(saved().positionMs, 20000u);
 }
 
+TEST(PlayerBook, GivesItsMemoryBackAndGoesOnWhereItWas) {
+  resetWorld();
+  makeBook("Memory");
+  ASSERT_TRUE(Player::get().playBook(kBook));
+  run(5000, true);
+  EXPECT_FALSE(Player::get().releaseMemory());  // it plays
+  EXPECT_GT(Output::get().ringCapacity(), 0u);
+  Player::get().pause();
+  run(300, true);
+  const uint32_t pos = now().bookPositionMs;
+  EXPECT_TRUE(Player::get().releaseMemory());
+  EXPECT_EQ(Output::get().ringCapacity(), 0u);
+  EXPECT_NEAR(saved().positionMs, pos, 60);
+
+  Player::get().resume();
+  run(1000, true);
+  EXPECT_EQ(now().state, PlayState::Playing);
+  EXPECT_NEAR(now().bookPositionMs, pos + 1000, kLeadMs + 100);
+}
+
 TEST(PlayerBook, EarphonesPulledOutWhileTheScreenIsBusy) {
   resetWorld();
   makeBook("Pulled Out");

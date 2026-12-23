@@ -262,6 +262,32 @@ TEST(WikiHtmlTest, WritesParagraphsHeadingsAndRules) {
             "<h2>Life</h2><p>a &lt; b &amp; c <b>bold</b><b><i>both</i></b><a href=\"wiki:12\">Mars</a></p><hr/>");
 }
 
+TEST(WikiHtmlTest, CollectsHeadings) {
+  using wiki::BlockInfo;
+  using wiki::BlockKind;
+  std::vector<wiki::HtmlWriter::Heading> headings;
+  blocks([&headings](auto& w) {
+    w.onBlockStart(BlockInfo{BlockKind::Paragraph, 0, 0, false});
+    text(w, "né & ok");  // seven characters, however they are written
+    w.onBlockStart(BlockInfo{BlockKind::Heading, 1, 0, false});
+    text(w, " Early ");
+    w.onLink(3, "life", 4);
+    w.onBlockStart(BlockInfo{BlockKind::Heading, 2, 0, false});  // empty
+    w.onBlockStart(BlockInfo{BlockKind::Heading, 2, 0, false});
+    text(w, "Work");
+    w.onBlockStart(BlockInfo{BlockKind::Paragraph, 0, 0, false});
+    text(w, "Text.");
+    headings = w.takeHeadings();
+  });
+  ASSERT_EQ(headings.size(), 2u);
+  EXPECT_EQ(headings[0].title, "Early life");
+  EXPECT_EQ(headings[0].level, 1);
+  EXPECT_EQ(headings[0].position, 8u);
+  EXPECT_EQ(headings[1].title, "Work");
+  EXPECT_EQ(headings[1].level, 2);
+  EXPECT_EQ(headings[1].position, 18u);
+}
+
 TEST(WikiHtmlTest, NestsLists) {
   using wiki::BlockInfo;
   using wiki::BlockKind;

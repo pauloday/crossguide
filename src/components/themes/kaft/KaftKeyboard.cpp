@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "KaftTheme.h"
 #include "UiFontIds.h"
@@ -208,14 +209,15 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
   const int border = designToLogical(renderer, BORDER);
   const int columns = columnCount(*spec.layout);
 
-  kaftGrayFill(renderer, pan.x, pan.y, pan.width, pan.height, PANEL_LEVEL);
-  const Grid grid{pan.x + pad, pan.y + pad, pan.width - 2 * pad, rowH, gap, columns};
+  if (!spec.onlyRedraw) kaftGrayFill(renderer, pan.x, pan.y, pan.width, pan.height, PANEL_LEVEL);
   const bool toolRow = spec.toolCount > 0 && spec.toolArea.width == 0;
+  const int toolTop = pan.y + pad;
+  const Grid grid{pan.x + pad, toolTop + (toolRow ? rowH + gap : 0), pan.width - 2 * pad, rowH, gap, columns};
 
   int flatIndex = 0;
   for (int row = 0; row < spec.layout->rowCount; ++row) {
     const fui::KeyboardRow& keyRow = spec.layout->rows[row];
-    const int overflow = row == spec.layout->rowCount - 1 && !toolRow ? spec.bottomHitOverflow : 0;
+    const int overflow = row == spec.layout->rowCount - 1 ? spec.bottomHitOverflow : 0;
     int col = keyRow.insetUnits;
     for (int k = 0; k < keyRow.count; ++k, ++flatIndex) {
       const fui::KeyboardKey& key = keyRow.keys[k];
@@ -223,6 +225,12 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
       const Rect rc = cellRect(grid, row, col, span);
       col += span;
       if (key.kind == fui::KeyKind::Disabled) continue;
+      if (spec.onlyRedraw) {
+        if (std::find(std::begin(spec.redraw), std::end(spec.redraw), key.value) == std::end(spec.redraw)) continue;
+        kaftGrayFill(renderer, rc.x, rc.y, rc.width, rc.height, PANEL_LEVEL);  // the corners
+        drawFace(renderer, rc, radius, border, Look::Paper, false, key.value == spec.flashValue, faceFor(key, spec));
+        continue;
+      }
 
       // Hit first: stateFor() only reports hits already registered this frame.
       if (spec.mainTouchable)
@@ -234,18 +242,18 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
     }
   }
 
+  if (spec.onlyRedraw) return;
+
   if (spec.toolCount > 0) {
     const Rect& area = spec.toolArea;
     const Grid toolGrid =
-        toolRow
-            ? Grid{grid.left, grid.top + spec.layout->rowCount * (rowH + gap), grid.width, rowH, gap, spec.toolCount}
-            : Grid{area.x, area.y, area.width, area.height, 2 * gap, spec.toolCount};
+        toolRow ? Grid{grid.left, toolTop, grid.width, rowH, gap, spec.toolCount}
+                : Grid{area.x, area.y, area.width, area.height, 2 * gap, spec.toolCount};
     for (int i = 0; i < spec.toolCount; ++i) {
       const KeyboardTool& tool = spec.tools[i];
       const Rect rc = cellRect(toolGrid, 0, i, 1);
       if (spec.mainTouchable) {
-        addHit(interactions, rc, toolRow ? spec.bottomHitOverflow : 0, tool.value, true, spec.keyAction,
-               spec.inputMask);
+        addHit(interactions, rc, 0, tool.value, true, spec.keyAction, spec.inputMask);
       }
       Face face;
       face.glyph = &toolGlyph(tool.icon);
@@ -294,7 +302,7 @@ void KaftTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect butto
 // The header's back arrow, on its own beside the field.
 void KaftTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) const {
   const int icon = designToLogical(renderer, 24);
-  drawMaskArt(renderer, icon_k_chevronLeft, KAFT_ICON_SRC, box.x + (box.width - icon) / 2,
+  drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2,
               box.y + (box.height - icon) / 2, icon, true);
   HeaderBackTapTarget::set(box.x, box.y, box.width, box.height);
 }

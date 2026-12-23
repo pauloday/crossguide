@@ -45,6 +45,17 @@ void CrossPointState::toJson(JsonDocument& doc) const {
   doc["readerActivityLoadCount"] = readerActivityLoadCount;
   doc["lastSleepFromReader"] = lastSleepFromReader;
   doc["showBootScreen"] = showBootScreen;
+  doc["lastContent"] = static_cast<uint8_t>(lastContent);
+  doc["lastRead"] = static_cast<uint8_t>(lastRead);
+  doc["audioTab"] = audioTab;
+}
+
+void CrossPointState::viewing(const Content content) {
+  const Content read = content == Content::Audio ? lastRead : content;
+  if (content == lastContent && read == lastRead) return;
+  lastContent = content;
+  lastRead = read;
+  saveToFile();
 }
 
 bool CrossPointState::fromJson(JsonVariantConst doc) {
@@ -59,5 +70,13 @@ bool CrossPointState::fromJson(JsonVariantConst doc) {
   readerActivityLoadCount = doc["readerActivityLoadCount"] | static_cast<uint8_t>(0);
   lastSleepFromReader = doc["lastSleepFromReader"] | false;
   showBootScreen = doc["showBootScreen"] | true;
+  // State from before these were kept: the open book.
+  const auto content = [&doc](const char* key, const Content fallback) {
+    const uint8_t value = doc[key] | static_cast<uint8_t>(fallback);
+    return value <= static_cast<uint8_t>(Content::Audio) ? static_cast<Content>(value) : fallback;
+  };
+  lastContent = content("lastContent", openEpubPath.empty() ? Content::None : Content::Book);
+  lastRead = content("lastRead", lastContent);
+  audioTab = doc["audioTab"] | static_cast<uint8_t>(0);
   return true;
 }

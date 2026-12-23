@@ -16,6 +16,7 @@ class OpdsServerListActivity final : public UiListActivity {
   explicit OpdsServerListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool pickerMode = false);
 
   void onEnter() override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
 
  private:
   static constexpr freeink::ui::ActionId ACTION_ADD = ACTION_USER;

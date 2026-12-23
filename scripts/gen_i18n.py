@@ -34,6 +34,8 @@ Examples:
 import sys
 import os
 import re
+import struct
+import zlib
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
@@ -507,6 +509,7 @@ def generate_keys_header(
     verbose: bool = False,
     builtin: Optional[Set[str]] = None,
     ui_font_codepoints: Optional[Set[int]] = None,
+    compress: bool = False,
 ) -> None:
     """Generate I18nKeys.h.
 
@@ -515,6 +518,7 @@ def generate_keys_header(
     Only built-in languages get string tables and appear in the picker.
     """
     compiled = [c for c in languages if builtin is None or c in builtin]
+    plain = plain_languages(compiled, compress)
     lines: List[str] = [
         "#pragma once",
         "#include <cstdint>",
@@ -526,7 +530,7 @@ def generate_keys_header(
         I18N_NAMESPACE_OPEN,
     ]
 
-    for code in compiled:
+    for code in plain:
         lines.append(f"extern const char STRINGS_{code}_DATA[];")
         lines.append(f"extern const uint16_t OFFSETS_{code}[];")
 
@@ -577,8 +581,8 @@ def generate_keys_header(
     lines.append("// Helper function to get string data for a language")
     lines.append("inline LangStrings getLanguageStrings(Language lang) {")
     lines.append("  switch (lang) {")
-    # A language left out of the build falls through to English below.
-    for code in compiled:
+    # A language left out of the build, or stored compressed, falls through to English below.
+    for code in plain:
         lines.append(f"    case Language::{code}:")
         lines.append(
             f"      return {{i18n_strings::STRINGS_{code}_DATA, i18n_strings::OFFSETS_{code}}};"
@@ -659,8 +663,10 @@ def generate_strings_header(
     output_path: str,
     verbose: bool = False,
     builtin: Optional[Set[str]] = None,
+    compress: bool = False,
 ) -> None:
     """Generate I18nStrings.h."""
+    compiled = [c for c in languages if builtin is None or c in builtin]
     lines: List[str] = [
         "#pragma once",
         '#include "I18nKeys.h"',
@@ -672,10 +678,21 @@ def generate_strings_header(
         "",
     ]
 
-    for code in (c for c in languages if builtin is None or c in builtin):
+    for code in plain_languages(compiled, compress):
         lines.append(f"extern const char STRINGS_{code}_DATA[];")
         lines.append(f"extern const uint16_t OFFSETS_{code}[];")
 
+    lines.append("")
+    lines.append(f"#define I18N_COMPRESSED_LANGUAGES {1 if compress else 0}")
+    if compress:
+        lines.append("")
+        lines.append("// One language as raw deflate: its offset table, then its string blob (I18n::setLanguage).")
+        lines.append("struct PackedLanguage {")
+        lines.append("  const uint8_t* deflated;  // null: English, or not in this build")
+        lines.append("  uint16_t deflatedSize;")
+        lines.append("  uint16_t size;")
+        lines.append("};")
+        lines.append("extern const PackedLanguage PACKED_LANGUAGES[];  // indexed by Language")
     lines.append("")
     lines.append(I18N_NAMESPACE_CLOSE)
     _write_file(output_path, lines, verbose)
@@ -689,9 +706,12 @@ def generate_strings_cpp(
     output_path: str,
     verbose: bool = False,
     builtin: Optional[Set[str]] = None,
+    compress: bool = False,
 ) -> None:
     """Generate I18nStrings.cpp."""
     compiled = [c for c in languages if builtin is None or c in builtin]
+    plain = plain_languages(compiled, compress)
+    packed: Dict[str, Tuple[int, int]] = {}
     lines: List[str] = [
         AUTO_GENERATED_COMMENT,
         CLANG_FORMAT_OFF_COMMENT,
@@ -774,6 +794,20 @@ def generate_strings_cpp(
                     "15-bit offset limit (32767)"
                 )
 
+        if code not in plain:
+            blob = b"".join(s.encode("utf-8") + b"\0" for s in blob_strings)
+            raw = struct.pack(f"<{len(offsets)}H", *offsets) + blob
+            data = deflate_raw(raw)
+            if len(raw) > 0xFFFF:
+                raise ValueError(f"Language {code}: {len(raw)} bytes exceed the 16-bit size limit")
+            packed[code] = (len(data), len(raw))
+            lines.append(f"static const uint8_t PACKED_{code}[] = {{")
+            for i in range(0, len(data), 24):
+                lines.append("    " + ",".join(str(b) for b in data[i : i + 24]) + ",")
+            lines.append("};")
+            lines.append("")
+            continue
+
         # Flat string data blob — all strings concatenated with \0 separators.
         lines.append(f"const char STRINGS_{code}_DATA[] =")
         for text in blob_strings:
@@ -792,12 +826,22 @@ def generate_strings_cpp(
         lines.append("};")
         lines.append("")
 
+    if compress:
+        lines.append("const PackedLanguage PACKED_LANGUAGES[] = {")
+        for code in languages:
+            if code in packed:
+                lines.append(f"    {{PACKED_{code}, {packed[code][0]}, {packed[code][1]}}},")
+            else:
+                lines.append(f"    {{nullptr, 0, 0}},  // {code}")
+        lines.append("};")
+        lines.append("")
+
     lines.append(I18N_NAMESPACE_CLOSE)
     lines.append("")
 
     # Compile-time size checks
     lines.append("// Compile-time validation of array sizes")
-    for code in compiled:
+    for code in plain:
         lines.append(
             f"static_assert(sizeof(i18n_strings::OFFSETS_{code}) "
             f"/ sizeof(i18n_strings::OFFSETS_{code}[0]) =="
@@ -811,6 +855,17 @@ def generate_strings_cpp(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def plain_languages(compiled: List[str], compress: bool) -> List[str]:
+    """The built-in languages whose tables are read straight from flash."""
+    return [c for c in compiled if c == "EN" or not compress]
+
+
+def deflate_raw(data: bytes) -> bytes:
+    """Raw deflate, as lib/miniz's InflateStream reads it."""
+    packer = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    return packer.compress(data) + packer.flush()
 
 
 def _print_language_table(
@@ -940,6 +995,7 @@ def main(
     verbose: bool = False,
     builtin_langs: Optional[str] = None,
     include_eego_a4: bool = True,
+    compress: bool = False,
 ) -> None:
     # Default paths (relative to project root)
     default_translations_dir = "lib/I18n/translations"
@@ -1054,9 +1110,10 @@ def main(
             read_ui_font_codepoints(
                 Path(translations_dir).resolve().parent.parent / "EpdFont" / "builtinFonts" / "allo" / "allo_ui.h"
             ),
+            compress,
         )
         generate_strings_header(
-            languages, str(out / "I18nStrings.h"), verbose, builtin
+            languages, str(out / "I18nStrings.h"), verbose, builtin, compress
         )
         generate_strings_cpp(
             languages,
@@ -1066,6 +1123,7 @@ def main(
             str(out / "I18nStrings.cpp"),
             verbose,
             builtin,
+            compress,
         )
 
         print()
@@ -1122,6 +1180,11 @@ if __name__ == "__main__":
         help='Comma-separated language codes to compile in, e.g. "en,de,fr" (default: all)',
     )
     parser.add_argument(
+        "--compress",
+        action="store_true",
+        help="Store every language but English as deflate (needs PSRAM on the device)",
+    )
+    parser.add_argument(
         "--verbose",
         "-v",
         action="store_true",
@@ -1135,6 +1198,7 @@ if __name__ == "__main__":
         args.strip_unused,
         args.verbose,
         args.builtin_langs,
+        compress=args.compress,
     )
 else:
     if "Import" in globals():
@@ -1143,4 +1207,5 @@ else:
             strip_unused=True,
             include_eego_a4="-DFREEINK_DEVICE_EEGO_A4=1" in env.GetProjectOption("build_flags"),
             builtin_langs=env.GetProjectOption("custom_i18n_builtin_langs", "all"),
+            compress=str(env.GetProjectOption("custom_i18n_compress", "0")).strip() == "1",
         )

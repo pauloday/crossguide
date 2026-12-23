@@ -158,7 +158,7 @@ bool EpubReaderClippingListActivity::handleCustomInput() {
 
 bool EpubReaderClippingListActivity::handleButtons() {
   if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, ENTER_DELETE_MODE_MS)) {
-    showDeleteConfirmation();
+    if (listCount() > 0) longPressRow(nav.selected);
     return true;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
@@ -166,7 +166,7 @@ bool EpubReaderClippingListActivity::handleButtons() {
     return true;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    openSelected();
+    if (listCount() > 0) activateRow(nav.selected);
     return true;
   }
   return false;

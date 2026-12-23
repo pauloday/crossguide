@@ -21,10 +21,6 @@ const std::vector<StrId> kSideLayoutShort = {StrId::STR_PREV_NEXT, StrId::STR_NE
                                              StrId::STR_NEXT_NEXT, StrId::STR_PREV_PREV};
 const std::vector<StrId> kLongPress = {StrId::STR_LONG_PRESS_BEHAVIOR_OFF, StrId::STR_LONG_PRESS_BEHAVIOR_SKIP,
                                        StrId::STR_LONG_PRESS_BEHAVIOR_ORIENTATION};
-
-std::vector<StrId> actionLabels() {
-  return std::vector<StrId>(std::begin(home_button::ACTION_LABELS), std::end(home_button::ACTION_LABELS));
-}
 }  // namespace
 
 ButtonOptionsActivity::ButtonOptionsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const Kind kind)
@@ -62,8 +58,13 @@ void ButtonOptionsActivity::rebuildDefs() {
     case Kind::Home: {
       const bool shortcut = kind == Kind::Shortcut;
       for (int i = 0; i < 3; ++i) {
-        defs_[rowCount_++] = fieldRow(home_button::GESTURE_LABELS[i], StrId::STR_NONE_OPT,
-                                      shortcut ? shortcut_button::FIELDS[i] : home_button::FIELDS[i], actionLabels());
+        const auto field = shortcut ? shortcut_button::FIELDS[i] : home_button::FIELDS[i];
+        RowDef def;
+        def.title = home_button::GESTURE_LABELS[i];
+        def.choices = home_button::choiceLabels();
+        def.get = [field] { return home_button::choiceIndex(field); };
+        def.set = [field](const uint8_t index) { home_button::choose(field, index); };
+        defs_[rowCount_++] = std::move(def);
       }
       break;
     }

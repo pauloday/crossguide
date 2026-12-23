@@ -53,8 +53,16 @@ void usbPollTaskEntry(void*) {
     const unsigned long now = millis();
     if (static_cast<int32_t>(now - polledAt) >= static_cast<int32_t>(USB_POLL_MS)) {
       polledAt = now;
-      // The reader's own 5 V for wired earphones is not a cable.
-      usbPolledConnected = !wiredport::boosting() && readUsbFromBattery();
+      static const BatteryMonitor battery;
+      bool known = false;
+      const bool present = battery.isExternalPowerPresent(&known);
+      // The reader's own 5 V for wired earphones is not a cable. A failed read keeps the last
+      // answer: USB Drive ends when the cable is out, so a guess could cut a copy short.
+      if (known) {
+        usbPolledConnected = !wiredport::boosting() && present;
+      } else if (!usbPolledValid) {
+        usbPolledConnected = battery.isCharging();
+      }
       usbPolledValid = true;
     }
     vTaskDelay(pdMS_TO_TICKS(10));

@@ -31,6 +31,7 @@ void WikiPages::clear() {
   }
   if (Storage.exists(SOURCE_FILE)) Storage.remove(SOURCE_FILE);
   pages_.clear();
+  headings_.clear();
   end_ = 0;
   failed_ = false;
 }
@@ -44,7 +45,9 @@ bool WikiPages::writeArticle(wiki::PwaReader& reader, const uint32_t articleId) 
     LOG_ERR("WIKI", "Article %u is damaged", static_cast<unsigned>(articleId));
     return false;
   }
-  return html.finish() && !html.empty();
+  if (!html.finish() || html.empty()) return false;
+  headings_ = html.takeHeadings();
+  return true;
 }
 
 bool WikiPages::begin(GfxRenderer& renderer, wiki::PwaReader& reader, const uint32_t articleId, const int width,

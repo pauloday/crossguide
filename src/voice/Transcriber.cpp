@@ -16,6 +16,7 @@
 
 #include "SpeechToText.h"
 #include "VoiceNotes.h"
+#include "audio/AudioPlayer.h"
 #include "audio/HalAudioFile.h"
 #include "tasr_s31.h"
 
@@ -31,6 +32,7 @@ constexpr const char* WORDS = "/speech/oido_v2.tlm";
 constexpr const char* TRYING = "/speech/.trying-vector";
 constexpr const char* LAST_RUN = "/speech/last-run.txt";
 constexpr size_t MEMORY_LEFT = 700 * 1024;  // for the screens, while a note is written out
+constexpr size_t PIECE_LEFT = 300 * 1024;   // of it in one piece: the recorder's buffer for the next note
 
 std::vector<std::string> g_queue;  // main task only
 std::string g_current;             // set by the main task before the work starts
@@ -102,6 +104,19 @@ bool vectorReady() {
   return on;
 }
 
+// To the log, and to the card in place of the last run's figures.
+void reportNoMemory() {
+  char report[160];
+  snprintf(report, sizeof(report),
+           "No memory for speech\nPSRAM: %u free, %u in one piece. Internal: %u free, %u in one piece\n",
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+  LOG_ERR("VOICE", "%s", report);
+  Storage.writeFile(LAST_RUN, report);
+}
+
 Problem work(const std::string& path) {
   const uint32_t startedAt = millis();
   const size_t wordsBytes = sizeOf(WORDS);
@@ -120,7 +135,7 @@ Problem work(const std::string& path) {
     modelData = big(modelBytes + MODEL_PADDING);
     wordsData = big(wordsBytes + MODEL_PADDING);
     workData = big(WORK_BYTES);
-    if (modelData && wordsData && workData) {
+    if (modelData && wordsData && workData && heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) >= PIECE_LEFT) {
       model = candidate;
       break;
     }
@@ -130,9 +145,7 @@ Problem work(const std::string& path) {
   }
   if (!any) return Problem::NoFiles;
   if (!model) {
-    LOG_ERR("VOICE", "No memory for speech: PSRAM %u free, %u in one piece",
-            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
-            static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)));
+    reportNoMemory();
     return Problem::Memory;
   }
   if (!readFile(model, modelData.get(), modelBytes) || !readFile(WORDS, wordsData.get(), wordsBytes)) {
@@ -182,7 +195,11 @@ void task(void*) {
 }
 
 // Core 1: the only one with the vector unit (FreeRTOS stops a task that uses it on core 0).
-bool launch() { return xTaskCreatePinnedToCore(task, "note_text", STACK, nullptr, 1, nullptr, 1) == pdPASS; }
+bool launch() {
+  if (xTaskCreatePinnedToCore(task, "note_text", STACK, nullptr, 1, nullptr, 1) == pdPASS) return true;
+  reportNoMemory();
+  return false;
+}
 void pump() {}
 
 #else
@@ -249,13 +266,16 @@ void add(const std::string& notePath) {
 void addFirst(const std::string& notePath) {
   if (notePath.empty() || (g_running && g_current == notePath)) return;
   remove(notePath);
-  if (g_running) {
-    const std::string again = g_current;
-    giveUpCurrent();
-    g_queue.insert(g_queue.begin(), again);
-  }
+  makeRoom();
   g_queue.insert(g_queue.begin(), notePath);
   ++g_version;
+}
+
+void makeRoom() {
+  if (!g_running) return;
+  const std::string again = g_current;
+  giveUpCurrent();
+  g_queue.insert(g_queue.begin(), again);
 }
 
 void remove(const std::string& notePath) {
@@ -291,6 +311,8 @@ void tick() {
   pump();
   if (g_running && g_done) finish();
   if (g_running || g_queue.empty()) return;
+  audio::beforeSoundHook = &makeRoom;
+  if (!audio::Player::get().releaseMemory()) return;  // the note waits until the sound ends
   g_current = g_queue.front();
   g_queue.erase(g_queue.begin());
   g_stop = g_done = false;

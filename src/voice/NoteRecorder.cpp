@@ -77,7 +77,8 @@ void fail(const Problem p) {
 
 #ifndef SIMULATOR
 
-constexpr uint32_t BUFFER_BYTES = 8 * BYTES_PER_SECOND;
+constexpr uint32_t BUFFER_BYTES = 8 * BYTES_PER_SECOND;      // of sound while the card is busy
+constexpr uint32_t BUFFER_BYTES_MIN = 2 * BYTES_PER_SECOND;  // enough for most cards, when memory is short
 constexpr uint32_t WRITE_BYTES = 16 * 1024;
 constexpr uint32_t NO_CLOCK_MS = 1500;
 constexpr uint32_t SETTLE_SAMPLES = RATE / 10;  // the click of the microphone starting
@@ -138,7 +139,12 @@ void captureTask(void*) {
 
 void writerTask(void*) {
   {
-    auto* ringMemory = static_cast<uint8_t*>(heap_caps_malloc(BUFFER_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    uint32_t ringBytes = BUFFER_BYTES;
+    uint8_t* ringMemory = nullptr;
+    for (;; ringBytes /= 2) {
+      ringMemory = static_cast<uint8_t*>(heap_caps_malloc(ringBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+      if (ringMemory || ringBytes <= BUFFER_BYTES_MIN) break;
+    }
     auto* chunk = static_cast<uint8_t*>(heap_caps_malloc(WRITE_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     audio::RingBuffer ring;
     NoteFile file;
@@ -148,7 +154,7 @@ void writerTask(void*) {
     } else if (!file.open(g_path.c_str())) {
       fail(Problem::Card);
     } else {
-      ring.init(ringMemory, BUFFER_BYTES);
+      ring.init(ringMemory, ringBytes);
       g_ring = &ring;
       g_captureDone = false;
       // Above everything but the radios: the I2S buffers hold 90 ms.
@@ -179,6 +185,12 @@ void writerTask(void*) {
   LOG_INF("VOICE", "Note: %lu ms, problem %d", static_cast<unsigned long>(lengthMs()),
           static_cast<int>(g_problem.load()));
   g_state = State::Idle;
+  vTaskDelete(nullptr);
+}
+
+// Deletes itself; the microphone library makes a recording that starts meanwhile wait for it.
+void prepareTask(void*) {
+  Microphone::prepare();
   vTaskDelete(nullptr);
 }
 
@@ -228,6 +240,14 @@ bool available() {
   return true;
 #else
   return BoardConfig::hasMic();
+#endif
+}
+
+void prepare() {
+#ifndef SIMULATOR
+  static bool done = false;
+  if (done || !available()) return;
+  done = xTaskCreatePinnedToCore(prepareTask, "note_ready", CAPTURE_STACK, nullptr, 1, nullptr, 0) == pdPASS;
 #endif
 }
 

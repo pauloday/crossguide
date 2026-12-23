@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 
 #include "I18nKeys.h"
@@ -27,6 +28,9 @@ class I18n {
   I18n() : _language(Language::EN) {}
 
   Language _language;
+  // The unpacked tables of _language where the build stores languages compressed (custom_i18n_compress);
+  // null for English. One pointer, so a task reading text during a language change sees one language or the other.
+  std::atomic<const uint8_t*> _unpacked{nullptr};
 };
 
 // Convenience macros

@@ -20,10 +20,11 @@ void kaftReaderVeil(const GfxRenderer& r, int bottom);
 // Paper band for the header and sheets (surface/default).
 void kaftReaderPaper(const GfxRenderer& r, const Rect& rc);
 
-// Square tile: 24 px icon, label (Medium 14), optional second line (secondary).
+// Tile: 24 px icon, label (Medium 14).
 // `enabled` false draws the icon and label in the tertiary gray (a tile that does nothing now).
-void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* icon, const char* label, const char* sub,
-                    bool enabled = true);
+// `on` is a switch that is on: paper ink on a black plate.
+void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* icon, const char* label,
+                    bool enabled = true, bool on = false);
 
 // Sub-sheet header: back chevron button on the left, title (SemiBold 18), divider.
 // rc is the whole header block (kaftReaderSubHeaderHeight tall). `value` is an

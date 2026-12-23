@@ -10,14 +10,19 @@
 #include <string>
 #include <vector>
 
+#include "CrossPointState.h"
 #include "GfxRenderer.h"
 #include "MappedInputManager.h"
+#include "components/NavStrip.h"
 #include "components/StatusMessage.h"
 #include "settings/SettingsSection.h"
 #include "util/ScreenshotInfo.h"
 
 class Activity;    // forward declaration
 class RenderLock;  // forward declaration
+namespace screenstate {
+struct Step;
+}
 
 /**
  * ActivityManager
@@ -43,6 +48,13 @@ class ActivityManager {
   std::unique_ptr<Activity> currentActivity;
 
   void exitActivity(const RenderLock& lock);
+  // False when it is not there any more.
+  bool openContent(CrossPointState::Content content);
+
+  bool openKeptRoot(const std::string& name, const std::string& path, bool allowFastInitialRefresh);
+  // Takes the kept steps of the current screen. False when they no longer lead to where they did.
+  bool repeatSteps(const std::vector<screenstate::Step>& steps, const std::string& child);
+  void enterPushed();
 
   // Pending activity to be launched on next loop iteration
   std::unique_ptr<Activity> pendingActivity;
@@ -69,6 +81,7 @@ class ActivityManager {
   // Counts screen changes, so the Bluetooth page turner can tell one visit of a book from the next.
   // Written by the main loop under RenderLock; the render task captures it under that lock.
   uint32_t screenVisit = 0;
+  bool restoring = false;  // in restoreScreens(); loop task
   // The screen visit whose frame the render task painted last.
   std::atomic<uint32_t> paintedVisit{0};
 
@@ -89,19 +102,39 @@ class ActivityManager {
   // openSection jumps straight into one group (End = the section list).
   void goToSettings(SettingsSection openSection = SettingsSection::End);
   void goToMaps();
-  void goToWiki();
+  // With `resume`, the article last read over the list.
+  void goToWiki(bool resume = false);
   void goToFileBrowser(std::string path = {});
-  void goToLibrary();
+  void goToRecorder();
+  void goToLibrary(bool cleanInitialRefresh = false);
+  // The book last read, or the book list.
+  void goToBook();
+  // An icon of the icon strip. The light panel opens over the screen it was asked from.
+  void goToPlace(navstrip::Place place);
+  // The same from a screen the strip does not lead to. The icon of the part it belongs to goes to the start of that
+  // part: from a book, to the book list.
+  void leaveFor(navstrip::Place place);
+  // What was read or viewed before the audio screen.
+  void goBackFromAudio();
+  // False on a card where nothing has been opened yet.
+  bool hasContent() const;
+  bool hasBook() const;
   // The audio home, or with openPlayer the player over it.
   void goToAudio(bool openPlayer = false);
   void goToBrowser();
   void goToPlugins();
   void goToReader(std::string path, bool allowFastInitialRefresh = false);
+  // The name of the book, area or sound on screen; empty for the other screens.
+  std::string contentTitle() const;
+  bool fillsScreen() const;
+  // The part of the reader the current screen belongs to.
+  navstrip::Place place() const;
   bool goToSleep(bool fromTimeout = false);
   void goToBoot();
   void goToFullScreenMessage(std::string message, EpdFontFamily::Style style = EpdFontFamily::REGULAR,
                              MessageIcon icon = MessageIcon::None);
   void goToCrashReport();
+  // The last content viewed, or the book list.
   void goHome(bool cleanInitialRefresh = false);
 
   // This will move current activity to stack instead of deleting it
@@ -129,6 +162,13 @@ class ActivityManager {
   bool skipLoopDelay() const;
   ScreenshotInfo getScreenshotInfo() const;
   void prepareForSleep();
+
+  // The open screens, as they are, on the card for the next start (ScreenState.h).
+  void keepScreens();
+  // Opens them again. Nothing is shown until all are open, so the panel changes once. False: none were kept.
+  bool restoreScreens(bool allowFastInitialRefresh = false);
+  // A choice in a sheet of the current screen.
+  void noteChoice(int index);
 
   // If immediate is true, the update will be triggered immediately.
   // Otherwise, it will be deferred until the end of the current loop iteration.

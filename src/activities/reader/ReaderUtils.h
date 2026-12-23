@@ -88,7 +88,8 @@ inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
                                  pageButtonTriggered(frontButtons.previous));
   const bool powerTurn =
       SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PAGE_TURN && input.wasPowerSingleClick();
-  const bool next = input.homeButtonAction() == HomeButtonAction::NextPage || tiltNext ||
+  const auto keyAction = input.homeButtonAction();
+  const bool next = keyAction == HomeButtonAction::NextPage || keyAction == HomeButtonAction::BookOrPage || tiltNext ||
                     pageButtonTriggered(MappedInputManager::Button::PageForward) || powerTurn ||
                     pageButtonTriggered(frontButtons.next);
   return {prev, next, tiltPrev || tiltNext};

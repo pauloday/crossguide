@@ -128,7 +128,7 @@ bool EpubReaderBookmarksActivity::handleCustomInput() {
 
 bool EpubReaderBookmarksActivity::handleButtons() {
   if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, ENTER_ACTIONS_MODE_MS)) {
-    showBookmarkActions();
+    if (!bookmarks.empty()) longPressRow(nav.selected);
     return true;
   }
 

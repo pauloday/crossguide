@@ -19,6 +19,8 @@
 class UiTabListActivity : public UiListActivity {
  public:
   void onEnter() override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
 
  protected:
   // Tab-bar action; subclass actions start at ACTION_TAB_USER.

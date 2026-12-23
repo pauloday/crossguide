@@ -24,15 +24,18 @@
 #include "MappedInputManager.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
+#include "activities/boot_sleep/SleepPage.h"
 #include "audio/AudioDevice.h"
 #include "audio/AudioLog.h"
 #include "audio/AudioPlayer.h"
 #include "audio/ListenRules.h"
+#include "components/UITheme.h"
 #include "components/themes/kaft/KaftTheme.h"
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
 #include "UiFontIds.h"
 #include "fontIds.h"
+#include "network/WifiSwitch.h"
 #include "util/KeyRepeat.h"
 
 // The firmware's renderer and input, defined in main.cpp.
@@ -58,6 +61,8 @@ std::atomic<bool> fastRefresh{false};
 audioart::Maker covers;
 SleepFace shown;
 bool shownArt = false;
+bool keepsPage = false;  // the screen that was open stays, under a header with the title of the sound
+bool keptFullPage = false;
 
 SleepFace faceOf(const audio::NowPlaying& np) {
   SleepFace f;
@@ -85,8 +90,24 @@ class AudioSleepActivity final : public Activity {
   }
   bool preventAutoSleep() override { return true; }
   bool handleHomeGesture() override { return true; }
+  std::string contentTitle() const override {
+    audio::NowPlaying np;
+    audio::Player::get().snapshot(np);
+    return np.title;
+  }
+
+  bool fillsScreen() const override { return keptFullPage; }
 
   void render(RenderLock&&) override {
+    if (keepsPage) {
+      audio::NowPlaying np;
+      audio::Player::get().snapshot(np);
+      shown = faceOf(np);
+      shownArt = true;  // no picture to wait for
+      sleeppage::show(renderer, np.title, keptFullPage, sleeppage::State::Asleep);
+      display.controllerIdle();
+      return;
+    }
     const int w = renderer.getScreenWidth();
     const int h = renderer.getScreenHeight();
     const auto d = [this](const int px) { return designToLogical(renderer, px); };
@@ -209,15 +230,22 @@ bool powerWakes(const uint32_t now) {
 }
 
 void wake() {
+  if (keepsPage) {
+    HalPowerManager::Lock powerLock;
+    RenderLock lock;
+    sleeppage::showState(renderer, sleeppage::State::Loading, /*wait=*/false);
+  }
   leave();
   if (g.lightWasOn) Frontlight.setOn(true);
   // This press must not run the Power button's own action (sleep) now or on its release.
   mappedInputManager.consumePowerGesture();
   mappedInputManager.beginPowerInput(true, mappedInputManager.isPowerHeld());
   powerManager.setPowerSaving(false);
+  if (activityManager.restoreScreens()) return;
   if (g.fromReader && !APP_STATE.openEpubPath.empty()) {
     activityManager.goToReader(APP_STATE.openEpubPath);
-  } else if (audio::Player::get().active()) {
+  } else if (audio::Player::get().active() &&
+             (!GUI.hasLibraryHeader() || APP_STATE.lastContent == CrossPointState::Content::Audio)) {
     activityManager.goToAudio(/*openPlayer=*/true);
   } else {
     activityManager.goHome();
@@ -248,10 +276,11 @@ void follow(const uint32_t now) {
 
 }  // namespace
 
-// Not with Wi-Fi on: the Wi-Fi screens restart the device as they close, which the swap to the sleep screen would set
+// Not while a screen uses Wi-Fi: the Wi-Fi screens restart the device as they close, which the swap to the sleep screen would set
 // off; that sleep stays the full one.
 bool wanted() {
-  return audio::deviceSupported() && audio::Player::get().playing() && WiFi.getMode() == WIFI_MODE_NULL;
+  return audio::deviceSupported() && audio::Player::get().playing() &&
+         (!wifiswitch::isOn() || wifiswitch::turnedOn());
 }
 
 bool fromTimeout() { return g.fromTimeout; }
@@ -264,6 +293,7 @@ void enter(const bool fromTimeout) {
     LOG_ERR("AUDIO", "OOM: audio sleep screen");
     return;
   }
+  wifiswitch::turnOff();
   audio::Player& player = audio::Player::get();
   player.saveNow();
   g = State{};
@@ -278,12 +308,15 @@ void enter(const bool fromTimeout) {
     RenderLock lock;
     g.orientation = renderer.getOrientation();
   }
+  keepsPage = sleeppage::wanted(fromTimeout);
+  keptFullPage = activityManager.fillsScreen();
+  activityManager.keepScreens();
   // The screen that was open goes (it saves as on any exit); the now-playing one holds its place.
   activityManager.replaceActivity(std::move(screen));
   activityManager.loop();
   {
     RenderLock lock;
-    renderer.setOrientation(GfxRenderer::Orientation::Portrait);
+    renderer.setOrientation(keepsPage ? g.orientation : GfxRenderer::Orientation::Portrait);
   }
   g.power.begin();
   g.sideKeys.begin();

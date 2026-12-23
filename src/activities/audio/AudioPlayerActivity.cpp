@@ -54,7 +54,7 @@ const char* sourceName(const audio::Source s) {
     case audio::Source::Book:
 #if CROSSPOINT_VOICE_NOTES
       if (audio::isNote(audio::Player::get().book() ? audio::Player::get().book()->path() : ""))
-        return tr(STR_NOTES_TAB);
+        return tr(STR_NOTES_TITLE);
 #endif
       return tr(STR_APP_AUDIOBOOKS);
     case audio::Source::Podcast:
@@ -66,8 +66,13 @@ const char* sourceName(const audio::Source s) {
 
 // Why nothing is heard, or nullptr.
 const char* troubleOf(const audio::NowPlaying& np) {
-  if (np.failed) return tr(STR_AUDIO_CANNOT_PLAY);
+  if (np.failed && np.outputReady) return tr(STR_AUDIO_CANNOT_PLAY);
   if (np.outputReady) return nullptr;
+  // Paused since the reader started: the wired output starts with play, and only then finds the headphones.
+  if (np.state == audio::PlayState::Paused && !audio::Output::get().usbHostStarted() &&
+      audio::Player::get().outputRoute() == audio::OutputRoute::Usb) {
+    return nullptr;
+  }
   return audio::Player::get().outputRoute() == audio::OutputRoute::Usb ? tr(STR_AUDIO_PLUG_IN_HEADPHONES)
                                                                        : tr(STR_AUDIO_BLUETOOTH_NOT_CONNECTED);
 }
@@ -172,7 +177,19 @@ void AudioPlayerActivity::openList() {
   startActivityForResult(std::move(list), [this](const ActivityResult&) { requestUpdate(); });
 }
 
+bool AudioPlayerActivity::restoreState(JsonObjectConst) { return audio::Player::get().active(); }
+
+bool AudioPlayerActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  const auto choice = static_cast<Choice>(step.index);
+  if (step.kind != screenstate::Step::Kind::Action || choice < Choice::Speed || choice > Choice::Output) {
+    return Activity::repeat(step, child);
+  }
+  choose(choice);
+  return true;
+}
+
 void AudioPlayerActivity::choose(const Choice choice) {
+  noteStep({screenstate::Step::Kind::Action, static_cast<int32_t>(choice), {}});
   auto& player = audio::Player::get();
   audio::NowPlaying np;
   player.snapshot(np);

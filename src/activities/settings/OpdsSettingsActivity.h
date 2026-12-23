@@ -16,6 +16,8 @@ class OpdsSettingsActivity final : public UiListActivity {
   explicit OpdsSettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, int serverIndex = -1);
 
   void onEnter() override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
 
  private:
   int serverIndex;

@@ -170,7 +170,7 @@ int KaftTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const Empt
   // Figma: the frame pads 32 above and 40 below, so the block sits 4 design px above centre.
   int y = area.y + (area.height - blockH) / 2 - D(renderer, 4);
 
-  const MaskArt* art = &icon_empty_book;
+  const PackedMask* art = &icon_empty_book;
   switch (icon) {
     case EmptyIcon::Unread: art = &icon_empty_unread; break;
     case EmptyIcon::Finished: art = &icon_empty_finished; break;
@@ -193,7 +193,9 @@ int KaftTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const Empt
     case EmptyIcon::Book:
     case EmptyIcon::None: break;
   }
-  if (iconBlock) drawMaskArt(renderer, *art, EMPTY_ICON_SRC, area.x + (area.width - iconSize) / 2, y, iconSize, true);
+  if (iconBlock) {
+    drawPackedMask(renderer, *art, area.x + (area.width - iconSize) / 2, y, iconSize, iconSize, MASK_SECONDARY_LEVEL);
+  }
   y += iconBlock;
 
   const auto centred = [&](const int fontId, const int top, const int lineH, const char* text,

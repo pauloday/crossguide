@@ -22,6 +22,12 @@ class EpubReaderFootnoteSelectActivity final : public Activity {
   // The reader's status bar, drawn under the page when the toolbar sits at the top.
   void setStatusBar(std::function<void()> draw) { drawStatusBar = std::move(draw); }
   bool wantsGrayFrame() const override;
+  void saveState(JsonObject state) const override { state["link"] = selected; }
+  bool restoreState(JsonObjectConst state) override {
+    RenderLock lock;
+    if (const int link = state["link"] | 0; link >= 0 && link < static_cast<int>(footnoteLinks.size())) selected = link;
+    return true;
+  }
 
   explicit EpubReaderFootnoteSelectActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                             std::unique_ptr<Page> page, int marginLeft, int marginTop)

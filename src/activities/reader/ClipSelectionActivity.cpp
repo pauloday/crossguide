@@ -123,6 +123,36 @@ void ClipSelectionActivity::onEnter() {
   requestUpdate();
 }
 
+void ClipSelectionActivity::saveState(const JsonObject state) const {
+  if (wordCount == 0) return;
+  const auto add = [this, state](const char* name, const int index) {
+    if (index < 0 || index >= static_cast<int>(wordCount)) return;
+    const JsonArray word = state[name].to<JsonArray>();
+    word.add(words[index].pageOffset);
+    word.add(words[index].pageWordIndex);
+  };
+  add("word", selected);
+  add("from", rangeStart);
+  state["page"] = currentPageOffset;
+}
+
+bool ClipSelectionActivity::restoreState(const JsonObjectConst state) {
+  if (wordCount == 0) return true;
+  RenderLock lock;
+  const auto find = [this](const JsonArrayConst word) {
+    for (size_t i = 0; !word.isNull() && i < wordCount; ++i) {
+      if (words[i].pageOffset == (word[0] | -1) && words[i].pageWordIndex == (word[1] | -1)) return static_cast<int>(i);
+    }
+    return -1;
+  };
+  const int word = find(state["word"]);
+  if (word < 0) return true;
+  selected = word;
+  rangeStart = find(state["from"]);
+  currentPageOffset = std::min<int>(state["page"] | 0, static_cast<int>(pageCount()) - 1);
+  return true;
+}
+
 bool ClipSelectionActivity::extractWords() {
   wordCount = 0;
   size_t capacity = 0;
@@ -901,8 +931,8 @@ void ClipSelectionActivity::drawToolbar() const {
   if (!themedToolbar() || wordCount == 0 || rangeStart < 0 || !mappedInput.hasTouch() || touchDragSelecting) return;
   const BaseTheme::SelectionTool tools[3] = {
       {tr(STR_LOOKUP), BaseTheme::SelectionIcon::Lookup, toolEnabled(0)},
-      {tr(STR_ADD_CLIPPING), BaseTheme::SelectionIcon::Clip, toolEnabled(1)},
-      {tr(STR_ADD_BOOKMARK), BaseTheme::SelectionIcon::Bookmark, toolEnabled(2)},
+      {tr(STR_CLIP), BaseTheme::SelectionIcon::Clip, toolEnabled(1)},
+      {tr(STR_BOOKMARK_OPTION), BaseTheme::SelectionIcon::Bookmark, toolEnabled(2)},
   };
   GUI.drawSelectionToolbar(renderer, toolbarAtTop(), tools, 3);
 }

@@ -10,6 +10,7 @@
 #include "CrossPointSettings.h"
 #include "I18nKeys.h"
 #include "MappedInputManager.h"
+#include "components/RadioNote.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
 
@@ -366,6 +367,7 @@ void BleSettingsActivity::buildScreen(UiScreen& screen) {
 
   if (themed) {
     setThemedListMargins(renderer, screen);
+    screen.takeBottom(static_cast<int16_t>(radioNoteHeight(renderer, tr(STR_BT_RADIO_NOTE))));  // drawFooter()
   } else {
     screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
                                                   static_cast<int16_t>(metrics.buttonHintsHeight), 0});
@@ -380,4 +382,13 @@ void BleSettingsActivity::buildScreen(UiScreen& screen) {
   props.count = static_cast<uint16_t>(rows.size());
   syncListViewport(screen, props);
   drawRows(screen, props, themed);
+}
+
+void BleSettingsActivity::drawFooter() {
+  if (GUI.hasRowList()) {
+    const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, false, false);
+    const int height = radioNoteHeight(renderer, tr(STR_BT_RADIO_NOTE));
+    drawRadioNote(renderer, Rect{safe.x, safe.y + safe.height - height, safe.width, height}, tr(STR_BT_RADIO_NOTE));
+  }
+  UiListActivity::drawFooter();
 }

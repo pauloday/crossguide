@@ -19,6 +19,7 @@ class AudioRowsActivity : public UiListActivity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
 
  protected:
   AudioRowsActivity(const char* name, GfxRenderer& renderer, MappedInputManager& mappedInput)
@@ -44,8 +45,12 @@ class AudioRowsActivity : public UiListActivity {
   virtual void fillRow(int index, Row& row) = 0;
   // Something of the player's changed that rows may show (another song, play / pause).
   virtual void playerChanged() {}
+  // From metrics.topPadding down.
+  virtual int headerHeight() const;
   // Space at the foot under the now-playing bar (the audio home's segmented control).
   virtual int bottomBand() const { return 0; }
+  // The now-playing bar at the foot while something is loaded.
+  virtual bool hasNowBar() const { return true; }
   // Drawn in the list's place when there are no rows.
   virtual void drawEmpty(const Rect& area) {}
   virtual void drawBottomBand(const Rect& area) {}
