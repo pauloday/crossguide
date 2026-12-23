@@ -115,6 +115,7 @@ struct Shared {
   bool pauseCmd = false;
   bool resumeCmd = false;
   bool stopCmd = false;
+  bool releaseCmd = false;  // cleared by the decode task when done
   bool seekCmd = false;
   uint32_t seekMs = 0;
   bool speedCmd = false;
@@ -362,6 +363,7 @@ void handleCommands(Decode& d) {
     cmd.pauseCmd = g_shared.pauseCmd;
     cmd.resumeCmd = g_shared.resumeCmd;
     cmd.stopCmd = g_shared.stopCmd;
+    cmd.releaseCmd = g_shared.releaseCmd;
     cmd.seekCmd = g_shared.seekCmd;
     cmd.seekMs = g_shared.seekMs;
     cmd.speedCmd = g_shared.speedCmd;
@@ -378,13 +380,16 @@ void handleCommands(Decode& d) {
     d.next[0] = '\0';
     d.running = false;
     resetTable(out.bytesPlayed(), 0, d.serial);
+    if (cmd.releaseCmd) out.releaseRing();
     {
       SpinLock::Guard guard(g_lock);
       g_shared.loaded = false;
       g_shared.ended = false;
       g_shared.inputDone = true;
+      if (cmd.releaseCmd) g_shared.releaseCmd = false;
     }
-    log::line("stop");  // after the lock: logging inside it runs with interrupts off
+    // after the lock: logging inside it runs with interrupts off
+    log::line(cmd.releaseCmd ? "stop, memory for sound given back" : "stop");
   }
   if (cmd.playCmd) {
     out.flushRing();
@@ -408,7 +413,11 @@ void handleCommands(Decode& d) {
       vTaskDelay(pdMS_TO_TICKS(20));
 #endif
     }
-    if (!openFile(d, cmd.playPath, cmd.playStartMs)) {
+    if (!out.allocRing()) {
+      setError("no memory");
+      d.inputDone = true;
+      d.running = false;
+    } else if (!openFile(d, cmd.playPath, cmd.playStartMs)) {
       setError("cannot open");
       d.inputDone = true;
       d.running = false;
@@ -561,14 +570,16 @@ void Engine::begin() {
   // Core 0 (the main loop and the display run on core 1). The decoders keep
   // their large scratch on the heap; 16 KB covers the rest.
   // c.9.2: on the earbuds route the stack lives in PSRAM: the radio needs the
-  // internal RAM (the task makes no flash or NVS calls). USB-C: as before.
+  // internal RAM (the task makes no flash or NVS calls). On the speaker route
+  // too, for the voice recorder. USB-C: as before.
   BaseType_t ok = pdFAIL;
   const bool earbuds = Output::get().route() == OutputRoute::LeAudio;
-  if (earbuds)
+  const bool inPsram = Output::get().route() != OutputRoute::Usb;
+  if (inPsram)
     ok = xTaskCreatePinnedToCoreWithCaps(decodeTask, "audio_dec", 16384, nullptr, 4, nullptr, 0,
                                          MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (ok != pdPASS) xTaskCreatePinnedToCore(decodeTask, "audio_dec", 16384, nullptr, 4, nullptr, 0);
-  g_decStackPsram = earbuds && ok == pdPASS;
+  g_decStackPsram = inPsram && ok == pdPASS;
   if (earbuds) {
     log::line("decoder task stack in %s", ok == pdPASS ? "PSRAM" : "internal RAM (no PSRAM free)");
     log::line("earbuds route on: internal RAM free %u, largest %u",
@@ -635,6 +646,29 @@ void Engine::stop() {
   g_shared.playCmd = false;
   g_shared.wantRunning = false;
   g_shared.loaded = false;
+}
+
+void Engine::release() {
+  if (!g_begun || !g_dec) {
+    Output::get().releaseRing();
+    return;
+  }
+  {
+    SpinLock::Guard guard(g_lock);
+    g_shared.releaseCmd = true;  // before the stop that carries it out
+  }
+  stop();
+  for (;;) {
+    {
+      SpinLock::Guard guard(g_lock);
+      if (!g_shared.releaseCmd) return;
+    }
+#ifdef SIMULATOR
+    pump();
+#else
+    delay(5);
+#endif
+  }
 }
 
 void Engine::seek(const uint32_t ms) {

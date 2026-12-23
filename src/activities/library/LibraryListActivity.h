@@ -10,6 +10,7 @@
 
 #include "RecentBooksStore.h"
 #include "activities/UiTabListActivity.h"
+#include "components/FloatingButton.h"
 #include "components/OptionPopup.h"
 
 // One Library screen: every indexed book on the card shown by recency, title,
@@ -36,14 +37,19 @@ class LibraryListActivity final : public UiTabListActivity {
 
   void onEnter() override;
   NavTabBar::Tab navTab() const override { return NavTabBar::Tab::Library; }
-  // Kaft: this screen is the home screen, so the home gesture leaves it alone.
-  bool isHomeActivity() const override;
+  navstrip::Place place() const override { return navstrip::Place::Books; }
+  // Kaft: with nothing opened yet there is nowhere to go back to.
+  bool handleHomeGesture() override;
   void setCleanInitialRefresh(bool clean) { cleanNextRefresh = clean; }
   void onExit() override;
   void loop() override;
   void requestUpdate(bool immediate = false) override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
 
  protected:
+  std::string rowKey(int index) const override;
   // --- UiListActivity / UiTabListActivity contract ---------------------------
   int listCount() const override;
   void buildScreen(UiScreen& screen) override;
@@ -163,7 +169,7 @@ class LibraryListActivity final : public UiTabListActivity {
   // Direction-space translation of the matched rows. Call on sort toggles.
   void refreshOverlap();
 
-  library::LibraryIndexFile index;
+  mutable library::LibraryIndexFile index;  // reading a row moves its place in the file
   // Takes the render lock: do not call while holding it.
   void closeIndex();
   int activeTabIndex = 0;
@@ -279,12 +285,11 @@ class LibraryListActivity final : public UiTabListActivity {
   static std::vector<std::string> failedShelfCovers;
   void cycleReading(int step);
   void openFrontBook();
-  bool pathForRow(int entry, std::string& path);
+  bool pathForRow(int entry, std::string& path) const;
   void openBookSheet(int entry);
   void openFrontBookSheet();
   void showBookSheet(const std::string& path, const std::string& title, const std::string& author);
   void openBookDetails(const std::string& title, const std::string& author, const std::string& path);
-  void openFrontlight();
   bool handleKaftInput();
   bool handleKaftButtons();
   void navigateKaftRows();
@@ -304,6 +309,7 @@ class LibraryListActivity final : public UiTabListActivity {
   // Hit rects of the Kaft title row, bottom band and shelf (render writes,
   // loop reads, under RenderLock).
   BaseTheme::LibraryHeaderLayout libraryHits;
+  FloatingButton addButton;
   BaseTheme::SegmentedHeaderLayout footerHits;
   BaseTheme::ReadingShelfLayout shelfHits;
 };

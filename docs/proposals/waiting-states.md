@@ -359,8 +359,7 @@ then has real progress to show.
 
 ## Appendix: code pointers
 
-- Pill drawing: `src/components/themes/BaseTheme.cpp:787` (`drawPopup`),
-  `:816` (`fillPopupProgress`). Kaft doesn't override it.
+- Pill drawing: `src/components/themes/BaseTheme.cpp` (`drawPopup`). Kaft doesn't override it.
 - Reader build rules: `src/activities/reader/EpubReaderActivity.h:213-215`
   (`BUILD_POPUP_PAGE_THRESHOLD` 20 pages, `BUILD_POPUP_BYTE_THRESHOLD` 96 KB,
   `BUILD_POPUP_DEADLINE_MS` 1000). The deadline already shows the pill only

@@ -78,6 +78,9 @@ struct RadioHooks {
 };
 extern RadioHooks radioHooks;
 
+// Called before sound starts, so that others can give memory back for it. May be null.
+extern void (*beforeSoundHook)();
+
 // A podcast episode to play (Podcasts app): its downloaded file and what the screens show of it.
 struct EpisodeToPlay {
   char path[256] = {};
@@ -107,7 +110,8 @@ class Player {
   // Turns the output on (once: the USB host, or the earbuds' feeder and
   // encoder on the Bluetooth route) and starts the decode task. Called when
   // playback starts. False without an output stack.
-  bool ensureOutput();
+  // `note`: a voice note, which plays on the reader's speaker unless headphones are connected.
+  bool ensureOutput(bool note = false);
   // When an audio app opens: the saved route is chosen and the earbuds route
   // is started; the wired USB host is NOT (5i: it starts with the first play).
   void prepareOutput();
@@ -124,6 +128,9 @@ class Player {
   void pause();
   void resume();
   void stop();
+  // For work that needs a lot of memory. What is paused stops (its place is kept) and the memory for sound, 1.5 MB, is
+  // given back until the next play. False while something plays.
+  bool releaseMemory();
   // Books: chapter; music: song. Back restarts the item when more than 3 s in.
   void skip(int direction);
   void jump(int seconds);
@@ -205,12 +212,21 @@ class Player {
   // Saves the book position (pause, sleep, close).
   void saveNow();
 
+  // --- After a start ---
+  // Loads what was paused when the reader was turned off, still paused. No output or decoder starts: resume() does
+  // that, as after a change of output. False when it cannot be read any more.
+  bool holdBook(const char* bookPath);
+  bool holdEpisode(const EpisodeToPlay& episode, uint32_t positionMs);
+  bool holdSongs(const SongIds& ids, int position, uint32_t positionMs, bool shuffle);
+
  private:
   Player() = default;
   void startFile(int file, uint32_t positionMs, bool paused);
   void startSong(int queuePos, uint32_t positionMs, bool paused);
   void startEpisode(uint32_t positionMs, bool paused);
   void noteRecent();
+  bool held(uint32_t positionMs);
+  bool holding_ = false;  // in one of the hold calls
   void queueNext();
   void onEngine();
   void applyStartingVolume(Source s);
@@ -250,6 +266,7 @@ class Player {
   bool leWaiting_ = false;
   uint32_t leAutoSeen_ = 0;
   void leWaitMark();  // remember the link's count now (at a start, and when the earbuds go)
+  void switchRoute(OutputRoute route);
   void leWaitArm();   // wait from here on (earbuds route, a book or music)
   // Books
   BookMeta* book_ = nullptr;

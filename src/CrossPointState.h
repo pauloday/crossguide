@@ -11,6 +11,9 @@ class CrossPointState : public PersistableStore<CrossPointState> {
   friend class PersistableStore<CrossPointState>;
 
  public:
+  // What the reader opens to (ActivityManager::goHome).
+  enum class Content : uint8_t { None, Book, Map, Wiki, Audio };
+
   static constexpr uint8_t SLEEP_AVOID_REPEAT_LOOKBACK = 5;
 
   std::string openEpubPath;
@@ -21,6 +24,12 @@ class CrossPointState : public PersistableStore<CrossPointState> {
   uint8_t readerActivityLoadCount = 0;
   bool lastSleepFromReader = false;
   bool showBootScreen = true;
+  Content lastContent = Content::None;  // the last one viewed
+  Content lastRead = Content::None;     // the same without audio: where the audio screen goes back to
+  uint8_t audioTab = 0;
+
+  // Notes what is on screen now, and saves it when it changed.
+  void viewing(Content content);
 
   static const char* getFilePath() { return "/.crosspoint/state.json"; }
   void toJson(JsonDocument& doc) const;

@@ -19,8 +19,8 @@ Most e-reader software copies older e-reader software. Crossguide questions each
 convention instead. The rule behind every choice: **if a screen, setting or
 control does not help someone read, it should not be there.**
 
-- **Your books are the home screen.** The device opens on the book you are
-  reading, cover in front. No separate home screen, no tab bar.
+- **No home screen.** The device opens on what you last read or viewed. The way
+  to other parts is the icon strip, in the menu over a book, map or wiki article.
 - **Made for touch.** Every tappable control is at least 40 design px tall
   (`KaftMetrics::MIN_TOUCH_HEIGHT`). Sheets close with a tap outside, Back, or
   a swipe down; there is no Cancel row. The selection cursor stays hidden
@@ -129,9 +129,11 @@ change. Read the entry for the area you are changing. In short:
   [translation workflow](generated-files-cache.md#translation-workflow).
 - Fonts: `src/SdCardFontSystem.cpp` loads Allo and card fonts through
   FreeType (`lib/EpdFont/TtfEpdFont.cpp`).
-- FreeInk SDK: the `freeink-sdk` submodule points at a Crossguide fork of the SDK.
-  SDK changes go to that fork first, then the submodule pointer is committed
-  here. A fork of Crossguide needs its own SDK fork to change SDK code.
+- FreeInk SDK: the `freeink-sdk` submodule points at a fork of the SDK that this
+  repository cannot push to. Changes on top of it are in
+  `patches/freeink-sdk.patch`, which `scripts/patch_freeink_sdk.py` applies before
+  each build. After changing SDK code, write the patch again: `git -C freeink-sdk
+  add -N . && git -C freeink-sdk diff > patches/freeink-sdk.patch`.
 - Version: Crossguide's own number is `[crossguide] version` in `platformio.ini`;
   `[crosspoint] version` stays the upstream number.
 

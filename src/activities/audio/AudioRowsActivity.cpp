@@ -43,7 +43,7 @@ void AudioRowsActivity::onEnter() {
   audio::NowPlaying np;
   audio::Player::get().snapshot(np);
   playerFace_ = faceOf(np);
-  barShown_ = audio::Player::get().active();
+  barShown_ = hasNowBar() && audio::Player::get().active();
 }
 
 void AudioRowsActivity::onExit() {
@@ -81,10 +81,12 @@ BaseTheme::ListRowSpec::Cover AudioRowsActivity::rowCover(const int index, const
 
 int AudioRowsActivity::nowBarHeight() const { return barShown_ ? designToLogical(renderer, BAR_HEIGHT) : 0; }
 
+int AudioRowsActivity::headerHeight() const { return UITheme::getInstance().getMetrics().headerHeight; }
+
 Rect AudioRowsActivity::listArea() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
-  const int top = metrics.topPadding + metrics.headerHeight;
+  const int top = metrics.topPadding + headerHeight();
   int bottom = content.y + content.height - bottomBand() - nowBarHeight();
   if (!mappedInput.hasTouch()) bottom -= metrics.buttonHintsHeight;
   return Rect{content.x, top, content.width, std::max(0, bottom - top)};
@@ -203,7 +205,16 @@ bool AudioRowsActivity::handleCustomInput() {
   return handleTap(x, y);
 }
 
+// The rows that open the player also start something in it: only the player is opened again.
+bool AudioRowsActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  if (child != "AudioPlayer") return UiListActivity::repeat(step, child);
+  if (!audio::Player::get().active()) return false;
+  openPlayer();
+  return true;
+}
+
 void AudioRowsActivity::openPlayer() {
+  if (!stepNoted()) noteStep({screenstate::Step::Kind::Action, 0, {}});
   app.clearTapFlash();
   auto player = makeUniqueNoThrow<AudioPlayerActivity>(renderer, mappedInput);
   if (!player) {
@@ -220,7 +231,7 @@ void AudioRowsActivity::openPlayer() {
 void AudioRowsActivity::loop() {
   work();
   audio::Player& player = audio::Player::get();
-  const bool active = player.active();
+  const bool active = hasNowBar() && player.active();
   if (player.version() != playerVersion_ || active != barShown_) {
     playerVersion_ = player.version();
     audio::NowPlaying np;

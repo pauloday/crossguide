@@ -132,10 +132,53 @@ bool UiListActivity::handleSwipeDeleteInput() {
 void UiListActivity::onRowAction(const fui::ActionEvent& event) {
   activeNav().selected = event.value;
   if (event.longPress) {
-    onRowLongPress(event.value);
+    longPressRow(event.value);
     return;
   }
-  activateIndex(event.value);
+  activateRow(event.value);
+}
+
+void UiListActivity::activateRow(const int index) {
+  noteStep({screenstate::Step::Kind::Row, index, rowKey(index)});
+  activateIndex(index);
+}
+
+void UiListActivity::longPressRow(const int index) {
+  noteStep({screenstate::Step::Kind::LongPress, index, rowKey(index)});
+  onRowLongPress(index);
+}
+
+bool UiListActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  using Kind = screenstate::Step::Kind;
+  if (step.kind != Kind::Row && step.kind != Kind::LongPress) return Activity::repeat(step, child);
+  if (step.index < 0 || step.index >= listCount() || rowKey(step.index) != step.what) return false;
+  if (step.kind == Kind::Row) {
+    activateIndex(step.index);
+  } else {
+    onRowLongPress(step.index);
+  }
+  return true;
+}
+
+void UiListActivity::saveNav(const fui::ListNav& nav, const JsonArray out) {
+  out.add(static_cast<int>(nav.selected));
+  out.add(static_cast<int>(nav.top));
+}
+
+void UiListActivity::restoreNav(fui::ListNav& nav, const JsonArrayConst in) {
+  if (in.isNull()) return;
+  nav.reset();
+  nav.selected = std::max(0, in[0] | 0);
+  nav.top = std::max(0, in[1] | 0);
+  nav.followOnBuild = false;  // the list may have been scrolled away from the selection
+}
+
+void UiListActivity::saveState(const JsonObject state) const { saveNav(nav, state["nav"].to<JsonArray>()); }
+
+bool UiListActivity::restoreState(const JsonObjectConst state) {
+  RenderLock lock(*this);
+  restoreNav(nav, state["nav"]);
+  return true;
 }
 
 bool UiListActivity::handleButtons() {
@@ -145,7 +188,7 @@ bool UiListActivity::handleButtons() {
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     const int selected = activeNav().selected;
-    if (selected >= 0 && selected < listCount()) activateIndex(selected);
+    if (selected >= 0 && selected < listCount()) activateRow(selected);
     return true;
   }
   return false;
@@ -276,6 +319,8 @@ void UiListActivity::drawRows(UiScreen& screen, const fui::ListProps& props, con
   options.trailingIcon = [this](const int index) { return rowTrailingIcon(index); };
   options.muted = [this](const int index) { return rowMuted(index); };
   options.valueMedium = [this](const int index) { return rowValueMedium(index); };
+  options.child = [this](const int index) { return rowChild(index); };
+  if (hasRowMarks()) options.mark = [this](const int index) { return rowMark(index); };
   options.cover = [this](const int index, const char*& path) { return rowCover(index, path); };
   options.squareCovers = squareCovers();
   options.lastDivider = lastRowDivider();

@@ -138,6 +138,8 @@ class HalGPIO {
   void suppressTouchContact();
   void discardBufferedTouch() { inputMgr.discardBufferedTouch(); }
   uint32_t touchFrameTime() const { return inputMgr.touchFrameTime(); }
+  // Each finger as it lands, for typing; see InputManager::takeTouchContact().
+  bool takeTouchContact(float& nx, float& ny) { return inputMgr.takeTouchContact(nx, ny); }
   unsigned long lastTouchHeldMs() const;
   bool wasSwipe(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const;
   // Two-finger pinch on release: scale < 1 pinched in, > 1 spread apart.

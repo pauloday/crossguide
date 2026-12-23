@@ -15,6 +15,18 @@ class EpubReaderPercentSelectionActivity final : public Activity, private UiAppH
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  void saveState(JsonObject state) const override {
+    state["percent"] = percent;
+    state["typed"] = hasTyped;
+    state["focus"] = keypadFocus;
+  }
+  bool restoreState(JsonObjectConst state) override {
+    RenderLock lock;
+    percent = state["percent"] | percent;
+    hasTyped = state["typed"] | false;
+    keypadFocus = state["focus"] | keypadFocus;
+    return true;
+  }
 
  private:
   static void percentScreen(UiScreen& screen, void* user);

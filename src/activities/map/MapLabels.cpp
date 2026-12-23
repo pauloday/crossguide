@@ -552,6 +552,7 @@ void MapLabels::draw(IMapCanvas& canvas, MapLabelScratch& scratch, const MapStyl
       if (canvas.areaReserved(knock.x, knock.y, knock.w, knock.h)) return false;
       const Box spaced = inflate(knock, style.placeLabelGapPx);
       if (scratch.taken.anySet(spaced.x, spaced.y, spaced.w, spaced.h)) return false;
+      if (scratch.marks.anySet(knock.x, knock.y, knock.w, knock.h)) return false;
       int routeCells = 0, totalCells = 0;
       scratch.route.coverage(knock.x, knock.y, knock.w, knock.h, routeCells, totalCells);
       return !(totalCells > 0 && 100 * routeCells > style.placeLabelRouteOverlapPct * totalCells);
@@ -609,6 +610,7 @@ void MapLabels::draw(IMapCanvas& canvas, MapLabelScratch& scratch, const MapStyl
       // a reason to refuse a name that reaches the edge of the screen.
       const Box spaced = inflate(knockout, style.placeLabelGapPx);
       if (scratch.taken.anySet(spaced.x, spaced.y, spaced.w, spaced.h)) continue;
+      if (scratch.marks.anySet(knockout.x, knockout.y, knockout.w, knockout.h)) continue;
 
       int routeCells = 0, totalCells = 0;
       scratch.route.coverage(knockout.x, knockout.y, knockout.w, knockout.h, routeCells, totalCells);
@@ -698,6 +700,23 @@ void MapLabels::draw(IMapCanvas& canvas, MapLabelScratch& scratch, const MapStyl
 // to clear, no per-cell quota, and the occupancy test has to be taken over the
 // ROTATED extent.
 
+namespace {
+// Is there a place icon under a name `width` long and `height` high, centred on (x, y) and running along
+// (rightX, rightY) / 1024?
+bool marksOnLine(const MapOccupancyGrid& marks, const int x, const int y, const int rightX, const int rightY,
+                 const int width, const int height) {
+  const int side = height * 3 / 4;  // the letters, without the space above and below
+  const int steps = width / MapOccupancyGrid::kCellPx + 1;
+  for (int i = 0; i <= steps; ++i) {
+    const int along = width * i / steps - width / 2;
+    if (marks.anySet(x + along * rightX / 1024 - side / 2, y + along * rightY / 1024 - side / 2, side, side)) {
+      return true;
+    }
+  }
+  return false;
+}
+}  // namespace
+
 void MapLabels::offerRoadLabel(MapLabelScratch& scratch, const MapRoadLabelRef& label) {
   if (label.name == nullptr || label.name[0] == '\0') return;
   // A street whose anchor is off the panel cannot be named -- drawRoadLabels()
@@ -707,6 +726,18 @@ void MapLabels::offerRoadLabel(MapLabelScratch& scratch, const MapRoadLabelRef& 
   // back to horizontal: a name lying across its own street rather than along
   // it. Refuse it here instead, where it costs nothing.
   if (label.dx == 0 && label.dy == 0) return;
+
+  // Under a place icon: leave the street to its next anchor, which may be clear. The size is a guess, about the
+  // average letter; drawRoadLabels() measures the name and tests again.
+  constexpr int LETTER_W = 14;
+  constexpr int LETTER_H = 28;
+  int letters = 0;
+  for (const char* c = label.name; *c != '\0'; ++c) letters += (*c & 0xC0) != 0x80;
+  const double length = std::hypot(label.dx, label.dy);
+  if (marksOnLine(scratch.marks, label.x, label.y, static_cast<int>(label.dx * 1024 / length),
+                  static_cast<int>(label.dy * 1024 / length), letters * LETTER_W, LETTER_H)) {
+    return;
+  }
 
   // **One name per street per panel.** The builder spaces anchors along a street
   // so that a panel anywhere on it catches one; a street that runs the length of
@@ -849,7 +880,8 @@ void MapLabels::drawRoadLabels(IMapCanvas& canvas, MapLabelScratch& scratch, con
       continue;
     }
 
-    if (scratch.taken.anySet(boxX, boxY, spanW, spanH)) {
+    if (scratch.taken.anySet(boxX, boxY, spanW, spanH) ||
+        marksOnLine(scratch.marks, slot.x, slot.y, rightX, rightY, textW, textH)) {
       ++scratch.dropped;
       continue;
     }

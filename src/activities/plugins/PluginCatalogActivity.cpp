@@ -1541,10 +1541,32 @@ void PluginCatalogActivity::onRowLongPress(const int index) {
   confirmUninstallPlugin(index);
 }
 
+// Only the plugins on the card are there on the next start, not a catalog that was read over Wi-Fi.
+std::string PluginCatalogActivity::rowKey(const int index) const {
+  if (state != State::PLUGIN_PICKER) return "catalog";
+  const int plugin = index - (showPluginHubInstallRow ? 1 : 0);
+  return plugin < 0 ? std::string() : installedPlugins[static_cast<size_t>(plugin)].name;
+}
+
+void PluginCatalogActivity::saveState(const JsonObject state) const {
+  if (this->state == State::PLUGIN_PICKER) {
+    UiListActivity::saveState(state);
+  } else {
+    state["plugin"] = pickerReturnName;
+  }
+}
+
+bool PluginCatalogActivity::restoreState(const JsonObjectConst state) {
+  if (state["plugin"].isNull()) return UiListActivity::restoreState(state);
+  pickerReturnName = state["plugin"] | "";
+  enterPluginPicker();
+  return true;
+}
+
 bool PluginCatalogActivity::handleButtons() {
   if (state == State::PLUGIN_PICKER &&
       mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, PLUGIN_UNINSTALL_HOLD_MS)) {
-    confirmUninstallPlugin(activeNav().selected);
+    if (nav.selected >= 0 && nav.selected < rowCount()) longPressRow(nav.selected);
     return true;
   }
   return UiListActivity::handleButtons();

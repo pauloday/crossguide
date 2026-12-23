@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "PwaReader.h"
+#include "WikiHtml.h"
 
 class ChapterHtmlSlimParser;
 class GfxRenderer;
@@ -31,6 +32,9 @@ class WikiPages {
   // Where a page starts in the text, and the last page so far that starts at or before a place.
   uint32_t position(int page) const;
   int pageAt(uint32_t position) const;
+  // Whether pageAt(position) is final: later pages do not change it once the next one has started.
+  bool isLaidOut(uint32_t position) const { return done() || pageAt(position) + 1 < count(); }
+  const std::vector<wiki::HtmlWriter::Heading>& headings() const { return headings_; }
 
  private:
   struct Entry {
@@ -45,6 +49,7 @@ class WikiPages {
   std::unique_ptr<ChapterHtmlSlimParser> parser_;
   HalFile file_;
   std::vector<Entry> pages_;
+  std::vector<wiki::HtmlWriter::Heading> headings_;
   uint32_t end_ = 0;
   bool failed_ = false;
 };

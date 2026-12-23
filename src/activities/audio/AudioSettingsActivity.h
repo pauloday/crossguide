@@ -2,6 +2,7 @@
 
 #include "AudioRowsActivity.h"
 #include "audio/AudioConfig.h"
+#include "audio/AudioOutput.h"
 #if CROSSFADE_AUDIO_LE
 #include "audio/LeAudioLink.h"
 #endif
@@ -20,13 +21,14 @@ class AudioSettingsActivity final : public AudioRowsActivity {
   void fillRow(int index, Row& row) override;
   void activateIndex(int index) override;
   void onRowLongPress(int index) override { activateIndex(index); }
+  std::string rowKey(int index) const override { return std::to_string(static_cast<int>(items_[index])); }
   const char* headerTitle() const override;
   void work() override;
 
  private:
-  enum class Item : uint8_t { Output, Volume, Device, Find, Forget, System };
+  enum class Item : uint8_t { Output, Volume, Device, Find, Forget };
   void rebuild();
-  void chooseOutput(bool bluetooth);
+  void chooseOutput(audio::OutputRoute route);
   void pickVolume();
 
   static constexpr int MAX = 8;
@@ -54,6 +56,8 @@ class AudioDevicesActivity final : public AudioRowsActivity {
   void onRowLongPress(int index) override { activateIndex(index); }
   const char* headerTitle() const override;
   void drawEmpty(const Rect& area) override;
+  int bottomBand() const override;
+  void drawBottomBand(const Rect& area) override;
   void work() override;
 
  private:

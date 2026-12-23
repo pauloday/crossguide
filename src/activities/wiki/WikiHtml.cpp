@@ -56,6 +56,17 @@ void HtmlWriter::putEscaped(const char* utf8, const size_t length) {
     } else {
       buffer_.append(utf8 + i, n);
     }
+    if (inHeading_) {
+      Heading& heading = headings_.back();
+      const bool space = utf8[i] == ' ' || utf8[i] == '\t' || utf8[i] == '\n';
+      if (heading.title.empty()) heading.position = position_;
+      if (!space) {
+        heading.title.append(utf8 + i, n);
+      } else if (!heading.title.empty()) {
+        heading.title += ' ';
+      }
+    }
+    ++position_;
     i += n;
     if (buffer_.size() >= BUFFER) flush();
   }
@@ -74,6 +85,8 @@ bool HtmlWriter::finish() {
 void HtmlWriter::closeBlock() {
   if (!closeTag_.empty()) put(closeTag_.c_str());
   closeTag_.clear();
+  if (inHeading_ && headings_.back().title.empty()) headings_.pop_back();
+  inHeading_ = false;
 }
 
 void HtmlWriter::closeLists(const int keep) {
@@ -103,6 +116,10 @@ void HtmlWriter::onBlockStart(const BlockInfo& block) {
     const char level = static_cast<char>('1' + std::clamp<int>(block.level, 1, 3));
     put((std::string("<h") + level + ">").c_str());
     closeTag_ = std::string("</h") + level + ">";
+    if (headings_.size() < HEADINGS_MAX) {
+      headings_.push_back(Heading{{}, block.level, position_});
+      inHeading_ = true;
+    }
   } else {
     put("<p>");
     closeTag_ = "</p>";

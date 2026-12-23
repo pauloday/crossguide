@@ -290,9 +290,10 @@ void Output::setRoute(const OutputRoute route) {
       leFlush();
     }
     if (LeLink* link = leLink()) link->disconnect();
-  } else if (started_.load()) {
+  } else if (started()) {
     setRunning(false, 0);
     flushRing();
+    if (old == OutputRoute::Speaker) closeStream();
   }
   route_.store(route);
   {
@@ -308,7 +309,9 @@ void Output::setRoute(const OutputRoute route) {
     leWatchedOnce_ = false;
     leWatch();
   }
-  log::line("output route: %s", route == OutputRoute::LeAudio ? "Bluetooth earbuds" : "USB-C earphones");
+  log::line("output route: %s", route == OutputRoute::LeAudio   ? "Bluetooth earbuds"
+                                : route == OutputRoute::Speaker ? "speaker"
+                                                                : "USB-C earphones");
 }
 
 bool Output::leStart() {

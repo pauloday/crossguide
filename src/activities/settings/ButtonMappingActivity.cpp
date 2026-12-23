@@ -32,11 +32,8 @@ void addAction(std::string& list, const char* label) {
 std::string gestureActions(uint8_t CrossPointSettings::* const* fields) {
   std::string list;
   for (int i = 0; i < 3; ++i) {
-    const uint8_t value = SETTINGS.*fields[i];
-    if (value == static_cast<uint8_t>(HomeButtonAction::Ignore) || value >= static_cast<uint8_t>(HomeButtonAction::Count)) {
-      continue;
-    }
-    addAction(list, I18N.get(home_button::ACTION_LABELS[value]));
+    const auto& choice = home_button::CHOICES[home_button::choiceIndex(fields[i])];
+    if (choice.action != HomeButtonAction::Ignore) addAction(list, I18N.get(choice.label));
   }
   return list.empty() ? std::string(I18N.get(StrId::STR_NONE_OPT)) : list;
 }
@@ -50,8 +47,8 @@ std::string powerActions() {
       if (option.value == stored) addAction(list, I18N.get(option.label));
     }
   };
-  add(SETTINGS.shortPwrBtn, shortPowerButtonOptions());
-  if (CrossPointSettings::hasPowerDoubleClick()) add(SETTINGS.doublePwrBtn, doublePowerButtonOptions());
+  add(SETTINGS.shortPwrBtn, powerButtonOptions());
+  if (CrossPointSettings::hasPowerDoubleClick()) add(SETTINGS.doublePwrBtn, powerButtonOptions());
   return list.empty() ? std::string(I18N.get(StrId::STR_NONE_OPT)) : list;
 }
 

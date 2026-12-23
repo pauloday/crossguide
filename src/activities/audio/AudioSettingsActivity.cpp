@@ -16,6 +16,7 @@
 #include "audio/AudioOutput.h"
 #include "audio/AudioSettings.h"
 #include "audio/ListenRules.h"
+#include "components/RadioNote.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 #if CROSSFADE_AUDIO_LE
@@ -30,11 +31,13 @@ constexpr int VOLUME_COUNT = sizeof(VOLUMES) / sizeof(VOLUMES[0]);
 constexpr uint32_t POLL_MS = 300;
 constexpr uint32_t REDRAW_MS = 1500;
 
-bool bluetoothChosen() { return audio::Output::earbudsFor(audio::settings().output); }
+audio::OutputRoute chosenRoute() { return audio::Output::routeFor(audio::settings().output); }
+bool bluetoothChosen() { return chosenRoute() == audio::OutputRoute::LeAudio; }
 
-bool bothOutputs() {
-  return audio::Output::routeAvailable(audio::OutputRoute::LeAudio) &&
-         audio::Output::routeAvailable(audio::OutputRoute::Usb);
+const char* routeLabel(const audio::OutputRoute route) {
+  return route == audio::OutputRoute::LeAudio   ? tr(STR_AUDIO_BLUETOOTH)
+         : route == audio::OutputRoute::Speaker ? tr(STR_AUDIO_SPEAKER)
+                                                : tr(STR_AUDIO_USB_C);
 }
 
 int volumeIndex() {
@@ -99,7 +102,6 @@ void AudioSettingsActivity::rebuild() {
     if (status.saved) items[n++] = Item::Forget;
   }
 #endif
-  items[n++] = Item::System;
   RenderLock lock(*this);
   std::copy(items, items + n, items_);
   count_ = n;
@@ -109,7 +111,7 @@ void AudioSettingsActivity::fillRow(const int index, Row& row) {
   switch (items_[index]) {
     case Item::Output:
       row.title = tr(STR_AUDIO_OUTPUT);
-      row.value = bluetoothChosen() ? tr(STR_AUDIO_BLUETOOTH) : tr(STR_AUDIO_USB_C);
+      row.value = routeLabel(chosenRoute());
       break;
     case Item::Volume: {
       row.title = tr(STR_AUDIO_STARTING_VOLUME);
@@ -132,21 +134,16 @@ void AudioSettingsActivity::fillRow(const int index, Row& row) {
       row.title = tr(STR_AUDIO_FORGET_DEVICE);
       break;
 #endif
-    case Item::System:
-      row.heading = tr(STR_AUDIO_READER);
-      row.title = tr(STR_AUDIO_ALL_SETTINGS);
-      row.trailing = UIIcon::NextTertiary;
-      break;
     default:
       break;
   }
 }
 
-void AudioSettingsActivity::chooseOutput(const bool bluetooth) {
-  if (bluetooth == bluetoothChosen()) return;
+void AudioSettingsActivity::chooseOutput(const audio::OutputRoute route) {
+  if (route == chosenRoute()) return;
 #if CROSSFADE_AUDIO_LE
   // The USB port has been a host for earphones: only a restart gives back the memory the Bluetooth radio needs.
-  if (bluetooth && audio::Output::get().usbHostStarted()) {
+  if (route == audio::OutputRoute::LeAudio && audio::Output::get().usbHostStarted()) {
     audio::Player::get().pause();
     audio::Player::get().saveNow();
     audio::settings().output = 1;
@@ -155,7 +152,7 @@ void AudioSettingsActivity::chooseOutput(const bool bluetooth) {
     return;
   }
 #endif
-  audio::Player::get().setOutputRoute(bluetooth ? audio::OutputRoute::LeAudio : audio::OutputRoute::Usb);
+  audio::Player::get().setOutputRoute(route);
   rebuild();
 }
 
@@ -181,10 +178,20 @@ void AudioSettingsActivity::activateIndex(const int index) {
   app.clearTapFlash();
   switch (items_[index]) {
     case Item::Output: {
-      if (!bothOutputs()) return;
-      const char* options[] = {tr(STR_AUDIO_USB_C), tr(STR_AUDIO_BLUETOOTH)};
-      popup.show(tr(STR_AUDIO_OUTPUT), options, 2, bluetoothChosen() ? 1 : 0, [this](const int i) {
-        if (i >= 0) chooseOutput(i == 1);
+      using audio::OutputRoute;
+      static OutputRoute routes[3];
+      const char* options[3];
+      int count = 0;
+      int current = -1;
+      for (const OutputRoute route : {OutputRoute::Speaker, OutputRoute::Usb, OutputRoute::LeAudio}) {
+        if (!audio::Output::routeAvailable(route)) continue;
+        if (route == chosenRoute()) current = count;
+        routes[count] = route;
+        options[count++] = routeLabel(route);
+      }
+      if (count < 2) return;
+      popup.show(tr(STR_AUDIO_OUTPUT), options, count, current, [this](const int i) {
+        if (i >= 0) chooseOutput(routes[i]);
         requestUpdate();
       });
       break;
@@ -227,9 +234,6 @@ void AudioSettingsActivity::activateIndex(const int index) {
       break;
     }
 #endif
-    case Item::System:
-      activityManager.goToSettings();
-      return;
     default:
       return;
   }
@@ -268,6 +272,10 @@ void AudioDevicesActivity::onExit() {
 }
 
 const char* AudioDevicesActivity::headerTitle() const { return tr(STR_AUDIO_BLUETOOTH); }
+
+int AudioDevicesActivity::bottomBand() const { return radioNoteHeight(renderer, tr(STR_BT_RADIO_NOTE)); }
+
+void AudioDevicesActivity::drawBottomBand(const Rect& area) { drawRadioNote(renderer, area, tr(STR_BT_RADIO_NOTE)); }
 
 // True when the list differs from the one drawn.
 bool AudioDevicesActivity::read() {

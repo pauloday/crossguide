@@ -216,7 +216,7 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
   kaftHitCount = 0;
   for (auto& hit : kaftHits) hit = Rect();
 
-  // Status row, as every Kaft screen has it.
+  // Battery and icon strip, as every Kaft screen has it.
   // At HEADER_STATUS_TOP below the bezel offset, where every other Kaft screen has it.
   const int bandY = BoardConfig::ACTIVE.headerOffsetY + BaseTheme::HEADER_STATUS_TOP;
   GUI.drawHeaderStatusRow(r, fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(bandY),
@@ -239,7 +239,7 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
   // Covers need the portrait layout; a landscape page keeps the message and the button.
   const bool covers = !names.empty() && r.getScreenWidth() < r.getScreenHeight();
   const int coversH = covers ? D(203) : 0;  // 139 cover + 8 + 40 text + 16
-  const int top = D(42) + BoardConfig::ACTIVE.headerOffsetY;  // under the status row, which the bezel offset lowers
+  const int top = D(48) + BoardConfig::ACTIVE.headerOffsetY;  // under the icon strip, which the bezel offset lowers
   // Landscape has no room for the big mark: the two lines alone.
   const bool landscape = r.getScreenWidth() >= r.getScreenHeight();
   GUI.drawEmptyState(r, Rect{content.x, top, content.width, footerY - coversH - top},

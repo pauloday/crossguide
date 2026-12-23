@@ -21,6 +21,8 @@ class IntervalSelectionActivity final : public Activity, private UiAppHost {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+  void saveState(JsonObject state) const override { state["value"] = value; }
+  bool restoreState(JsonObjectConst state) override;
   bool isReaderActivity() const override { return readerActivity; }
 
  private:

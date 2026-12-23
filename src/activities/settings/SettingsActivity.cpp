@@ -64,16 +64,16 @@ namespace {
 SettingsSection sectionFor(const SettingInfo& setting);
 
 bool showOnDevice(const SettingInfo& setting) {
-  if (sectionFor(setting) == SettingsSection::End || home_button::isSetting(setting.valuePtr)) return false;
+  if (sectionFor(setting) == SettingsSection::End) return false;
   if (setting.valuePtr == &CrossPointSettings::fadingFix && !CrossPointSettings::fadingFixSupported()) return false;
   // The reader menu owns the text settings, orientation and tap targets; the
   // control panel owns invert colors. They stay in the shared list so they
   // keep loading, saving and showing on the web settings page.
   if (setting.category == StrId::STR_CAT_READER && setting.inTextSettings) return false;
   if (setting.deviceHidden) return false;
-  // Haptic intensity only matters while haptic feedback is on (the value is kept).
+  // Haptic intensity only matters while something vibrates (the value is kept).
   if (setting.valuePtr == &CrossPointSettings::hapticIntensity &&
-      SETTINGS.vibration == CrossPointSettings::VIBRATION_OFF) {
+      SETTINGS.vibration == CrossPointSettings::VIBRATION_OFF && !SETTINGS.vibrateOnType) {
     return false;
   }
   return true;
@@ -95,17 +95,18 @@ SettingsSection sectionFor(const SettingInfo& setting) {
   return SettingsSection::End;
 }
 
-// Controls rows that Button mapping owns (its own screens), and the haptic pair.
+// Controls rows that Button mapping owns (its own screens), and the haptic rows.
 bool isButtonMappingSetting(const SettingInfo& setting) {
   const auto field = setting.valuePtr;
   const bool power =
       setting.key && (std::strcmp(setting.key, "shortPwrBtn") == 0 || std::strcmp(setting.key, "doublePwrBtn") == 0);
   return power || field == &CrossPointSettings::longPressButtonBehavior || field == &CrossPointSettings::sideButtonLayout ||
-         field == &CrossPointSettings::sideButtonFollowOrientation || shortcut_button::isSetting(field);
+         field == &CrossPointSettings::sideButtonFollowOrientation;
 }
 
 bool isHapticSetting(const SettingInfo& setting) {
-  return setting.valuePtr == &CrossPointSettings::vibration || setting.valuePtr == &CrossPointSettings::hapticIntensity;
+  return setting.valuePtr == &CrossPointSettings::vibration || setting.valuePtr == &CrossPointSettings::vibrateOnType ||
+         setting.valuePtr == &CrossPointSettings::hapticIntensity;
 }
 
 bool isAutoWarmthHour(const SettingInfo& s) {
@@ -271,6 +272,7 @@ void SettingsActivity::rebuildSettings() {
       if (halClock.isAvailable()) addAction(StrId::STR_CLOCK, SettingAction::ClockSettings);
       // The Picco's stock layout has one app slot (partitions_picco.csv), so it cannot update itself.
       if (!BoardConfig::isPicco()) addAction(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
+      addAction(StrId::STR_PLUGINS, SettingAction::Plugins);
       addAction(StrId::STR_ABOUT, SettingAction::About);
       addAction(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
       if (!BoardConfig::isPicco() && !updatesAsButton(mappedInput)) {
@@ -320,13 +322,6 @@ void SettingsActivity::rebuildSettings() {
         default: {
           if (autowarmth::available()) addAction(StrId::STR_AUTO_WARMTH, SettingAction::OpenAutoWarmth);
           addAction(StrId::STR_UI_FONT, SettingAction::OpenUiFont);
-          take(&CrossPointSettings::hideBatteryPercentage, StrId::STR_SHOW_BATTERY);
-          // Shown as "Show battery %": the stored order (hide never / in reader / always) reads
-          // as Always / Hidden in reader / Never.
-          if (!settings.empty() && settings.back().valuePtr == &CrossPointSettings::hideBatteryPercentage) {
-            settings.back().staticEnumValues = {};
-            settings.back().enumValues = {StrId::STR_ALWAYS, StrId::STR_HIDDEN_IN_READER, StrId::STR_NEVER};
-          }
           // sleepScreen is a StaticEnum: the span points at a static table and outlives `all`.
           for (const auto& s : all) {
             if (s.valuePtr == &CrossPointSettings::sleepScreen) sleepScreenLabels_ = s.enumLabels();
@@ -351,6 +346,7 @@ void SettingsActivity::rebuildSettings() {
     case SettingsSection::Controls:
       if (group == SettingsGroup::Haptic) {
         take(&CrossPointSettings::vibration, StrId::STR_HAPTIC_WHEN);
+        take(&CrossPointSettings::vibrateOnType);
         take(&CrossPointSettings::hapticIntensity, StrId::STR_HAPTIC_STRENGTH);
         break;
       }
@@ -385,7 +381,6 @@ void SettingsActivity::rebuildSettings() {
       if (bleturner::status().compiledIn) addAction(StrId::STR_BT_PAGE_TURNER, SettingAction::Bluetooth);
       addAction(StrId::STR_KOREADER_SYNC, SettingAction::KOReaderSync);
       addAction(StrId::STR_OPDS_SERVERS, SettingAction::OPDSBrowser);
-      addAction(StrId::STR_PLUGINS, SettingAction::Plugins);
       break;
 
     case SettingsSection::End:
@@ -1059,10 +1054,12 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) const
       snprintf(buf, sizeof(buf), tr(STR_N_OPTIONS), ButtonMappingActivity::buttonCount());
       return buf;
     case SettingAction::ControlsHaptic: {
-      if (SETTINGS.vibration == CrossPointSettings::VIBRATION_OFF) return tr(STR_STATE_OFF);
+      const bool touchOff = SETTINGS.vibration == CrossPointSettings::VIBRATION_OFF;
+      if (touchOff && !SETTINGS.vibrateOnType) return tr(STR_STATE_OFF);
       static constexpr StrId WHEN[] = {StrId::STR_VIBRATION_TOUCH, StrId::STR_VIBRATION_TOUCH_PAGE};
       static constexpr StrId STRENGTH[] = {StrId::STR_HAPTIC_LOW, StrId::STR_HAPTIC_MEDIUM, StrId::STR_HAPTIC_HIGH};
-      std::string text = I18N.get(WHEN[std::min<uint8_t>(SETTINGS.vibration, 1)]);
+      std::string text =
+          touchOff ? tr(STR_HAPTIC_TYPING_ONLY) : I18N.get(WHEN[std::min<uint8_t>(SETTINGS.vibration, 1)]);
       appendLower(text, I18N.get(STRENGTH[std::min<uint8_t>(SETTINGS.hapticIntensity, 2)]));
       return text;
     }

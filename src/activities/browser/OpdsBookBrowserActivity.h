@@ -24,6 +24,7 @@ class OpdsBookBrowserActivity final : public CatalogActivity {
   explicit OpdsBookBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, OpdsServer server);
 
   void onEnter() override;
+  navstrip::Place place() const override { return navstrip::Place::Books; }
   void onExit() override;
 
  private:

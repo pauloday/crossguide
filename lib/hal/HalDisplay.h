@@ -183,6 +183,10 @@ class HalDisplay {
   void cleanupGrayscaleBuffers(const uint8_t* bwBuffer);
   // The glass shows this frame; drivers that track it draw the next frame from it.
   void setGlassFrame(const uint8_t* bwBuffer);
+#if CROSSPOINT_GRAY_UI
+  // The same for a 16-level image, as displayGray16Image() takes it.
+  void setGlassGray16(const uint8_t* levels) { einkDisplay.setGlassGray16(levels); }
+#endif
 
   void displayGrayBuffer(bool turnOffScreen = false);
 
@@ -190,6 +194,9 @@ class HalDisplay {
   // straight to the controller. Check grayscaleCapabilities(mode).stripUploads
   // with the same grayscale mode used for the planes.
   void writeGrayscalePlaneStrip(bool lsbPlane, const uint8_t* rows, uint16_t yStart, uint16_t numRows);
+
+  // A frame is on its way: power the panel in the background meanwhile. Never blocks.
+  void powerUpSoon() { einkDisplay.powerUpSoon(); }
 
 #if CROSSPOINT_GRAY_UI
   // 16-level image: 4 bpp, 0 = white .. 15 = darkest, left pixel in the high
@@ -199,6 +206,9 @@ class HalDisplay {
   bool displayGray16Image(const uint8_t* levels, bool fast) {
     return einkDisplay.displayGray16Image(levels, true, fast);
   }
+  // For typing: changed pixels go straight to black or white in a few frames.
+  // False when the panel cannot now; nothing was drawn.
+  bool displayGray16Quick(const uint8_t* levels) { return einkDisplay.displayGray16Quick(levels); }
   bool displayGray16ImageAsync(const uint8_t* levels, bool fast) {
     return einkDisplay.displayGray16ImageAsync(levels, true, fast);
   }

@@ -14,6 +14,8 @@ struct ThemedRowOptions {
   std::function<UIIcon(int index)> trailingIcon;  // trailing icon of row `index`
   std::function<bool(int index)> valueMedium;     // row `index` draws its value in Medium
   std::function<bool(int index)> muted;           // row `index` in the secondary gray
+  std::function<bool(int index)> child;           // row `index` belongs to a row above
+  std::function<UIIcon(int index)> mark;          // icon left of the title of row `index`; keeps a column
   // Cover of row `index`; sets `path` to its thumb when it returns Art.
   std::function<BaseTheme::ListRowSpec::Cover(int index, const char*& path)> cover;
   bool squareCovers = false;                      // the covers are square (music, podcasts)

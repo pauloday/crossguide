@@ -6,13 +6,7 @@
 
 namespace {
 
-// The real drawing path since 2026-08-25 (`feat: wire the 24px POI icon set
-// into MapPointMarks for on-panel judgment`): decodes a freeink::Icon's
-// packed 1bpp bits into IMapCanvas draw calls (one drawLine per contiguous
-// black run per row) so drawMarkAt() below can draw kPoiIconByCategory's 24px
-// icons instead of the hand-drawn primitives further down this file. Those
-// primitives (glyphWater() etc.) are now the fallback for an icon-less
-// category only -- see drawMarkAt()'s `if (icon) ... else ...`.
+// Draws the black of an icon, one line per run of pixels in a row.
 void drawIconBitmap(IMapCanvas& canvas, const freeink::Icon& icon, int x, int y) {
   const int stride = (icon.w + 7) / 8;
   for (int row = 0; row < icon.h; ++row) {
@@ -194,6 +188,7 @@ void drawGlyph(IMapCanvas& canvas, uint8_t category, int x, int y, int g) {
     case MapSafetyCategory::Transport:
       glyphTransport(canvas, x, y, g);
       return;
+    case MapSafetyCategory::Shop:  // icon only
     case MapSafetyCategory::Unknown:
       break;
   }
@@ -268,20 +263,13 @@ void drawMarkAt(IMapCanvas& canvas, MapPointKind kind, uint8_t category, uint16_
   // is right -- only the covered tile is invisible.
   if (canvas.areaReserved(left, top, side, side)) return;
 
-  // White under the square first: a mark sitting on a road casing or a
-  // built-up tone is unreadable otherwise, and white is a real operation on
-  // this canvas (IMapCanvas.h). The knock-out is the box's own area only --
-  // no halo beyond it, which would eat the map around every POI.
-  fillRect(canvas, left, top, side, side, MapInk::White);
-
+  // White under the mark first: on a road casing or a built-up tone it is unreadable otherwise.
   if (icon) {
-    // The border is already baked into the icon bitmap -- no separate
-    // rectOutline. Drawn at the icon's own natural size and centred in the
-    // box: for a tiled slot (side == pointClusterCellPx, a couple of pixels
-    // bigger than the 24px icon) this leaves a hairline gap between adjacent
-    // tiles' icons, which is what keeps them from reading as one shape.
+    // A black circle with a white sign; one more pixel of white around it, so it stands out on a dark road.
+    disc(canvas, cx, cy, icon->w + 2, MapInk::White);
     drawIconBitmap(canvas, *icon, cx - icon->w / 2, cy - icon->h / 2);
   } else {
+    fillRect(canvas, left, top, side, side, MapInk::White);
     rectOutline(canvas, left, top, side, side, style.pointBorderPx > 0 ? style.pointBorderPx : 1, MapInk::Black);
     const int glyph = style.pointGlyphPx;
     // drawGlyph() switches on MapSafetyCategory. A landmark draws the empty
@@ -297,7 +285,7 @@ void drawMarkAt(IMapCanvas& canvas, MapPointKind kind, uint8_t category, uint16_
   // One corner flag for "there is a condition attached", top-right, drawn last
   // so it wins over a glyph that reaches the corner. Never for not_potable:
   // that point is not written at all (MapPointMarks.h).
-  const int flag = icon ? 6 : style.pointFlagPx;
+  const int flag = icon ? 8 : style.pointFlagPx;
   if (flag > 0 && flags != 0) {
     const int x1 = left + side - 1;
     triangle(canvas, x1 - flag, top + 1, x1 - 1, top + 1, x1 - 1, top + flag, MapInk::Black);
@@ -345,9 +333,10 @@ struct Cluster {
 // (docs/point-file-spec.md; safety.py's own docstring: "tens of nodes ... per
 // z10 shard"), so a few dozen distinct clusters is the expected ceiling, not
 // a hard limit on how many points can exist -- see the overflow branch in
-// addPoint() for what happens past it. 40 * sizeof(Cluster) is 640 B on the
-// stack, freed when drawAll() returns; no heap.
-constexpr int kMaxClusters = 40;
+// addPoint() for what happens past it. 128 * sizeof(Cluster) is 2.5 KB on the
+// render task's 16 KB stack, freed when drawAll() returns; no heap. It was 40
+// for ExplorInk's smaller panel; a city fills more than that here.
+constexpr int kMaxClusters = 128;
 
 int32_t dist2(int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
   const int64_t dx = x1 - x2;
@@ -415,7 +404,32 @@ bool addPoint(Cluster* clusters, int& count, int32_t radiusPx, int32_t x, int32_
   return true;
 }
 
-void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style) {
+// The room one icon takes in a cluster: at least the icon and its white edge.
+int clusterCell(const MapStyle& style) {
+  const int icon = kPoiIconByCategory[1]->w + 2;
+  return style.pointClusterCellPx > icon ? style.pointClusterCellPx : icon;
+}
+
+// Is there room for a mark `side` wide? Notes it if so. Without `labels` nothing is kept, and every mark has room.
+bool claim(MapLabelScratch* labels, const MapPointKind kind, const uint8_t category, const int side, const int32_t x,
+           const int32_t y) {
+  if (labels == nullptr) return true;
+  MapDrawnMarks& drawn = labels->drawn;
+  const int half = side / 2;
+  for (int i = 0; i < drawn.count; ++i) {
+    const int32_t reach = half + drawn.marks[i].half - 2;  // two circles may touch
+    if (dist2(x, y, drawn.marks[i].x, drawn.marks[i].y) < reach * reach) return false;
+  }
+  if (drawn.count < MapDrawnMarks::MAX) {
+    drawn.marks[drawn.count++] = {static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(half), kind,
+                                  category};
+  }
+  // Names keep off the icons, but a landmark's own name belongs right beside its dot.
+  if (kind == MapPointKind::Safety) labels->marks.markRect(x - half, y - half, side, side);
+  return true;
+}
+
+void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style, MapLabelScratch* labels) {
   uint8_t categories[16];
   int n = 0;
   for (uint8_t cat = 0; cat < 16 && n < 16; ++cat) {
@@ -426,6 +440,7 @@ void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style) {
   const int32_t cx = c.cx();
   const int32_t cy = c.cy();
   if (n == 1) {
+    if (!claim(labels, c.kind, categories[0], marksSide(c.kind, categories[0], style), cx, cy)) return;
     const uint16_t flags = (c.flagMask & (1u << categories[0])) ? kPointFlaggedOnMapMask : 0;
     drawMarkAt(canvas, c.kind, categories[0], flags, marksSide(c.kind, categories[0], style), cx, cy, style);
     return;
@@ -436,7 +451,7 @@ void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style) {
   // rather than drop a category off the map.
   int side = 1;
   while (side * side < n) ++side;
-  const int cell = style.pointClusterCellPx;
+  const int cell = clusterCell(style);
   const int32_t originX = cx - (side * cell) / 2;
   const int32_t originY = cy - (side * cell) / 2;
   for (int i = 0; i < n; ++i) {
@@ -444,6 +459,7 @@ void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style) {
     const int col = i % side;
     const int32_t slotCx = originX + col * cell + cell / 2;
     const int32_t slotCy = originY + row * cell + cell / 2;
+    if (!claim(labels, c.kind, categories[i], marksSide(c.kind, categories[i], style), slotCx, slotCy)) continue;
     const uint16_t flags = (c.flagMask & (1u << categories[i])) ? kPointFlaggedOnMapMask : 0;
     drawMarkAt(canvas, c.kind, categories[i], flags, cell, slotCx, slotCy, style);
   }
@@ -454,7 +470,7 @@ void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style) {
 namespace MapPointMarks {
 
 int16_t reachPx(const MapStyle& style) {
-  const int single = style.pointSquarePx / 2 + 1;
+  const int single = clusterCell(style) / 2 + 1;
   if (style.pointClusterRadiusPx == 0) return static_cast<int16_t>(single);
   // Worst case for the query margin: every category a build knows about
   // landed in one cluster, tiled as big as that makes it, merged from as far
@@ -463,7 +479,7 @@ int16_t reachPx(const MapStyle& style) {
   const int widest = kLandmarkCategoryCount > kSafetyCategoryCount ? kLandmarkCategoryCount : kSafetyCategoryCount;
   int side = 1;
   while (side * side < widest) ++side;
-  const int tileHalf = (side * style.pointClusterCellPx) / 2;
+  const int tileHalf = (side * clusterCell(style)) / 2;
   const int reach = style.pointClusterRadiusPx + tileHalf + 1;
   return static_cast<int16_t>(reach > single ? reach : single);
 }
@@ -490,6 +506,18 @@ uint8_t kindMaskFor(const MapStyle& style) {
   uint8_t mask = 0;
   if (style.pointsSafetyEnabled) mask |= 1u << static_cast<uint8_t>(MapPointKind::Safety);
   if (style.pointsLandmarkEnabled) mask |= 1u << static_cast<uint8_t>(MapPointKind::Landmark);
+  return mask;
+}
+
+const freeink::Icon* symbolOf(const uint8_t category) {
+  return category < sizeof(kPoiIconByCategory) / sizeof(kPoiIconByCategory[0]) ? kPoiIconByCategory[category] : nullptr;
+}
+
+uint32_t symbolCategories() {
+  uint32_t mask = 0;
+  for (size_t i = 0; i < sizeof(kPoiIconByCategory) / sizeof(kPoiIconByCategory[0]); ++i) {
+    if (kPoiIconByCategory[i] != nullptr) mask |= 1u << i;
+  }
   return mask;
 }
 
@@ -526,6 +554,7 @@ void offerName(MapLabelScratch* labels, const MapPointRef& point, const MapStyle
 
 void drawAll(IMapCanvas& canvas, IMapPointSource& source, const MapStyle& style, MapLabelScratch* labels, int anchorX,
              int anchorY) {
+  if (labels != nullptr) labels->drawn.count = 0;
   if (style.pointClusterRadiusPx == 0) {
     // Clustering off: exactly today's per-point walk, no scratch buffer.
     MapPointRef point;
@@ -552,8 +581,9 @@ void drawAll(IMapCanvas& canvas, IMapPointSource& source, const MapStyle& style,
       draw(canvas, point, style);
     }
   }
+  // First come, first served: a file gives its most important places first, and zooming in shows the rest.
   for (int i = 0; i < clusterCount; ++i) {
-    drawCluster(canvas, clusters[i], style);
+    drawCluster(canvas, clusters[i], style, labels);
   }
 }
 

@@ -6,11 +6,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "KaftTheme.h"
+#include "UiFontIds.h"
+#include "components/HeaderBackTapTarget.h"
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
-#include "UiFontIds.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -163,15 +165,27 @@ void drawFace(const GfxRenderer& r, const Rect& rc, const int radius, const int 
   }
 }
 
-void addHit(fui::InteractionSink& sink, const Rect& rc, const int overflow, const fui::KeyboardKey& key,
+const MaskArt& toolGlyph(const BaseTheme::KeyboardToolIcon icon) {
+  switch (icon) {
+    case BaseTheme::KeyboardToolIcon::Landscape:
+      return icon_k_landscape;
+    case BaseTheme::KeyboardToolIcon::Portrait:
+      return icon_k_portrait;
+    case BaseTheme::KeyboardToolIcon::Microphone:
+      break;
+  }
+  return icon_k_microphone;
+}
+
+void addHit(fui::InteractionSink& sink, const Rect& rc, const int overflow, const int16_t value, const bool enabled,
             const uint16_t action, const uint16_t inputMask) {
   fui::Interaction hit;
   hit.rect = fui::Rect{static_cast<int16_t>(rc.x), static_cast<int16_t>(rc.y), static_cast<int16_t>(rc.width),
                        static_cast<int16_t>(rc.height + overflow)};
   hit.action = action;
-  hit.value = key.value;
+  hit.value = value;
   hit.inputMask = inputMask;
-  hit.state = key.enabled ? fui::StateNormal : fui::StateDisabled;
+  hit.state = enabled ? fui::StateNormal : fui::StateDisabled;
   sink.addInteraction(hit);
 }
 
@@ -195,8 +209,10 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
   const int border = designToLogical(renderer, BORDER);
   const int columns = columnCount(*spec.layout);
 
-  kaftGrayFill(renderer, pan.x, pan.y, pan.width, pan.height, PANEL_LEVEL);
-  const Grid grid{pan.x + pad, pan.y + pad, pan.width - 2 * pad, rowH, gap, columns};
+  if (!spec.onlyRedraw) kaftGrayFill(renderer, pan.x, pan.y, pan.width, pan.height, PANEL_LEVEL);
+  const bool toolRow = spec.toolCount > 0 && spec.toolArea.width == 0;
+  const int toolTop = pan.y + pad;
+  const Grid grid{pan.x + pad, toolTop + (toolRow ? rowH + gap : 0), pan.width - 2 * pad, rowH, gap, columns};
 
   int flatIndex = 0;
   for (int row = 0; row < spec.layout->rowCount; ++row) {
@@ -209,13 +225,39 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
       const Rect rc = cellRect(grid, row, col, span);
       col += span;
       if (key.kind == fui::KeyKind::Disabled) continue;
+      if (spec.onlyRedraw) {
+        if (std::find(std::begin(spec.redraw), std::end(spec.redraw), key.value) == std::end(spec.redraw)) continue;
+        kaftGrayFill(renderer, rc.x, rc.y, rc.width, rc.height, PANEL_LEVEL);  // the corners
+        drawFace(renderer, rc, radius, border, Look::Paper, false, key.value == spec.flashValue, faceFor(key, spec));
+        continue;
+      }
 
       // Hit first: stateFor() only reports hits already registered this frame.
-      if (spec.mainTouchable) addHit(interactions, rc, overflow, key, spec.keyAction, spec.inputMask);
+      if (spec.mainTouchable)
+        addHit(interactions, rc, overflow, key.value, key.enabled, spec.keyAction, spec.inputMask);
       const fui::State state = interactions.stateFor(spec.keyAction, key.value, fui::StateNormal);
       const bool ink = spec.selectedIndex == flatIndex || (spec.hasInkValue && key.value == spec.inkValue);
       const bool pressed = fui::hasState(state, fui::StateActive) || key.value == spec.flashValue;
       drawFace(renderer, rc, radius, border, Look::Paper, ink, pressed, faceFor(key, spec));
+    }
+  }
+
+  if (spec.onlyRedraw) return;
+
+  if (spec.toolCount > 0) {
+    const Rect& area = spec.toolArea;
+    const Grid toolGrid =
+        toolRow ? Grid{grid.left, toolTop, grid.width, rowH, gap, spec.toolCount}
+                : Grid{area.x, area.y, area.width, area.height, 2 * gap, spec.toolCount};
+    for (int i = 0; i < spec.toolCount; ++i) {
+      const KeyboardTool& tool = spec.tools[i];
+      const Rect rc = cellRect(toolGrid, 0, i, 1);
+      if (spec.mainTouchable) {
+        addHit(interactions, rc, 0, tool.value, true, spec.keyAction, spec.inputMask);
+      }
+      Face face;
+      face.glyph = &toolGlyph(tool.icon);
+      drawFace(renderer, rc, radius, border, toolRow ? Look::Paper : Look::Gray, tool.on, false, face);
     }
   }
 
@@ -234,7 +276,7 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
       col += span;
       Face face;
       face.label = key.label;
-      addHit(interactions, rc, 0, key, spec.keyAction, spec.inputMask);
+      addHit(interactions, rc, 0, key.value, key.enabled, spec.keyAction, spec.inputMask);
       const fui::State state = interactions.stateFor(spec.keyAction, key.value, fui::StateNormal);
       drawFace(renderer, rc, radius, border, Look::Gray, spec.accentSelectedIndex == k,
                fui::hasState(state, fui::StateActive), face);
@@ -255,6 +297,14 @@ void KaftTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect butto
   const int icon = designToLogical(renderer, 24);
   drawMaskArt(renderer, icon_k_clear, KAFT_ICON_SRC, button.x + (button.width - icon) / 2,
               button.y + (button.height - icon) / 2, icon, true);
+}
+
+// The header's back arrow, on its own beside the field.
+void KaftTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) const {
+  const int icon = designToLogical(renderer, 24);
+  drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2,
+              box.y + (box.height - icon) / 2, icon, true);
+  HeaderBackTapTarget::set(box.x, box.y, box.width, box.height);
 }
 
 // Allo Regular 14 in text/secondary, centred in the band above the keys.

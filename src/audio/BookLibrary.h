@@ -165,6 +165,13 @@ bool readBookEntry(const char* bookPath, uint32_t arrival, BookMeta& meta, BookE
 // beside it with its name; its cached description and saved place, and "last book" when it is this one. The
 // caller stops the player first when the book is open in it. True when the book's files are gone.
 bool deleteBook(const char* bookPath);
+// Drops what the library kept of a book: its description and the place in it.
+void forgetBook(const char* bookPath);
+
+// Voice notes play as books do, but are not books: "last book" and "recently played" leave them out.
+constexpr const char* kNotesDir = "/voice-notes";
+bool isNote(const char* path);
+
 // The book listened to last (empty when none).
 bool lastBook(char* out, size_t cap);
 void setLastBook(const char* path);

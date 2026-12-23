@@ -49,10 +49,22 @@ void UiTabListActivity::tabActionTrampoline(const fui::ActionEvent& event, void*
 void UiTabListActivity::onRowAction(const fui::ActionEvent& event) {
   activeNav().selected = event.value + 1;  // ring position, not row index
   if (event.longPress) {
-    onRowLongPress(event.value);
+    longPressRow(event.value);
     return;
   }
-  activateIndex(event.value);
+  activateRow(event.value);
+}
+
+void UiTabListActivity::saveState(const JsonObject state) const {
+  const JsonArray navs = state["navs"].to<JsonArray>();
+  for (const auto& tab : tabNavs) saveNav(tab, navs.add<JsonArray>());
+}
+
+bool UiTabListActivity::restoreState(const JsonObjectConst state) {
+  RenderLock lock(*this);
+  const JsonArrayConst navs = state["navs"];
+  for (size_t i = 0; i < std::min(tabNavs.size(), navs.size()); ++i) restoreNav(tabNavs[i], navs[i]);
+  return true;
 }
 
 void UiTabListActivity::moveRingTo(const int ringIndex) {

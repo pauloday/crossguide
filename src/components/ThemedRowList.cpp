@@ -62,6 +62,9 @@ int drawThemedRowList(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, 
     spec.trailingIcon = options.trailingIcon ? options.trailingIcon(i) : UIIcon::None;
     spec.valueMedium = options.valueMedium && options.valueMedium(i);
     spec.muted = options.muted && options.muted(i);
+    spec.child = options.child && options.child(i);
+    spec.mark = options.mark ? options.mark(i) : UIIcon::None;
+    spec.markColumn = static_cast<bool>(options.mark);
     if (options.cover) spec.cover = options.cover(i, spec.coverPath);
     spec.squareCover = options.squareCovers;
     spec.divider = options.lastDivider || i + 1 < props.count;

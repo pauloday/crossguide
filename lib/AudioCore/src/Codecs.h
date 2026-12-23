@@ -6,4 +6,5 @@ namespace audio {
 Decoder* newMp3Decoder();
 Decoder* newAacDecoder();
 Decoder* newFlacDecoder();
+Decoder* newWavDecoder();
 }  // namespace audio

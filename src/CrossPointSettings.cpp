@@ -16,6 +16,7 @@
 #include "I18nKeys.h"
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
+#include "HomeButtonSettings.h"
 #include "SettingsList.h"
 #include "fontIds.h"
 #include "util/ParagraphIndentMigration.h"
@@ -129,6 +130,10 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["longPressMenuFunction"] = longPressMenuFunction;
   doc["shortPwrBtn"] = shortPwrBtn;
   doc["doublePwrBtn"] = doublePwrBtn;
+  for (size_t i = 0; i < std::size(home_button::FIELDS); ++i) {
+    if (BoardConfig::hasHomeKey()) doc[home_button::KEYS[i]] = this->*home_button::FIELDS[i];
+    if (BoardConfig::isMetalioEInk4Plus()) doc[shortcut_button::KEYS[i]] = this->*shortcut_button::FIELDS[i];
+  }
 
   // Language -- managed by Settings > System > Language, not in SettingsList.
   // Stored as ISO code string ("EN", "DE", ...) for stability across enum reorders.
@@ -140,7 +145,46 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
     doc["keyboardLayouts"] = keyboardLayouts;
   }
 
+  doc["sleepKeepsPage"] = true;
+
   bleturner::writeJson(ble, doc);
+}
+
+bool CrossPointSettings::simplifyButtonActions() {
+  bool changed = false;
+  const auto move = [&changed](uint8_t& field, const uint8_t value) {
+    changed = changed || field != value;
+    field = value;
+  };
+  for (const auto* const fields : {home_button::FIELDS, shortcut_button::FIELDS}) {
+    for (size_t i = 0; i < std::size(home_button::FIELDS); ++i) {
+      uint8_t& field = this->*fields[i];
+      const auto action = offeredAction(static_cast<HomeButtonAction>(field));
+      // The reader menu on a long press repeats a tap that already opens the menu.
+      const bool repeats = field == static_cast<uint8_t>(HomeButtonAction::ReaderMenu) && i > 0 &&
+                           this->*fields[0] == static_cast<uint8_t>(action);
+      move(field, static_cast<uint8_t>(repeats ? HomeButtonAction::Ignore : action));
+    }
+  }
+  for (uint8_t* const field : {&shortPwrBtn, &doublePwrBtn}) {
+    switch (*field) {
+      case PAGE_TURN:
+      case PWR_CONFIRM:
+        move(*field, PWR_BOOK_OR_PAGE);
+        break;
+      case PWR_READER_MENU:
+        if (powerOpensReaderMenu()) break;
+        [[fallthrough]];
+      case FOOTNOTES:
+      case CREATE_CLIPPING:
+      case PWR_SYNC:
+        move(*field, IGNORE);
+        break;
+      default:
+        break;
+    }
+  }
+  return changed;
 }
 
 bool CrossPointSettings::fromJson(JsonVariantConst doc) {
@@ -217,6 +261,20 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     needsResave = true;
   }
 
+#if FREEINK_CAP_HAPTIC
+  // Keyboard keys used to follow the touch vibration: older files keep what they had.
+  if (doc["vibrateOnType"].isNull()) {
+    vibrateOnType = vibration != VIBRATION_OFF;
+    needsResave = true;
+  }
+#endif
+
+  // Keeping the page became the sleep screen of choice: older files change once. A picture of one's own stays.
+  if (doc["sleepKeepsPage"].isNull()) {
+    if (sleepScreen != CUSTOM && sleepScreen != TRANSPARENT_CUSTOM) sleepScreen = QUICK_RESUME;
+    needsResave = true;
+  }
+
   // Plugin System did not exist in older settings files. Preserve the behavior
   // of users who already have SD plugins installed, while keeping the new
   // default disabled on clean installs.
@@ -290,6 +348,13 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
                                      : (doc["doubleClickPwrLight"] | (uint8_t)1) ? (uint8_t)PWR_FRONTLIGHT
                                                                                  : (uint8_t)IGNORE;
   doublePwrBtn = clamp(doc["doublePwrBtn"] | legacyDoublePwrBtn, (uint8_t)SHORT_PWRBTN_COUNT, defaultDoublePwrBtn());
+  for (size_t i = 0; i < std::size(home_button::FIELDS); ++i) {
+    const auto load = [&](const char* const key, uint8_t CrossPointSettings::* const field) {
+      s.*field = clamp(doc[key] | s.*field, static_cast<uint8_t>(HomeButtonAction::Count), s.*field);
+    };
+    load(home_button::KEYS[i], home_button::FIELDS[i]);
+    load(shortcut_button::KEYS[i], shortcut_button::FIELDS[i]);
+  }
   if (BoardConfig::hasHomeKey() && doc["homeButtonLongPressAction"].isNull() &&
       !doc["longPressMenuFunction"].isNull()) {
     static constexpr HomeButtonAction LEGACY[] = {HomeButtonAction::Sync,       HomeButtonAction::Ignore,
@@ -300,6 +365,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
       needsResave = true;
     }
   }
+  if (s.simplifyButtonActions()) needsResave = true;
 
   // SD card font family name — not in SettingsList, load manually
   const char* sfn = doc["sdFontFamilyName"] | "";
@@ -364,7 +430,6 @@ CrossPointSettings::StatusBarSpec CrossPointSettings::statusBarSpec() const {
   spec.showBookProgressPercent = statusBarBookProgressPercentage != 0;
   spec.titleMode = statusBarTitle;
   spec.showBattery = statusBarBattery != 0;
-  spec.showBatteryPercent = hideBatteryPercentage == HIDE_NEVER;
   spec.clockMode = statusBarClock;
   spec.clock12h = clockFormat == 1;
   spec.progressBarMode = statusBarProgressBar;

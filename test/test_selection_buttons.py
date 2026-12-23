@@ -117,6 +117,7 @@ popup_harness = r"""
 #include <cstddef>
 #include <functional>
 #include <vector>
+namespace screenstate { void noteChoice(int) {} }
 struct RenderLock { ~RenderLock() {} };
 struct Input { bool touch = false, back = false, confirm = false, outsideTap = false;
   bool hasTouch() const { return touch; }

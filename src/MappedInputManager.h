@@ -104,6 +104,10 @@ class MappedInputManager {
   // Immediate press edge for drag handles, without the row-selection dwell.
   bool wasScreenTouchPressed(int& x, int& y) const;
   bool wasScreenTouchDown(int& x, int& y) const;
+  // For typing: takes the next finger that has landed, also while another one is still down. False when
+  // there is none, and always on boards whose touch controller cannot tell; there, use wasScreenTapped().
+  // The lift is still reported as a tap when it was the only finger.
+  bool takeScreenContact(int& x, int& y) const;
   // One-shot long-press from the SDK touch classifier, fired WHILE the finger
   // is still down (stationary contact held past the SDK threshold). Consuming
   // it suppresses the remainder of the contact — its continued hold and its
@@ -196,6 +200,9 @@ class MappedInputManager {
   void rememberTouchHeldTime() const;
   void suppressNextRelease(Button button) const;
 
+#ifdef SIMULATOR
+  mutable bool simContactTaken = false;  // see takeScreenContact()
+#endif
   mutable RemoteButtonInput remoteInput;
   mutable HomeButtonInput homeButtonInput;
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS

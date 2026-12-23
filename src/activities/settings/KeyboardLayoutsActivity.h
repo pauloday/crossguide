@@ -13,6 +13,8 @@ class KeyboardLayoutsActivity final : public UiListActivity {
       : UiListActivity("KeyboardLayouts", renderer, mappedInput) {}
 
   void onEnter() override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
   void onExit() override;
 
  private:

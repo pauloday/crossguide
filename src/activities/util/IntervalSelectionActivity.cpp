@@ -54,6 +54,11 @@ void IntervalSelectionActivity::onEnter() {
   requestUpdate();
 }
 
+bool IntervalSelectionActivity::restoreState(const JsonObjectConst state) {
+  setValue(state["value"] | value);
+  return true;
+}
+
 void IntervalSelectionActivity::adjustValue(const int delta) {
   value = clampedValue(value + delta);
   requestUpdate();

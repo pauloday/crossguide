@@ -133,6 +133,7 @@ class GfxRenderer {
   // One-shot refresh promotion (see promoteNextRefresh). Mutable because
   // Display entry points are const but must consume the flag.
   mutable bool promotedRefreshPending_ = false;
+  bool displayHeld_ = false;
   mutable HalDisplay::RefreshMode promotedRefresh_ = HalDisplay::FAST_REFRESH;
   // Swap in (and clear) the promoted mode, if one is pending.
   HalDisplay::RefreshMode applyPromotedRefresh(HalDisplay::RefreshMode refreshMode) const;
@@ -376,6 +377,9 @@ class GfxRenderer {
   // Fading fix control
   void setFadingFix(const bool enabled) { fadingFix = enabled; }
 
+  // While held, frames are drawn but none reaches the panel. The render lock is held.
+  void holdDisplay(const bool held) { displayHeld_ = held; }
+
   // Screen ops
   int getScreenWidth() const;
   int getScreenHeight() const;
@@ -395,6 +399,12 @@ class GfxRenderer {
   bool scrollSettleDue(unsigned long) const { return false; }
   void markSettleFrame() const {}
 #endif
+  // For typing: the changed pixels go straight to black or white, in fewer scan phases than a normal
+  // frame. True: follow with displayBuffer() when the typing stops; it draws the real grays. False: the
+  // panel has no such frame, or cannot use it now, and this was displayBuffer().
+  bool displayBufferQuick() const;
+  // A frame is about to be drawn (a finger just landed): lets the panel's power come up while it is.
+  void powerUpSoon() const;
   // One-shot: the next displayBuffer(), displayBufferAsync(), or
   // displayGrayscaleBase() call uses `mode`
   // instead of what its caller asked for, then the override clears itself.
@@ -420,6 +430,9 @@ class GfxRenderer {
   HalDisplay::GrayscaleCapabilities grayscaleCapabilities(
       HalDisplay::GrayscaleMode mode = HalDisplay::GrayscaleMode::Overlay) const;
   // Only pixels inside this screen rectangle may have changed since the last display.
+  // The panel already shows the current frame (kept through a restart), so the next one changes
+  // only what differs.
+  void adoptShownFrame() const;
   void displayWindow(int x, int y, int width, int height) const;
   // Repaint a B/W rectangle over retained gray pixels; false means the caller must use its normal paint.
   bool displayRetainedGrayscaleOverlay(int x, int y, int width, int height, bool restore = false) const;
@@ -686,6 +699,12 @@ class GfxRenderer {
   // The recorded levels still describe the framebuffer (see grayInkCurrent_): a gray frame begun
   // now keeps them, so a strip painted over the screen leaves the rest of it as it is.
   bool grayLevelsCurrent() const { return grayInkCurrent_; }
+  // The screen as the panel shows it, packed as displayGray16Image() takes it, to keep it through a
+  // restart. Null when the last frame was not a gray one.
+  const uint8_t* packGrayScreen(size_t& size) const;
+  // Where such a copy is read back to (null without memory), and then makes it the current frame.
+  uint8_t* grayScreenStorage(size_t& size) const;
+  void unpackGrayScreen() const;
   // Gray frames only: record a page's two grayscale planes (panel layout, a set
   // bit in either marks a gray pixel) at the two levels a book page uses.
   void recordGrayPlanes(const uint8_t* lsb, const uint8_t* msb) const;

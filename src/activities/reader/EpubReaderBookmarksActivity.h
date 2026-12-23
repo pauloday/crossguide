@@ -30,6 +30,7 @@ class EpubReaderBookmarksActivity final : public UiListActivity {
                                        const std::shared_ptr<Epub>& epub, const std::string& epubPath);
   void onEnter() override;
   void render(RenderLock&&) override;
+  std::string rowKey(int index) const override { return bookmarks[index].xpath; }
 
  private:
   int listCount() const override { return static_cast<int>(bookmarks.size()); }

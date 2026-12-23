@@ -22,14 +22,15 @@ void CrashActivity::onEnter() {
   requestUpdateAndWait();
 }
 
+// To the book list, not to what was open: that may be what crashed.
 void CrashActivity::loop() {
   int x = 0;
   int y = 0;
   if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
-    finish();
+    activityManager.goToLibrary();
   } else if (mappedInput.wasScreenTapped(x, y)) {
     haptic_feedback::touchAction();
-    finish();
+    activityManager.goToLibrary();
   }
 }
 

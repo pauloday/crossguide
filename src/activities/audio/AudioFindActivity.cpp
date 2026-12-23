@@ -216,6 +216,36 @@ void AudioFindActivity::onBackButton() {
   requestUpdate();
 }
 
+// Without what was found: it is not on the card, and asking again takes a connection.
+void AudioFindActivity::saveState(const JsonObject state) const {
+  state["what"] = static_cast<int>(what_);
+  state["text"] = text_;
+  const JsonArray lists = state["lists"].to<JsonArray>();
+  for (size_t i = 0; i < levels_.size() && levels_[i].list != List::Results; ++i) {
+    const JsonObject level = lists.add<JsonObject>();
+    level["list"] = static_cast<int>(levels_[i].list);
+    level["topic"] = levels_[i].topic;
+    level["title"] = levels_[i].title;
+    saveNav(i + 1 == levels_.size() ? nav : levels_[i].nav, level["nav"].to<JsonArray>());
+  }
+}
+
+bool AudioFindActivity::restoreState(const JsonObjectConst state) {
+  if ((state["what"] | -1) != static_cast<int>(what_)) return false;
+  RenderLock lock(*this);
+  text_ = state["text"] | "";
+  const JsonArrayConst lists = state["lists"];
+  for (size_t i = 0; i < lists.size(); ++i) {
+    const JsonObjectConst level = lists[i];
+    if (i > 0) {
+      levels_.push_back({static_cast<List>(level["list"] | 0), level["topic"] | 0, level["title"] | "", {}});
+    }
+    restoreNav(levels_.back().nav, level["nav"]);
+  }
+  nav = levels_.back().nav;
+  return true;
+}
+
 void AudioFindActivity::typeText(const bool author) {
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_SEARCH), text_);
   if (!keyboard) return;

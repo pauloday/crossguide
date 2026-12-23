@@ -9,6 +9,7 @@
 
 #include "GfxRenderer.h"
 #include "MappedInputManager.h"
+#include "activities/ScreenState.h"
 #include "components/FocusVisibility.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -27,6 +28,8 @@
 // publication so a release cannot be dropped during a highlight repaint.
 class OptionPopup {
  public:
+  ~OptionPopup() { screenstate::sheetGone(this); }
+
   void show(StrId titleId, const StrId* optionIds, int optionCount, int currentIndex,
             std::function<void(int)> onSelect) {
     title = I18N.get(titleId);
@@ -338,6 +341,24 @@ class OptionPopup {
   bool isActive() const { return active; }
   const char* optionLabel(int index) const { return ownedStrings[index].c_str(); }
 
+  // For ScreenState.h. The captions tell whether a sheet opened again is about the same thing.
+  std::string captions() const { return title + "\n" + headline; }
+  int cursor() const { return selectedIndex; }
+  int top() const { return firstShown; }
+  // Before its first frame.
+  void setView(const int cursor, const int top) {
+    if (cursor < 0 || cursor >= static_cast<int>(ownedStrings.size())) return;
+    selectedIndex = cursor;
+    firstOption = std::max(0, top);  // clamped by the first frame
+    followSelection = false;
+  }
+  bool choose(const int index) {
+    if (!active || index < 0 || index >= static_cast<int>(ownedStrings.size())) return false;
+    selectedIndex = index;
+    confirmSelection();
+    return true;
+  }
+
   // Close without firing the callback (the surface under the popup is going
   // away, e.g. its host screen closes from outside the popup's own input).
   void dismiss() {
@@ -400,6 +421,7 @@ class OptionPopup {
 
   void confirmSelection() {
     active = false;
+    screenstate::noteChoice(selectedIndex);
     // A selection can open another popup, for example to display an error.
     auto callback = std::move(onSelectCallback);
     if (callback) callback(selectedIndex.load());
@@ -418,6 +440,7 @@ class OptionPopup {
     onSelectCallback = std::move(onSelect);
     uiReady = false;
     active = count > 0;
+    screenstate::sheetShown(this);
   }
 
   bool active = false;

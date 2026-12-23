@@ -47,6 +47,8 @@ class ClipSelectionActivity final : public Activity {
   // A themed selection (Kaft) paints flat grays; a page with pictures keeps the B/W path.
   bool wantsGrayFrame() const override;
   bool handleHomeGesture() override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
 
   // The reader's status bar, drawn under the page (it shows when the toolbar sits at the top).
   void setStatusBar(std::function<void()> draw) { drawStatusBar = std::move(draw); }

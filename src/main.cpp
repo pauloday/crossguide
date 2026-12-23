@@ -57,6 +57,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/audio/AudioService.h"
 #include "activities/audio/AudioSleep.h"
+#include "activities/boot_sleep/SleepPage.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #if CROSSFADE_AUDIO_LE
 #include "leaudio/LeAudioRadio.h"
@@ -173,7 +174,8 @@ constexpr uint32_t SILENT_REBOOT_TARGET_JOIN_NETWORK = 3;
 constexpr uint32_t SILENT_REBOOT_TARGET_SETTINGS_LIST = 4;
 constexpr uint32_t SILENT_REBOOT_TARGET_USB_DRIVE = 5;
 constexpr uint32_t SILENT_REBOOT_TARGET_AUDIO = 6;
-constexpr uint32_t SILENT_REBOOT_TARGET_MAX = SILENT_REBOOT_TARGET_AUDIO;
+constexpr uint32_t SILENT_REBOOT_TARGET_PLACE = 7;  // plus a navstrip::Place
+constexpr uint32_t SILENT_REBOOT_TARGET_MAX = SILENT_REBOOT_TARGET_PLACE + navstrip::COUNT - 1;
 constexpr uint32_t SILENT_REBOOT_LIGHT_ON = 1U << 0;
 constexpr uint32_t SILENT_REBOOT_SUPPRESS_POWER = 1U << 1;
 
@@ -206,6 +208,10 @@ static void idleDisplayWhileAwake() {
   if (lock.ownsLock()) display.controllerIdle();
 }
 
+static navstrip::Place silentRestartPlace = navstrip::NOWHERE;
+
+void setSilentRestartPlace(const navstrip::Place place) { silentRestartPlace = place; }
+
 // A silent restart is internal maintenance, so the light must come back exactly
 // as the user left it. SETTINGS.frontlightOn is the saved preference and
 // legitimately diverges from the live state (a wake with Restore Light on Wake
@@ -213,7 +219,9 @@ static void idleDisplayWhileAwake() {
 // carry the live state across the reboot instead of re-deriving it from
 // settings. Cleared with the magic in setup().
 static void armSilentReboot(const uint32_t target) {
-  silentRebootTarget = target;
+  silentRebootTarget = silentRestartPlace == navstrip::NOWHERE
+                           ? target
+                           : SILENT_REBOOT_TARGET_PLACE + static_cast<uint32_t>(silentRestartPlace);
   silentRebootPayload = Frontlight.isOn() ? SILENT_REBOOT_LIGHT_ON : 0;
   if (mappedInputManager.suppressPowerAfterRestart()) silentRebootPayload |= SILENT_REBOOT_SUPPRESS_POWER;
   silentRebootMagic = SILENT_REBOOT_MAGIC;
@@ -270,11 +278,11 @@ void silentRestartToJoinNetwork() {
   ESP.restart();
 }
 
-void restartToHomeAfterStorageHandoff() {
+void restartToHomeAfterStorageHandoff(const bool showNote) {
   if (deepSleepInProgress) return;  // sleeping supersedes the storage handoff reboot
   armSilentReboot(SILENT_REBOOT_TARGET_HOME);
   LOG_DBG("MAIN", "Restart after storage handoff (target=home)");
-  showRestartNote();
+  if (showNote) showRestartNote();
   delay(50);
   handoffUsbOtgToSerialJtag();
   ESP.restart();
@@ -393,29 +401,6 @@ void log(const bool error, const char* format, va_list args) {
 const bleturner::Host host{heap,          releaseCaches, deliver, yieldForRadio, fileTransferActive, restartIntoBook,
                            holdFullSpeed, log,           nullptr};
 }  // namespace pageturner
-
-constexpr char SLEEP_FRAME_FILE[] = "/.crosspoint/sleep_frame.bin";
-
-static void saveSleepFrameBuffer() {
-  HalFile file;
-  if (!Storage.openFileForWrite("SLP", SLEEP_FRAME_FILE, file)) return;
-  file.write(renderer.getFrameBuffer(), renderer.getBufferSize());
-  file.close();
-}
-
-static bool loadSleepFrameBuffer() {
-  HalFile file;
-  if (!Storage.openFileForRead("SLP", SLEEP_FRAME_FILE, file)) return false;
-  const size_t bufferSize = display.getBufferSize();
-  const size_t bytesRead = file.read(display.getFrameBuffer(), bufferSize);
-  file.close();
-  if (bytesRead != bufferSize) {
-    Storage.remove(SLEEP_FRAME_FILE);
-    return false;
-  }
-  Storage.remove(SLEEP_FRAME_FILE);
-  return true;
-}
 
 // Set while a sleep is in progress once its WiFi join has failed.
 static bool sleepJoinFailed = false;
@@ -629,8 +614,6 @@ static bool holdSleepWhileUsbPowered() {
 #endif
 
 // Set by the frontlight panel's sleep tile; loop() then sleeps.
-bool deviceSleepRequested = false;
-
 // Enter deep sleep mode
 // `audioDone`: the screen sleep with sound on is over (activities/audio/AudioSleep.h) and has already saved what it
 // interrupted.
@@ -645,6 +628,8 @@ void enterDeepSleep(bool fromTimeout = false, const bool audioDone = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   background::shutdown();
   if (!audioDone) APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+  // Before anything below closes a screen or a sheet.
+  activityManager.keepScreens();
 
   // Light off first: plugin delivery and Sync On Sleep below can hold the device
   // awake for a long time. SETTINGS.frontlightOn keeps the preference for wake.
@@ -661,10 +646,7 @@ void enterDeepSleep(bool fromTimeout = false, const bool audioDone = false) {
   sleepJoinFailed = false;
   queueSleepPluginEvents();
 
-  const bool isQuickResumeSleep =
-      SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
-      (fromTimeout &&
-       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
+  const bool keepsPage = sleeppage::wanted(fromTimeout);
   // Every sleep mode leaves a complete retained frame on the e-ink panel. Keep
   // it visible until the first useful reader or home paint replaces it.
   APP_STATE.showBootScreen = false;
@@ -673,12 +655,9 @@ void enterDeepSleep(bool fromTimeout = false, const bool audioDone = false) {
 
   const bool canSaveSleepFrame = activityManager.goToSleep(fromTimeout);
 
-  if (canSaveSleepFrame && isQuickResumeSleep) {
-    saveSleepFrameBuffer();
-  } else if (Storage.exists(SLEEP_FRAME_FILE)) {
-    // A stale Quick Resume frame must not replace the selected sleep screen during wake.
-    Storage.remove(SLEEP_FRAME_FILE);
-  }
+  // A stale page must not replace the selected sleep screen during wake.
+  const bool pageSaved = keepsPage && canSaveSleepFrame && sleeppage::save(renderer);
+  if (!pageSaved) sleeppage::discard();
 
   deliverSleepPluginEvents(bluetoothStopped);
   syncBookOnSleep(bluetoothStopped);
@@ -1017,17 +996,15 @@ void setup() {
       // us in a splashless-with-no-frame loop on the next boot.
       APP_STATE.showBootScreen = true;
       APP_STATE.saveToFile();
-      if (Storage.exists(SLEEP_FRAME_FILE) && loadSleepFrameBuffer()) {
-        if (gpio.deviceIsX3()) {
-          // begin() clears the X3 controller RAM, so restore the saved frame as
-          // the baseline for the first reader paint without refreshing the panel.
-          renderer.cleanupGrayscaleWithFrameBuffer();
-          allowFastInitialReaderRefresh = true;
-        } else {
-          // The sleep image is still on the glass; drivers that track the
-          // glass draw the first frame from it instead of from white.
-          display.setGlassFrame(display.getFrameBuffer());
-        }
+      if (RenderLock lock; sleeppage::restore(renderer)) {
+        // begin() clears the X3 controller RAM, so restore the saved frame as
+        // the baseline for the first reader paint without refreshing the panel.
+        if (gpio.deviceIsX3()) renderer.cleanupGrayscaleWithFrameBuffer();
+        // The page stays and only its header changes; the first screen then draws over it without a clean pass.
+        sleeppage::showState(renderer, sleeppage::State::Loading, /*wait=*/false);
+        renderer.setOrientation(GfxRenderer::Orientation::Portrait);  // as on any start
+        allowFastInitialReaderRefresh = true;
+        sleeppage::discard();
       } else {
         // With the fading fix the X3 wake refresh is not promoted to HALF, and
         // controller RAM is white; clean the retained sleep image on the first Home paint.
@@ -1048,6 +1025,10 @@ void setup() {
 
   const bool isSharedBackPower = (BoardConfig::ACTIVE.input.back == BoardConfig::ACTIVE.input.power &&
                                   BoardConfig::ACTIVE.input.back != BoardConfig::PIN_UNASSIGNED);
+  const bool toLibrary = APP_STATE.readerActivityLoadCount > 0 ||
+                         (!isSharedBackPower && mappedInputManager.isPressed(MappedInputManager::Button::Back));
+  // The screens kept by a sleep are for the start right after it, and only for an ordinary one.
+  if (recoveryFirmwareMode || rebootedFromPanic || resume == BootResume::Silent || toLibrary) screenstate::discard();
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
@@ -1071,17 +1052,26 @@ void setup() {
     activityManager.goToUsbDrive();
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_AUDIO) {
     activityManager.goToAudio();
+  } else if (resume == BootResume::Silent && snapshotTarget >= SILENT_REBOOT_TARGET_PLACE) {
+    activityManager.goToPlace(static_cast<navstrip::Place>(snapshotTarget - SILENT_REBOOT_TARGET_PLACE));
   } else if (resume == BootResume::Silent) {
     // target == home (or reader with no open book): land on home — don't fall
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
-  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
-             (!isSharedBackPower && mappedInputManager.isPressed(MappedInputManager::Button::Back)) ||
-             APP_STATE.readerActivityLoadCount > 0) {
-    // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
-    // crashed (indicated by readerActivityLoadCount > 0)
-    activityManager.goHome(cleanInitialHome);
+  } else if (!toLibrary && activityManager.restoreScreens(allowFastInitialReaderRefresh)) {
+    // On the screen it was turned off on, with everything that was open.
+  } else if (APP_STATE.openEpubPath.empty() ||
+             (GUI.hasLibraryHeader() ? APP_STATE.lastContent != CrossPointState::Content::Book
+                                     : !APP_STATE.lastSleepFromReader) ||
+             toLibrary) {
+    // Boot to home screen if no book is open, last sleep was not from reader (with the icon strip: something else was
+    // viewed last), back button is held, or reader activity crashed (indicated by readerActivityLoadCount > 0)
+    if (toLibrary) {
+      activityManager.goToLibrary(cleanInitialHome);
+    } else {
+      activityManager.goHome(cleanInitialHome);
+    }
   } else {
     // Clear app state to avoid getting into a boot loop if the epub doesn't load
     const auto path = APP_STATE.openEpubPath;
@@ -1398,12 +1388,6 @@ void loop() {
   if (mappedInputManager.wasPowerReleaseConsumed()) {
     mappedInputManager.resetPowerButtonInput();
     if (!mappedInputManager.powerSleepRequested()) return;
-  }
-
-  if (deviceSleepRequested) {
-    deviceSleepRequested = false;
-    enterDeepSleep();
-    return;
   }
 
   if (loopStartTime < allowSleepAt && BoardConfig::isPaperMono()) {

@@ -37,6 +37,9 @@ void MappedInputManager::discardBufferedTouch() const {
 void MappedInputManager::update(const bool deferHomeButtonAction) const {
   remoteInput.reset();
   gpio.update();
+#ifdef SIMULATOR
+  simContactTaken = false;
+#endif
   if (gpio.hasTouch()) {
     float nx, ny;
     if (wasPressed(Button::Up) || wasPressed(Button::Down) || wasPressed(Button::Left) || wasPressed(Button::Right) ||
@@ -57,7 +60,9 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
                           SETTINGS.getPowerButtonDuration());
   const bool pagePressed =
       SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE && gpio.wasCapacitivePagePressed();
-  HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, pagePressed, SETTINGS.hapticIntensity);
+  // Runs every frame, and "not enabled" stops a pulse: typing alone must keep the motor enabled.
+  const bool motorInUse = SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF || SETTINGS.vibrateOnType;
+  HalHaptics::feedback(motorInUse, pagePressed, SETTINGS.hapticIntensity);
   homeAction = HomeButtonAction::Ignore;
   if (gpio.hasHomeKey()) {
     homeAction = homeButtonInput.update(gpio.touchFrameTime(), gpio.wasHomeKeyTapped(), gpio.wasHomeKeyLongPressed(),
@@ -134,13 +139,15 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
         case CrossPointSettings::PWR_PLAY_PAUSE:
           homeAction = HomeButtonAction::PlayPause;
           break;
+        case CrossPointSettings::PWR_BOOK_OR_PAGE:
+          homeAction = HomeButtonAction::BookOrPage;
+          break;
       }
     }
   } else {
     powerButtonClickInput.reset();
   }
-  // Touch boards without a home key: a short power click can carry a reader
-  // shortcut (see SHORT_PWRBTN).
+  // Without a double click action, a short power click runs its action at once.
   if (!classifyPower && homeAction == HomeButtonAction::Ignore && wasShortPowerReleased()) {
     switch (SETTINGS.shortPwrBtn) {
       case CrossPointSettings::PWR_BOOKMARK:
@@ -151,6 +158,15 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
         break;
       case CrossPointSettings::PWR_READER_MENU:
         homeAction = HomeButtonAction::ReaderMenu;
+        break;
+      case CrossPointSettings::PWR_FRONTLIGHT:
+        homeAction = HomeButtonAction::ToggleFrontlight;
+        break;
+      case CrossPointSettings::PWR_PLAY_PAUSE:
+        homeAction = HomeButtonAction::PlayPause;
+        break;
+      case CrossPointSettings::PWR_BOOK_OR_PAGE:
+        homeAction = HomeButtonAction::BookOrPage;
         break;
       default:
         break;
@@ -334,6 +350,25 @@ bool MappedInputManager::wasScreenTouchPressed(int& x, int& y) const {
   if (!gpio.wasTouchDown(nx, ny)) return false;
   renderer.tapToLogical(nx, ny, x, y);
   return true;
+}
+
+bool MappedInputManager::takeScreenContact(int& x, int& y) const {
+#if FREEINK_DEVICE_METALIO_EINK4_PLUS && !defined(SIMULATOR)
+  float nx = 0.0f;
+  float ny = 0.0f;
+  if (!gpio.takeTouchContact(nx, ny)) return false;
+  renderer.tapToLogical(nx, ny, x, y);
+  return true;
+#elif defined(SIMULATOR)
+  // The simulator has one pointer: it lands once, on the press edge.
+  if (simContactTaken || !wasScreenTouchPressed(x, y)) return false;
+  simContactTaken = true;
+  return true;
+#else
+  (void)x;
+  (void)y;
+  return false;
+#endif
 }
 
 bool MappedInputManager::wasScreenTouchDown(int& x, int& y) const {

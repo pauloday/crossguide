@@ -23,6 +23,19 @@ void KeyboardLayoutsActivity::onEnter() {
   }
 }
 
+void KeyboardLayoutsActivity::saveState(const JsonObject state) const {
+  UiListActivity::saveState(state);
+  if (edited) state["layouts"] = workingMask;
+}
+
+bool KeyboardLayoutsActivity::restoreState(const JsonObjectConst state) {
+  UiListActivity::restoreState(state);
+  RenderLock lock(*this);
+  edited = !state["layouts"].isNull();
+  workingMask = state["layouts"] | workingMask;
+  return true;
+}
+
 void KeyboardLayoutsActivity::onExit() {
   if (edited && workingMask != SETTINGS.keyboardLayouts) {
     SETTINGS.keyboardLayouts = workingMask;

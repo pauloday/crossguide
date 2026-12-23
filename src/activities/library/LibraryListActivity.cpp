@@ -27,11 +27,11 @@
 #include "activities/ActivityManager.h"
 #include "activities/library/BookDetailsActivity.h"
 #include "activities/util/ConfirmationActivity.h"
-#include "activities/util/FrontlightPanelActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/FocusVisibility.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
+#include "components/icons/controlCenterIcons.h"
 #include "components/icons/headerIcons.h"
 #include "components/StatusLine.h"
 #include "components/ThemedRowList.h"
@@ -53,6 +53,10 @@ int bottomCornerClearance() {
 }
 
 constexpr unsigned long LONG_PRESS_MS = 1000;
+
+// For repeat().
+constexpr int32_t STEP_SEARCH = 0;
+constexpr int32_t STEP_FRONT_BOOK = 1;
 
 constexpr int RECENT_TAB = 0;
 constexpr int TITLE_TAB = 1;
@@ -178,6 +182,57 @@ void LibraryListActivity::onEnter() {
   // menu): ignore its release, or we would open whatever sits at row 0.
   lockNextConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
   requestUpdate(true);
+}
+
+void LibraryListActivity::saveState(const JsonObject state) const {
+  UiTabListActivity::saveState(state);
+  state["tab"] = activeTabIndex;
+  state["descending"] = descendingTabs;
+  state["query"] = query;
+  state["front"] = readingFront;
+  if (groupsCollapsed) saveNav(expandedNav, state["expanded"].to<JsonArray>());
+}
+
+bool LibraryListActivity::restoreState(const JsonObjectConst state) {
+  UiTabListActivity::restoreState(state);
+  RenderLock lock(*this);
+  activeTabIndex = std::clamp(state["tab"] | 0, 0, TAB_SLOTS - 1);
+  descendingTabs = state["descending"] | descendingTabs;
+  sortOrder = kaftShelves() ? library::SortOrder::TitleAsc : orderForTab(activeTabIndex, descendingTabs);
+  query = state["query"] | "";
+  readingFront = state["front"] | uint8_t{0};
+  applyFilter();
+  refreshOverlap();
+  if (kaftShelves()) {
+    refreshReading();
+    startShelfCovers();
+  }
+  if (!state["expanded"].isNull() && groupable() && buildGroupStarts()) {
+    restoreNav(expandedNav, state["expanded"]);
+    groupsCollapsed = true;
+  }
+  activeNav().selected = std::min<int>(activeNav().selected, listCount());
+  return true;
+}
+
+std::string LibraryListActivity::rowKey(const int index) const {
+  std::string path;
+  if (!groupsCollapsed) pathForRow(index, path);
+  return path;
+}
+
+bool LibraryListActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  if (step.kind != screenstate::Step::Kind::Action) return UiTabListActivity::repeat(step, child);
+  if (step.index == STEP_SEARCH) {
+    openSearch();
+    return true;
+  }
+  const auto& books = RECENT_BOOKS.getBooks();
+  if (step.index != STEP_FRONT_BOOK || readingCount == 0 || books[readingIdx[readingFront]].path != step.what) {
+    return false;
+  }
+  openFrontBookSheet();
+  return true;
 }
 
 void LibraryListActivity::requestUpdate(const bool immediate) {
@@ -565,6 +620,7 @@ void LibraryListActivity::promptDeleteBookByPath(const std::string& path, const 
 }
 
 void LibraryListActivity::openSearch() {
+  noteStep({screenstate::Step::Kind::Action, STEP_SEARCH, {}});
   app.clearTapFlash();
   // No key filtering here on purpose. Greying out the letters that lead nowhere
   // was built, tested on device and removed: a letter you can see but cannot
@@ -884,6 +940,11 @@ bool LibraryListActivity::rowTextFor(const int entry, std::string& title, std::s
 bool LibraryListActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
   if (kaftShelves()) {
+    if (addButton.tapped(mappedInput)) {
+      app.clearTapFlash();
+      activityManager.goToFileTransfer();
+      return true;
+    }
     if (handleKaftInput()) return true;
   } else if (handleHeaderTap()) {
     return true;
@@ -913,14 +974,8 @@ bool LibraryListActivity::handleButtons() {
   if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, LONG_PRESS_MS)) {
     if (tabsFocused()) {
       if (!degraded) toggleSortDirection();
-    } else if (isRecentSort(sortOrder)) {
-      showRecentBookOptions(selectedEntry());
-    } else if (deleteEligible()) {
-      if (count > 0) promptDeleteBook(selectedEntry());
-    } else if (!groupsCollapsed && groupable()) {
-      collapseGroups(selectedEntry());
-    } else {
-      activateIndex(selectedEntry());
+    } else if (count > 0) {
+      longPressRow(selectedEntry());
     }
     return true;
   }
@@ -935,7 +990,7 @@ bool LibraryListActivity::handleButtons() {
       stepTab(1);
       return true;
     }
-    if (count > 0) activateIndex(selectedEntry());
+    if (count > 0) activateRow(selectedEntry());
     return true;
   }
 
@@ -1347,10 +1402,11 @@ void LibraryListActivity::buildScreen(UiScreen& screen) {
   const Rect area = UITheme::getContentArea(renderer);
   const auto bottomInset = static_cast<int16_t>(renderer.getScreenHeight() - area.y - area.height);
   buildHeader(screen);
-  // Kaft: the title row is the plain header height (the segmented filter is
-  // gone), and the bottom band takes the place of the tab bar.
+  // Kaft: the header is the icon strip (the segmented filter is gone), and the bottom band takes the place of the tab bar.
   const bool kaft = kaftShelves();
-  const int headerHeight = !kaft && themedFilterHeader() ? GUI.segmentedHeaderHeight(renderer) : metrics.headerHeight;
+  const int headerHeight = kaft                   ? GUI.libraryHeaderHeight(renderer)
+                           : themedFilterHeader() ? GUI.segmentedHeaderHeight(renderer)
+                                                  : metrics.headerHeight;
   const int bottomSpace = kaft ? GUI.segmentedFooterHeight(renderer) + (mappedInput.hasTouch() ? 0 : metrics.buttonHintsHeight)
                                : listBottomInset();
   screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + headerHeight), 0,
@@ -1506,6 +1562,10 @@ void LibraryListActivity::render(RenderLock&& lock) {
 
 void LibraryListActivity::drawFooter() {
   if (kaftShelves()) {
+    const Rect content = UITheme::getContentArea(renderer);
+    addButton.draw(renderer,
+                   Rect{content.x, content.y, content.width, content.height - GUI.segmentedFooterHeight(renderer)},
+                   &icon_cc_plus);
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     return;
@@ -1529,7 +1589,7 @@ void LibraryListActivity::drawFooter() {
 
 bool LibraryListActivity::kaftShelves() const { return GUI.hasLibraryHeader(); }
 
-bool LibraryListActivity::isHomeActivity() const { return kaftShelves(); }
+bool LibraryListActivity::handleHomeGesture() { return kaftShelves() && !activityManager.hasContent(); }
 
 bool LibraryListActivity::readingTab() const { return kaftShelves() && activeTabIndex == READING_TAB; }
 
@@ -1697,7 +1757,7 @@ void LibraryListActivity::openFrontBook() {
 }
 
 // Path of an index or recent row, as openSelectedBook resolves it.
-bool LibraryListActivity::pathForRow(const int entry, std::string& path) {
+bool LibraryListActivity::pathForRow(const int entry, std::string& path) const {
   if (entry < pinnedCount()) {
     const RecentBook* book = storeBook(entry);
     if (!book) return false;
@@ -1725,6 +1785,7 @@ void LibraryListActivity::openFrontBookSheet() {
   const std::string path = book.path;
   const std::string title = book.title;
   const std::string author = book.author;
+  noteStep({screenstate::Step::Kind::Action, STEP_FRONT_BOOK, path});
   showBookSheet(path, title, author);
 }
 
@@ -1773,12 +1834,6 @@ void LibraryListActivity::openBookDetails(const std::string& title, const std::s
   startActivityForResult(std::move(details), [this](const ActivityResult&) { swallowHeldReleases(); });
 }
 
-// Same pushActivity call ActivityManager::loop makes for the status-bar gesture.
-void LibraryListActivity::openFrontlight() {
-  app.clearTapFlash();
-  activityManager.pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
-}
-
 // Taps on the Kaft home: the title row's actions, the bottom band, the shelf.
 // Other taps fall through to the rows.
 bool LibraryListActivity::handleKaftInput() {
@@ -1822,38 +1877,11 @@ bool LibraryListActivity::handleKaftInput() {
     openFrontBookSheet();
     return true;
   }
-  if (hit(header.frontlight)) {
-    openFrontlight();
-    haptic_feedback::touchAction();
-    return true;
-  }
-  if (hit(header.add)) {
+  navstrip::Place place;
+  if (header.placeAt(x, y, place)) {
     app.clearTapFlash();
-    activityManager.goToFileTransfer();
-    haptic_feedback::touchAction();
-    return true;
-  }
-  if (hit(header.audio)) {
-    app.clearTapFlash();
-    activityManager.goToAudio();
-    haptic_feedback::touchAction();
-    return true;
-  }
-  if (hit(header.settings)) {
-    app.clearTapFlash();
-    activityManager.goToSettings();
-    haptic_feedback::touchAction();
-    return true;
-  }
-  if (hit(header.wiki)) {
-    app.clearTapFlash();
-    activityManager.goToWiki();
-    haptic_feedback::touchAction();
-    return true;
-  }
-  if (hit(header.maps)) {
-    app.clearTapFlash();
-    activityManager.goToMaps();
+    // Here the book icon opens the book last read; with none, this list is the place.
+    if (place != navstrip::Place::Books || activityManager.hasBook()) activityManager.goToPlace(place);
     haptic_feedback::touchAction();
     return true;
   }
@@ -1890,15 +1918,15 @@ bool LibraryListActivity::handleKaftInput() {
 }
 
 // Buttons on the Kaft home. Reading: Left/Right (or Previous/Next) turn the
-// shelf, Confirm opens the front book. Lists: Left/Right step the shelves, Back
-// returns to Reading, Confirm opens the row. Rows move in navigateKaftRows().
+// shelf, Confirm opens the front book. Lists: Left/Right step the shelves,
+// Confirm opens the row. Back returns to what was open before. Rows move in navigateKaftRows().
 bool LibraryListActivity::handleKaftButtons() {
   using Button = MappedInputManager::Button;
   if (mappedInput.wasLongPressed(Button::Confirm, LONG_PRESS_MS)) {
     if (readingTab()) {
       openFrontBookSheet();
     } else if (listCount() > 0) {
-      openBookSheet(selectedEntry());
+      longPressRow(selectedEntry());
     }
     return true;
   }
@@ -1915,8 +1943,9 @@ bool LibraryListActivity::handleKaftButtons() {
       openFrontBook();
       return true;
     }
-    // Reading is the root of the Library: Back has nowhere to go.
-    return mappedInput.wasReleased(Button::Back);
+    if (!mappedInput.wasReleased(Button::Back)) return false;
+    if (activityManager.hasContent()) onGoHome();
+    return true;
   }
   if (mappedInput.wasReleased(Button::Left)) {
     stepTab(-1);
@@ -1927,11 +1956,15 @@ bool LibraryListActivity::handleKaftButtons() {
     return true;
   }
   if (mappedInput.wasReleased(Button::Back)) {
-    selectTab(READING_TAB, false);
+    if (activityManager.hasContent()) {
+      onGoHome();
+    } else {
+      selectTab(READING_TAB, false);
+    }
     return true;
   }
   if (mappedInput.wasReleased(Button::Confirm)) {
-    if (listCount() > 0) activateIndex(selectedEntry());
+    if (listCount() > 0) activateRow(selectedEntry());
     return true;
   }
   return false;
@@ -1957,12 +1990,13 @@ void LibraryListActivity::navigateKaftRows() {
 void LibraryListActivity::drawKaftChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int width = renderer.getScreenWidth();
-  const int headerH = metrics.headerHeight;
+  const int headerH = GUI.libraryHeaderHeight(renderer);
   const Rect content = UITheme::getContentArea(renderer);
   const int footerH = GUI.segmentedFooterHeight(renderer);
   const int footerY = content.y + content.height - footerH;
 
-  GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, width, headerH}, tr(STR_LIBRARY), !readingTab(), libraryHits);
+  GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, width, headerH}, tr(STR_LIBRARY), !readingTab(),
+                        navstrip::Place::Books, libraryHits);
 
   const char* labels[3] = {tr(STR_LIBRARY_TAB_READING), tr(STR_LIBRARY_TAB_UNREAD), tr(STR_LIBRARY_TAB_FINISHED)};
   BaseTheme::SegmentedHeaderSpec spec;

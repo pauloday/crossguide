@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "activities/UiListActivity.h"
+#include "components/FloatingButton.h"
 #include "components/OptionPopup.h"
 #include "components/UITheme.h"
 
@@ -25,8 +26,6 @@ class FileBrowserActivity final : public UiListActivity {
   void deleteSelected();
 
   Mode mode = Mode::Books;
-  // Opened from Settings: Back at the root closes this screen instead of going home.
-  bool closeToCaller = false;
 
   // Files state
   std::string basepath = "/";
@@ -71,6 +70,10 @@ class FileBrowserActivity final : public UiListActivity {
   // root), and Confirm activates on release while a hold opens file actions.
   bool handleCustomInput() override;
   bool handleButtons() override;
+  std::string rowKey(int index) const override { return files[index]; }
+  // The top folder has the icon strip; the folders in it, and the firmware picker, have a title and a back arrow.
+  bool hasStrip() const { return mode == Mode::Books && basepath == "/" && GUI.hasLibraryHeader(); }
+  int headerHeight() const;
   // Header shows the current folder name (battery indicator via GUI.drawHeader);
   // footer labels depend on path depth and picker mode.
   void drawChrome() override;
@@ -80,10 +83,13 @@ class FileBrowserActivity final : public UiListActivity {
   bool pathInBar() const;
   // A tap on an ancestor in the breadcrumb bar opens that folder.
   bool handleBreadcrumbTap();
+  bool handleStripTap();
   // Opens `path`; the folder we came from is selected when it is below it.
   void showFolder(const std::string& path);
   // Breadcrumb bar as last drawn (render task writes, loop task reads).
   BaseTheme::BreadcrumbLayout crumbs;
+  BaseTheme::LibraryHeaderLayout stripHits;
+  FloatingButton addButton;
 
   // Data loading
   void loadFiles();
@@ -91,11 +97,15 @@ class FileBrowserActivity final : public UiListActivity {
 
  public:
   explicit FileBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string initialPath = "/",
-                               Mode mode = Mode::Books, bool closeToCaller = false);
+                               Mode mode = Mode::Books);
   void onEnter() override;
   NavTabBar::Tab navTab() const override {
     return mode == Mode::Books ? NavTabBar::Tab::Files : NavTabBar::Tab::None;
   }
+  navstrip::Place place() const override {
+    return mode == Mode::Books ? navstrip::Place::Files : navstrip::Place::Settings;
+  }
   void onExit() override;
   void render(RenderLock&& lock) override;
+  void saveState(JsonObject state) const override;
 };

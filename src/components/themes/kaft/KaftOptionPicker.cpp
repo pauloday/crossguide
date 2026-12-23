@@ -12,6 +12,7 @@
 
 #include "KaftTheme.h"
 #include "components/MaskIcon.h"
+#include "components/StripTapTarget.h"
 #include "components/icons/kaftIcons.h"
 #include "fontIds.h"
 
@@ -110,6 +111,7 @@ void KaftTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPick
 
 void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
                                  const OptionPickerLayout& layout, const bool veil) const {
+  StripTapTarget::clear();  // a tap above the sheet closes it
   int t, rt, b, l;
   renderer.getOrientedViewableTRBL(&t, &rt, &b, &l);
   const int W = renderer.getScreenWidth();

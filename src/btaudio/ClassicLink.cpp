@@ -20,6 +20,7 @@
 #include <cf_bt.h>
 #include <esp_bt.h>
 #include <esp_heap_caps.h>
+#include <esp_intr_alloc.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
@@ -1293,6 +1294,12 @@ esp_err_t __wrap_esp_wifi_deinit(void) {
   const esp_err_t rc = __real_esp_wifi_deinit();
   if (rc == ESP_OK) leaudio::afterWifi("shut down");
   return rc;
+}
+// The Bluetooth library's interrupt handlers are in flash (scripts/classic_bt/to_flash.sh), which cannot be read while
+// it is written: without the IRAM flag the interrupts wait until then.
+esp_err_t cf_bt_intr_alloc(const int source, const int flags, const intr_handler_t handler, void* arg,
+                           intr_handle_t* handle) {
+  return esp_intr_alloc(source, flags & ~ESP_INTR_FLAG_IRAM, handler, arg, handle);
 }
 // lib/BlePageTurner/src/SdkRadio.cpp asks before it starts its stack.
 bool crossfadeLeRadioClaimed(void) { return s_claim.load(); }

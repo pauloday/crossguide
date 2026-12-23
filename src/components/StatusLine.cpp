@@ -21,7 +21,6 @@ bool drawn = false;
 Tone currentTone = Tone::Working;
 uint32_t until = 0;  // millis() when a held note ends; 0 = held until clear()
 Slot currentReaderSlot;
-Rect titleLane;
 uint8_t* keptScreen = nullptr;
 uint32_t keptLoans = 0;  // frameBufferLoanCount() when the copy last matched the framebuffer
 
@@ -82,8 +81,6 @@ void dropScreen() {
 void setReaderSlot(const Slot& slot) { currentReaderSlot = slot; }
 void clearReaderSlot() { currentReaderSlot = Slot(); }  // Slot{} fails on Apple clang
 const Slot& readerSlot() { return currentReaderSlot; }
-void setReaderTitleLane(const Rect& lane) { titleLane = lane; }
-Rect readerTitleLane() { return titleLane; }
 
 void drawText(const GfxRenderer& renderer, const Rect& rect, const int fontId, const char* text, const Tone tone) {
   if (!text || !text[0] || rect.width <= 0 || rect.height <= 0) return;

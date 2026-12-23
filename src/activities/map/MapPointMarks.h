@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Icon.h>
+
 #include <cstdint>
 
 #include "IMapCanvas.h"
@@ -37,25 +39,13 @@
 // keeps the mark one drawing decision: the flag is drawn in the same pass, over
 // the same square, and can be nudged if a glyph and a flag ever collide.
 //
-// **Superseded, 2026-08-25.** The comparison above judged Lucide against
-// primitives at 9px; it never judged a bitmap *designed for* a bigger mark.
-// The maintainer supplied a hand-drawn 24px set built for cartographic
-// symbology rather than UI icons (poi_icons.h, scripts/gen_poi_icons.py,
-// src/components/icons/poi_icons_24.png -- edit the PNG, rerun the script),
-// verified on a real screen (explorink-simulator, Samsung S10, 2026-08-24) at
-// 1:1 pixel mode: legible, clearly better than a primitive squeezed into
-// 11px. `drawMarkAt()` below draws it for every category that has one and
-// falls back to the primitives otherwise -- today that fallback is dead code
-// (all ten categories have an icon), kept for whatever category shows up
-// next without one yet. So there *is* an icon table in flash, contrary to
-// the line above it: read that paragraph as history, not as current
-// behaviour. Two categories' artwork (lodging, rescue) reads ambiguously at
-// this size and are the maintainer's to redraw in poi_icons_24.png -- that is
-// a content fix, not a reason to reconsider the icon-table decision itself.
+// **Superseded.** Every category now has an icon of 40 panel px: a white sign in a black circle, drawn from
+// assets/kaft/icons/poi-*.svg by scripts/make_screen_art.py (poi_icons.h). The primitives stay for a category
+// that has no icon yet.
 //
 // Two further notes worth keeping:
 //
-// - The emergency-phone glyph is an **exclamation mark**, not a handset. A
+// - The emergency-phone primitive (not the icon, which is a handset) is an **exclamation mark**, not a handset. A
 //   handset silhouette at 9 px came out a diagonal slash in the probe. The
 //   square means "call for help from here", which is what the point is.
 // - `gen_icons.py` needs `rsvg-convert`, which is not installed on the build
@@ -126,6 +116,12 @@ void draw(IMapCanvas& canvas, const MapPointRef& point, const MapStyle& style);
 // kind is skipped without reading a record -- so it is set FROM the style
 // rather than kept beside it.
 uint8_t kindMaskFor(const MapStyle& style);
+
+// The safety categories that have an icon, bit = category id.
+uint32_t symbolCategories();
+
+// The symbol of a safety category: a white sign in a black circle. Null when it has none.
+const freeink::Icon* symbolOf(uint8_t category);
 
 // Draws every point `source` yields, clustering first per style.
 // pointClusterRadiusPx (see above). Same kind/enable filtering as draw().

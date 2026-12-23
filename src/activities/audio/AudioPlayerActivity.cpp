@@ -17,12 +17,12 @@
 #include "AudioUi.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
+#include "UiFontIds.h"
 #include "audio/ListenRules.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
 #include "components/themes/kaft/KaftReaderMenu.h"
 #include "components/themes/kaft/KaftTheme.h"
-#include "UiFontIds.h"
 #include "fontIds.h"
 
 namespace {
@@ -52,6 +52,10 @@ Place placeOf(const audio::NowPlaying& np) { return {std::min(np.positionMs, np.
 const char* sourceName(const audio::Source s) {
   switch (s) {
     case audio::Source::Book:
+#if CROSSPOINT_VOICE_NOTES
+      if (audio::isNote(audio::Player::get().book() ? audio::Player::get().book()->path() : ""))
+        return tr(STR_NOTES_TITLE);
+#endif
       return tr(STR_APP_AUDIOBOOKS);
     case audio::Source::Podcast:
       return tr(STR_APP_PODCASTS);
@@ -62,8 +66,13 @@ const char* sourceName(const audio::Source s) {
 
 // Why nothing is heard, or nullptr.
 const char* troubleOf(const audio::NowPlaying& np) {
-  if (np.failed) return tr(STR_AUDIO_CANNOT_PLAY);
+  if (np.failed && np.outputReady) return tr(STR_AUDIO_CANNOT_PLAY);
   if (np.outputReady) return nullptr;
+  // Paused since the reader started: the wired output starts with play, and only then finds the headphones.
+  if (np.state == audio::PlayState::Paused && !audio::Output::get().usbHostStarted() &&
+      audio::Player::get().outputRoute() == audio::OutputRoute::Usb) {
+    return nullptr;
+  }
   return audio::Player::get().outputRoute() == audio::OutputRoute::Usb ? tr(STR_AUDIO_PLUG_IN_HEADPHONES)
                                                                        : tr(STR_AUDIO_BLUETOOTH_NOT_CONNECTED);
 }
@@ -168,7 +177,19 @@ void AudioPlayerActivity::openList() {
   startActivityForResult(std::move(list), [this](const ActivityResult&) { requestUpdate(); });
 }
 
+bool AudioPlayerActivity::restoreState(JsonObjectConst) { return audio::Player::get().active(); }
+
+bool AudioPlayerActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  const auto choice = static_cast<Choice>(step.index);
+  if (step.kind != screenstate::Step::Kind::Action || choice < Choice::Speed || choice > Choice::Output) {
+    return Activity::repeat(step, child);
+  }
+  choose(choice);
+  return true;
+}
+
 void AudioPlayerActivity::choose(const Choice choice) {
+  noteStep({screenstate::Step::Kind::Action, static_cast<int32_t>(choice), {}});
   auto& player = audio::Player::get();
   audio::NowPlaying np;
   player.snapshot(np);
@@ -326,7 +347,8 @@ void AudioPlayerActivity::drawTransport(const audio::NowPlaying& np, const int y
       kaftPlate(renderer, Rect{hit.x + (cell - size) / 2, y + (height - size) / 2, size, size}, d(8), true, true, true);
     }
     const int size = d(ICON);
-    drawMaskArt(renderer, *slots[i].art, KAFT_ICON_SRC, hit.x + (cell - size) / 2, y + (height - size) / 2, size, !main);
+    drawMaskArt(renderer, *slots[i].art, KAFT_ICON_SRC, hit.x + (cell - size) / 2, y + (height - size) / 2, size,
+                !main);
     if (slots[i].seconds) {
       char text[4];
       snprintf(text, sizeof(text), "%d", slots[i].seconds);
@@ -375,7 +397,8 @@ void AudioPlayerActivity::drawChoices(const audio::NowPlaying& np, const Rect& b
   const int cell = (width - gap * (count - 1)) / count;
   for (Rect& r : hits_.choice) r = Rect{0, 0, 0, 0};
   for (int i = 0; i < count; ++i) {
-    const Rect rc{band.x + pad + i * (cell + gap), band.y + pad, i + 1 == count ? width - i * (cell + gap) : cell, d(40)};
+    const Rect rc{band.x + pad + i * (cell + gap), band.y + pad, i + 1 == count ? width - i * (cell + gap) : cell,
+                  d(40)};
     kaftReaderSegment(renderer, rc, items[i].label, items[i].on, i == 0, i + 1 == count, items[i].art);
     // Taps reach the band's edges.
     hits_.choice[i] = Rect{rc.x, band.y, rc.width + gap, band.height};
@@ -409,8 +432,8 @@ void AudioPlayerActivity::render(RenderLock&&) {
 
   const bool book = np.source == audio::Source::Book;
   const char* extra = book ? np.chapter : np.source == audio::Source::Podcast ? np.album : "";
-  const int titleLines = static_cast<int>(renderer.wrappedText(UI_12_FONT_ID, np.title, width - 2 * d(SIDE), 2,
-                                                               EpdFontFamily::BOLD).size());
+  const int titleLines = static_cast<int>(
+      renderer.wrappedText(UI_12_FONT_ID, np.title, width - 2 * d(SIDE), 2, EpdFontFamily::BOLD).size());
   const int textHeight = titleLines * d(24) + (np.artist[0] ? d(20) : 0) + (extra[0] ? d(20) : 0);
   const int room = barTop - d(12) - top;
   int side = audioart::PLAYER_LEAST;

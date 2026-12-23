@@ -7,22 +7,21 @@
 #include <HalGPIO.h>
 #include <I18n.h>
 #include <Logging.h>
-#include <Memory.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
 
 #include "CrossPointSettings.h"
+#include "HapticFeedback.h"
 #include "MappedInputManager.h"
-#include "SilentRestart.h"
-#include "activities/settings/SettingsActivity.h"
+#include "activities/ActivityManager.h"
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/icons/customListIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/readerToolbarIcons.h"
-#include "util/AutoWarmth.h"
+#include "components/themes/kaft/KaftReaderMenu.h"
 #include "util/SlideSwitch.h"
 
 namespace fui = freeink::ui;
@@ -34,14 +33,6 @@ constexpr fui::ActionId ACTION_TOGGLE = 3;
 constexpr fui::ActionId ACTION_BRIGHTNESS_STEP = 4;
 constexpr fui::ActionId ACTION_WARMTH_STEP = 5;
 constexpr fui::ActionId ACTION_TILE = 6;  // value = tile index
-constexpr fui::ActionId ACTION_WARMTH_TOGGLE = 7;
-
-// runTile() index of each themed tile.
-// In BaseTheme::ControlCenterTile order: sleep, invert colors, Bluetooth.
-constexpr int kThemedTile[BaseTheme::CC_TILES] = {5, 0, 4};
-
-// The warmth button toggles between 0% and this (the last non-zero value); kept across panel opens.
-uint8_t warmRestore = 50;
 
 // iOS-style geometry. The panel is a card hanging from the top of the screen:
 // a grabber, full-width slider pills, then a row of quick-setting icons. The chrome
@@ -80,7 +71,6 @@ void FrontlightPanelActivity::onEnter() {
   brightness = std::max(MIN_BRIGHTNESS, Frontlight.brightness());
   warmth = Frontlight.warmth();
   enterWarmth = warmth;
-  if (warmth > 0) warmRestore = warmth;
   veiled = false;
   lightOn = Frontlight.isOn();
   lightOnChanged = false;
@@ -91,6 +81,12 @@ void FrontlightPanelActivity::onEnter() {
     touchModeRestore = SETTINGS.touchReaderControls;
   }
 
+  looped_ = false;
+  if (GUI.hasControlCenter()) {
+    requestUpdate();
+    return;
+  }
+
   resetUi();
   app.on(ACTION_BRIGHTNESS, &FrontlightPanelActivity::onBrightnessEvent, this);
   app.on(ACTION_WARMTH, &FrontlightPanelActivity::onWarmthEvent, this);
@@ -98,13 +94,13 @@ void FrontlightPanelActivity::onEnter() {
   app.on(ACTION_BRIGHTNESS_STEP, &FrontlightPanelActivity::onBrightnessStepEvent, this);
   app.on(ACTION_WARMTH_STEP, &FrontlightPanelActivity::onWarmthStepEvent, this);
   app.on(ACTION_TILE, &FrontlightPanelActivity::onTileEvent, this);
-  if (GUI.hasControlCenter()) app.on(ACTION_WARMTH_TOGGLE, &FrontlightPanelActivity::onWarmthToggleEvent, this);
   if (app.handlerOverflowed()) LOG_ERR("FLP", "Action handler table full: raise UiApp handlers");
   app.setScreen(&FrontlightPanelActivity::panelScreen, this);
   requestUpdate();
 }
 
 void FrontlightPanelActivity::persistLightSettings() {
+  if (GUI.hasControlCenter()) return;  // the quick settings save their own
   if (!Frontlight.present()) return;
   // Brightness is always restored unconditionally on boot (see main.cpp), so
   // it never diverges from SETTINGS at onEnter() — comparing against SETTINGS
@@ -143,7 +139,6 @@ void FrontlightPanelActivity::onWarmthEvent(const fui::ActionEvent& event, void*
   auto* self = static_cast<FrontlightPanelActivity*>(user);
   if (event.dragPermille < 0) return;
   self->warmth = percentFromPermille(event.dragPermille);
-  if (self->warmth > 0) warmRestore = self->warmth;
   Frontlight.setWarmth(self->warmth);
 }
 
@@ -157,10 +152,6 @@ void FrontlightPanelActivity::onBrightnessStepEvent(const fui::ActionEvent& even
 
 void FrontlightPanelActivity::onWarmthStepEvent(const fui::ActionEvent& event, void* user) {
   static_cast<FrontlightPanelActivity*>(user)->adjustWarmth(event.value);
-}
-
-void FrontlightPanelActivity::onWarmthToggleEvent(const fui::ActionEvent&, void* user) {
-  static_cast<FrontlightPanelActivity*>(user)->toggleWarmth();
 }
 
 void FrontlightPanelActivity::onTileEvent(const fui::ActionEvent& event, void* user) {
@@ -214,10 +205,6 @@ void FrontlightPanelActivity::runTile(const int idx) {
       SETTINGS.saveToFile();
       requestUpdate();
       break;
-    case 5:  // Sleep now (the themed panel's zzz tile)
-      persistLightSettings();
-      deviceSleepRequested = true;
-      break;
     default:
       break;
   }
@@ -239,28 +226,11 @@ void FrontlightPanelActivity::adjustBrightness(const int delta) {
 }
 
 void FrontlightPanelActivity::adjustWarmth(const int delta) {
-  if (GUI.hasControlCenter() && warmthFollowsSchedule()) return;
   int next = static_cast<int>(warmth) + delta;
   if (next < 0) next = 0;
   if (next > 100) next = 100;
   if (next == warmth) return;
   warmth = static_cast<uint8_t>(next);
-  if (warmth > 0) warmRestore = warmth;
-  Frontlight.setWarmth(warmth);
-  requestUpdate();
-}
-
-void FrontlightPanelActivity::toggleWarmth() {
-  if (warmthFollowsSchedule()) {
-    openAutoWarmthSettings();
-    return;
-  }
-  if (warmth > 0) {
-    warmRestore = warmth;
-    warmth = 0;
-  } else {
-    warmth = warmRestore;
-  }
   Frontlight.setWarmth(warmth);
   requestUpdate();
 }
@@ -274,25 +244,85 @@ void FrontlightPanelActivity::toggleLight() {
 
 void FrontlightPanelActivity::close() { finish(); }
 
-// While the schedule owns the warmth, its button opens Settings > Auto warmth.
-// Back from there closes the panel too, so the screen below repaints whole.
-void FrontlightPanelActivity::openAutoWarmthSettings() {
-  persistLightSettings();
-  auto activity =
-      makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::Display, SettingsGroup::AutoWarmth);
-  if (!activity) {
-    LOG_ERR("FLP", "OOM: auto warmth settings");
-    return;
-  }
-  startActivityForResult(std::move(activity), [this](const ActivityResult&) { close(); });
-}
-
 bool FrontlightPanelActivity::handleHomeGesture() {
   close();
   return true;
 }
 
+bool FrontlightPanelActivity::repeat(const screenstate::Step& step, const std::string&) {
+  if (step.kind != screenstate::Step::Kind::Quick) return false;
+  QuickSettings::openScreen(*this, static_cast<QuickSettings::Result>(step.index), renderer, mappedInput,
+                            [this] { close(); });
+  return true;
+}
+
+void FrontlightPanelActivity::loopQuickSettings() {
+  using Result = QuickSettings::Result;
+  if (!looped_) {
+    looped_ = true;  // this pass still sees the swipe that opened the panel
+    return;
+  }
+  const Result result = quick_.handleInput(mappedInput);
+  if (result == Result::Redraw) requestUpdate();
+  if (QuickSettings::opensScreen(result)) {
+    // Back from there closes the panel too, so the screen below repaints whole.
+    QuickSettings::openScreen(*this, result, renderer, mappedInput, [this] { close(); });
+  }
+  if (result != Result::None) return;
+
+  int x = 0;
+  int y = 0;
+  if (mappedInput.wasScreenTapped(x, y)) {
+    BaseTheme::LibraryHeaderLayout strip;
+    {
+      RenderLock lock(*this);
+      strip = stripHits_;
+    }
+    navstrip::Place place;
+    if (strip.placeAt(x, y, place)) {
+      haptic_feedback::touchAction();
+      activityManager.goToPlace(place);
+    } else if (y >= QuickSettings::bottom(renderer)) {
+      close();
+    }
+    return;
+  }
+  if (mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Up ||
+      mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    close();
+    return;
+  }
+  if (!Frontlight.present()) return;
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    quick_.toggleLight();
+    requestUpdate();
+    return;
+  }
+  const auto step = [this](const int delta) {
+    quick_.stepBrightness(delta);
+    requestUpdate();
+  };
+  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Left}, [&step] { step(-BRIGHTNESS_STEP); });
+  buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [&step] { step(BRIGHTNESS_STEP); });
+}
+
+void FrontlightPanelActivity::renderQuickSettings() {
+  if (!veiled) kaftReaderVeil(renderer, renderer.getScreenHeight());
+  // The veil lives in the gray ink, which a non-gray frame discards.
+  veiled = renderer.isGrayFrame();
+  const int top = UITheme::getInstance().getMetrics().topPadding;
+  const Rect strip{0, top, renderer.getScreenWidth(), GUI.libraryHeaderHeight(renderer)};
+  renderer.fillRect(0, 0, strip.width, top + strip.height, false);
+  GUI.drawLibraryHeader(renderer, strip, nullptr, /*divider=*/false, navstrip::NOWHERE, stripHits_);
+  quick_.draw();
+  renderer.displayBuffer();
+}
+
 void FrontlightPanelActivity::loop() {
+  if (GUI.hasControlCenter()) {
+    loopQuickSettings();
+    return;
+  }
   const auto touch = routeTouch(mappedInput, false, /*routeHeld=*/true);
   if (touch.routed) {
     if (app.invalidated()) requestUpdate();
@@ -319,9 +349,7 @@ void FrontlightPanelActivity::loop() {
   if (draggingSlider) {
     if (!touch.snap.touchHeld) {
       draggingSlider = false;
-      // Kaft stays on the fast path: a gray frame already clears each changed
-      // pixel, and the clean pass flashes the whole screen black.
-      cleanRefreshPending = !UITheme::getInstance().isKaft();
+      cleanRefreshPending = true;
       requestUpdate();
     }
     return;
@@ -407,75 +435,7 @@ void FrontlightPanelActivity::addSliderRow(UiScreen& screen, const char* label, 
   screen.spacer(screen.theme().spaceMd);
 }
 
-// Auto warmth is on and able to run (warm light, clock set): the schedule owns the warmth.
-bool FrontlightPanelActivity::warmthFollowsSchedule() const { return autowarmth::target() >= 0; }
-
-BaseTheme::ControlCenterSpec FrontlightPanelActivity::controlCenterSpec() const {
-  BaseTheme::ControlCenterSpec spec;
-  spec.brightness = Frontlight.present();
-  spec.warmth = spec.brightness && Frontlight.hasColorTemperature();
-  spec.lamp = !slideSwitchOwnsLight();
-  if (mappedInput.hasTouch()) {
-    spec.tileCount = bleturner::status().compiledIn ? BaseTheme::CC_TILES : BaseTheme::CC_TILES - 1;
-    for (int i = 0; i < spec.tileCount; ++i) spec.tileTap[i] = true;
-    // A tile whose function the slide switch owns shows its state but takes no tap.
-    if (slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE)) {
-      spec.tileTap[BaseTheme::CC_TILE_INVERTED] = false;
-    }
-  }
-  return spec;
-}
-
-void FrontlightPanelActivity::buildThemedPanel(UiScreen& screen) {
-  const auto spec = controlCenterSpec();
-  auto& frame = screen.frame();
-  const auto fr = [](const Rect& r) {
-    return fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
-                     static_cast<int16_t>(r.height)};
-  };
-  constexpr uint16_t kTouch = fui::InputTouch;
-  const int steps[2] = {ACTION_BRIGHTNESS_STEP, ACTION_WARMTH_STEP};
-  const int sliders[2] = {ACTION_BRIGHTNESS, ACTION_WARMTH};
-  const int toggles[2] = {ACTION_TOGGLE, ACTION_WARMTH_TOGGLE};
-  BaseTheme::ControlCenterState state;
-  state.percent[0] = brightness;
-  state.percent[1] = warmth;
-  state.toggleOn[0] = lightOn;
-  state.toggleOn[1] = warmth > 0;
-  state.autoWarmth = warmthFollowsSchedule();
-  // The schedule moves the live warmth; show that, not the value from when the panel opened.
-  if (state.autoWarmth) state.percent[1] = Frontlight.warmth();
-  for (int i = 0; i < 2; ++i) {
-    if (ccLayout.track[i].width <= 0) continue;
-    // The warmth row is drawn disabled while auto warmth runs: only its button, which opens
-    // the auto warmth settings, takes input.
-    if (i == 1 && state.autoWarmth) {
-      if (ccLayout.toggle[i].width > 0) frame.hit(fr(ccLayout.toggle[i]), ACTION_WARMTH_TOGGLE, 0, kTouch);
-      continue;
-    }
-    frame.hit(fr(ccLayout.track[i]), static_cast<fui::ActionId>(sliders[i]), 0, kTouch | fui::InputDrag);
-    frame.hit(fr(ccLayout.minus[i]), static_cast<fui::ActionId>(steps[i]), -BRIGHTNESS_STEP, kTouch);
-    frame.hit(fr(ccLayout.plus[i]), static_cast<fui::ActionId>(steps[i]), BRIGHTNESS_STEP, kTouch);
-    if (ccLayout.toggle[i].width > 0) {
-      frame.hit(fr(ccLayout.toggle[i]), static_cast<fui::ActionId>(toggles[i]), 0, kTouch);
-    }
-  }
-  state.tileOn[BaseTheme::CC_TILE_INVERTED] = SETTINGS.screenInverted != 0;
-  state.tileOn[BaseTheme::CC_TILE_BLUETOOTH] = SETTINGS.ble.enabled != 0;
-  for (int i = 0; i < spec.tileCount; ++i) {
-    if (!spec.tileTap[i]) continue;
-    frame.hit(fr(ccLayout.tile[i]), ACTION_TILE, static_cast<int16_t>(kThemedTile[i]), kTouch);
-  }
-  GUI.drawControlCenter(renderer, spec, ccLayout, state, !veiled);
-  // The veil lives in the gray ink, which a non-gray frame discards.
-  veiled = renderer.isGrayFrame();
-}
-
 void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
-  if (GUI.hasControlCenter()) {
-    buildThemedPanel(screen);
-    return;
-  }
   const auto& theme = screen.theme();
 
   // Sheet chrome first: the card body, the 2px rule along its bottom edge, and
@@ -565,11 +525,10 @@ void FrontlightPanelActivity::buildPanelScreen(UiScreen& screen) {
 
 void FrontlightPanelActivity::render(RenderLock&&) {
   if (GUI.hasControlCenter()) {
-    GUI.layoutControlCenter(renderer, controlCenterSpec(), ccLayout);
-    panelBottom = ccLayout.bottom;
-  } else {
-    panelBottom = computePanelBottom();
+    renderQuickSettings();
+    return;
   }
+  panelBottom = computePanelBottom();
 
   // fui::sheet draws the card body, its bottom rule, and the grabber during
   // renderUi(); the battery band at the card's top is part of the screen build.

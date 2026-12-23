@@ -893,6 +893,32 @@ bool GfxRenderer::beginGrayFrame() const {
   return true;
 }
 
+const uint8_t* GfxRenderer::packGrayScreen(size_t& size) const {
+  if (!grayInkCurrent_ || !grayImage_ || !display.supportsGray16Image()) return nullptr;
+  composeGrayImageRows(0, panelHeight);
+  size = static_cast<size_t>(panelWidth) * panelHeight / 2;
+  return grayImage_;
+}
+
+uint8_t* GfxRenderer::grayScreenStorage(size_t& size) const {
+  if (!display.supportsGray16Image() || !beginGrayFrame()) return nullptr;
+  grayFrameActive_ = false;
+  size = static_cast<size_t>(panelWidth) * panelHeight / 2;
+  return grayImage_;
+}
+
+void GfxRenderer::unpackGrayScreen() const {
+  const size_t pixels = static_cast<size_t>(panelWidth) * panelHeight;
+  memset(frameBuffer, 0xFF, pixels / 8);
+  for (size_t i = 0; i < pixels; ++i) {
+    const uint8_t pair = grayImage_[i / 2];
+    const uint8_t ink = (i & 1) ? (pair & 0x0F) : (pair >> 4);
+    grayInk_[i] = ink;
+    if (ink >= 8) frameBuffer[i / 8] &= static_cast<uint8_t>(~(0x80 >> (i & 7)));
+  }
+  grayInkCurrent_ = true;
+}
+
 namespace {
 // Four-tone panel: pictures are dithered between its tones (inks 0, 5, 10, 15)
 // with a 4x4 ordered pattern, so covers keep their shading.
@@ -3156,6 +3182,12 @@ HalDisplay::RefreshMode GfxRenderer::applyPromotedRefresh(const HalDisplay::Refr
 void GfxRenderer::displayBuffer(HalDisplay::RefreshMode refreshMode) const {
   auto elapsed = millis() - start_ms;
   LOG_DBG("GFX", "Time = %lu ms from clearScreen to displayBuffer", elapsed);
+  if (displayHeld_) {
+#if CROSSPOINT_GRAY_UI
+    if (!grayFrameActive_) grayInkCurrent_ = false;
+#endif
+    return;
+  }
   refreshMode = applyPromotedRefresh(refreshMode);
 #if CROSSPOINT_GRAY_UI
   if (grayFrameActive_ && displayGrayFrame(refreshMode)) return;
@@ -3166,7 +3198,39 @@ void GfxRenderer::displayBuffer(HalDisplay::RefreshMode refreshMode) const {
   display.displayBuffer(refreshMode, fadingFix);
 }
 
+bool GfxRenderer::displayBufferQuick() const {
+#if CROSSPOINT_GRAY_UI && !defined(SIMULATOR)
+  if (!displayHeld_ && grayFrameActive_ && !promotedRefreshPending_ && display.supportsGray16Image()) {
+    composeGrayImageRows(0, panelHeight);
+    if (display.displayGray16Quick(grayImage_)) return true;
+  }
+#endif
+  displayBuffer();
+  return false;
+}
+
+void GfxRenderer::powerUpSoon() const {
+#ifndef SIMULATOR
+  display.powerUpSoon();
+#endif
+}
+
+void GfxRenderer::adoptShownFrame() const {
+  forgetGray4Frame();
+#ifndef SIMULATOR  // its display redraws the whole window for every frame
+#if CROSSPOINT_GRAY_UI
+  if (grayInkCurrent_ && grayImage_ && display.supportsGray16Image()) {
+    composeGrayImageRows(0, panelHeight);
+    display.setGlassGray16(grayImage_);
+    return;
+  }
+#endif
+  display.setGlassFrame(frameBuffer);
+#endif
+}
+
 void GfxRenderer::displayWindow(int x, int y, int width, int height) const {
+  if (displayHeld_) return;
   if (promotedRefreshPending_) {
     displayBuffer();
     return;
@@ -3176,6 +3240,10 @@ void GfxRenderer::displayWindow(int x, int y, int width, int height) const {
 }
 
 void GfxRenderer::displayBufferAsync(HalDisplay::RefreshMode refreshMode) const {
+  if (displayHeld_) {
+    displayBuffer(refreshMode);
+    return;
+  }
   refreshMode = applyPromotedRefresh(refreshMode);
 #if CROSSPOINT_GRAY_UI
   if (grayFrameActive_ && displayGrayFrame(refreshMode, /*asyncOk=*/true)) return;
@@ -4061,12 +4129,14 @@ size_t GfxRenderer::getBufferSize() const { return frameBufferSize; }
 // void GfxRenderer::grayscaleRevert() const { display.grayscaleRevert(); }
 
 void GfxRenderer::displayGrayscaleBase(HalDisplay::RefreshMode fallback) const {
+  if (displayHeld_) return;
   forgetGray4Frame();
   absoluteGrayPlanes = false;
   display.displayGrayscaleBase(applyPromotedRefresh(fallback), fadingFix);
 }
 
 bool GfxRenderer::displayGrayscaleBase(HalDisplay::GrayscaleMode mode, HalDisplay::RefreshMode fallback) const {
+  if (displayHeld_) return true;
   forgetGray4Frame();
   absoluteGrayPlanes = false;
   if (!display.displayGrayscaleBase(mode, promotedRefreshPending_ ? promotedRefresh_ : fallback, fadingFix))
@@ -4077,6 +4147,7 @@ bool GfxRenderer::displayGrayscaleBase(HalDisplay::GrayscaleMode mode, HalDispla
 }
 
 bool GfxRenderer::displayRetainedGrayscaleOverlay(int x, int y, int width, int height, bool restore) const {
+  if (displayHeld_) return true;
   if (x < 0 || y < 0 || width <= 0 || height <= 0 || x >= getScreenWidth() || y >= getScreenHeight() ||
       width > getScreenWidth() - x || height > getScreenHeight() - y)
     return false;
@@ -4088,19 +4159,24 @@ bool GfxRenderer::displayRetainedGrayscaleOverlay(int x, int y, int width, int h
   return display.displayRetainedGrayscaleOverlay(x0, y0, std::abs(ax - bx) + 1, std::abs(ay - by) + 1, restore);
 }
 
-void GfxRenderer::preconditionGrayscale() const { display.preconditionGrayscale(); }
+void GfxRenderer::preconditionGrayscale() const {
+  if (!displayHeld_) display.preconditionGrayscale();
+}
 
 void GfxRenderer::copyGrayscaleLsbBuffers() const {
+  if (displayHeld_) return;
   forgetGray4Frame();
   display.copyGrayscaleLsbBuffers(frameBuffer);
 }
 
 void GfxRenderer::copyGrayscaleMsbBuffers() const {
+  if (displayHeld_) return;
   forgetGray4Frame();
   display.copyGrayscaleMsbBuffers(frameBuffer);
 }
 
 void GfxRenderer::displayGrayBuffer() const {
+  if (displayHeld_) return;
   forgetGray4Frame();
   display.displayGrayBuffer(fadingFix);
   absoluteGrayPlanes = false;
@@ -4118,6 +4194,7 @@ void GfxRenderer::setRenderMode(RenderMode mode) {
 void GfxRenderer::writeGrayscalePlaneStrip(bool lsbPlane, const uint8_t* scratch, int yStart, int numRows) const {
   // Guard the uint16_t casts below: a negative would wrap to a huge length.
   assert(yStart >= 0 && numRows > 0 && yStart <= static_cast<int>(panelHeight) - numRows);
+  if (displayHeld_) return;
   forgetGray4Frame();
   display.writeGrayscalePlaneStrip(lsbPlane, scratch, static_cast<uint16_t>(yStart), static_cast<uint16_t>(numRows));
 }
@@ -4219,7 +4296,7 @@ void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
   grayInkStored_ = false;
 #endif
 
-  if (resyncPanelBaseline) {
+  if (resyncPanelBaseline && !displayHeld_) {
     forgetGray4Frame();
     display.cleanupGrayscaleBuffers(frameBuffer);
   }
@@ -4233,7 +4310,7 @@ void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
  * Use this when BW buffer was re-rendered instead of stored/restored.
  */
 void GfxRenderer::cleanupGrayscaleWithFrameBuffer() const {
-  if (frameBuffer) {
+  if (frameBuffer && !displayHeld_) {
     forgetGray4Frame();
     display.cleanupGrayscaleBuffers(frameBuffer);
   }

@@ -15,9 +15,12 @@ It is an early, personal project. The screens above are from the simulator.
 
 ## What it does
 
-- **Books.** Your library is the home screen, split into Reading, Unread and
-  Finished. Reads EPUB and text books, with any `.ttf` or `.otf` font.
-- **Audio.** The headphones icon opens music, audiobooks and podcasts.
+- **Opens where you were.** There is no home screen: it starts on the book, map,
+  article or audio you had open. A tap brings up a menu with icons for the rest.
+- **Books.** The book list is split into Reading, Unread and Finished. Reads EPUB and text books, with any `.ttf` or `.otf` font.
+- **Audio.** The headphones icon opens music, audiobooks and podcasts. They play on the reader's speaker, or on
+  USB-C or Bluetooth headphones.
+- **Recorder.** Record a voice note; the reader writes the words out by itself, and the recording stays.
 - **Maps.** OpenStreetMap from the memory card. See [Offline maps](docs/offline-maps.md).
 - **Wiki.** PocketWiki archives from the memory card, with search and links.
   See [Offline wiki](docs/offline-wiki.md).
@@ -73,7 +76,7 @@ memory card. See [SD card fonts](docs/sd-card-fonts.md).
 ### Update
 
 Install the newer file the same way. The device can also look for a new Crossguide
-release itself over Wi-Fi: Settings > System > Check for updates. It picks the
+release itself over Wi-Fi: Tools > System > Check for updates. It picks the
 file for its own model.
 
 ### Go back to CrossPoint
@@ -84,7 +87,7 @@ release.
 ## Versions
 
 Crossguide has its own version number, separate from CrossPoint's. The device shows
-it when it starts, at the bottom of Settings and under Settings > System > About.
+it when it starts, at the bottom of Tools and under Tools > System > About.
 
 - `1.0.0` is a release, downloaded from this page.
 - `1.0.1-dev.1735-65ef328` is a build made from source: the version it is

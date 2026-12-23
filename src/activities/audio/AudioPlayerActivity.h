@@ -20,6 +20,8 @@ class AudioPlayerActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool restoreState(JsonObjectConst state) override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
 
  private:
   enum Button : int { PREVIOUS, JUMP_BACK, PLAY, JUMP_FORWARD, NEXT, BUTTONS };

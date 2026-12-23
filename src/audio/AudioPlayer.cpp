@@ -33,6 +33,8 @@ bool (*audioWiredThenEarbudsHook)(uint8_t ask) = nullptr;
 
 namespace audio {
 
+void (*beforeSoundHook)() = nullptr;
+
 // c.9.9: the song folder's picture (CoverArt.h), here so the host tests reach it (CoverArt.cpp needs the image
 // decoders).
 namespace cover {
@@ -176,8 +178,24 @@ void chooseRouteOnce() {
   if (hooked) return;
   hooked = true;
   setAllocator(psramAlloc, psramFree);
-  const bool earbuds = Output::earbudsFor(settings().output);
-  Output::get().setRoute(earbuds ? OutputRoute::LeAudio : OutputRoute::Usb);
+  Output::get().setRoute(Output::routeFor(settings().output));
+}
+
+// Where the next sound goes: the saved choice, or the reader's speaker in place of Bluetooth when no headphones are
+// known, and for a voice note whenever none are connected.
+OutputRoute wantedRoute(const bool note) {
+  const OutputRoute chosen = Output::routeFor(settings().output);
+#if CROSSFADE_AUDIO_SPEAKER && CROSSFADE_AUDIO_LE
+  LeLink* link = defaultLeLink();
+  LeLinkStatus ls;
+  if (link) link->status(ls);
+  const LeBudState state = ls.bud[0].state;
+  const bool connected =
+      state == LeBudState::Connected || state == LeBudState::Starting || state == LeBudState::Streaming;
+  if (chosen == OutputRoute::LeAudio && (note ? !connected : !ls.saved)) return OutputRoute::Speaker;
+#endif
+  if (note && chosen == OutputRoute::Usb && Output::routeAvailable(OutputRoute::Speaker)) return OutputRoute::Speaker;
+  return chosen;
 }
 }  // namespace
 
@@ -191,9 +209,12 @@ void Player::prepareOutput() {
   ensureOutput();  // the earbuds route, or the pretend earphones of the simulator and the host tests
 }
 
-bool Player::ensureOutput() {
+bool Player::ensureOutput(const bool note) {
   chooseRouteOnce();
+  if (holding_) return false;
   Output& out = Output::get();
+  if (beforeSoundHook && out.ringCapacity() == 0) beforeSoundHook();
+  if (Output::routeAvailable(OutputRoute::Speaker) && wantedRoute(note) != out.route()) switchRoute(wantedRoute(note));
   // After wired audio the earbuds' radio cannot start in this boot: a restart is on its way instead.
   const bool restarting = out.route() == OutputRoute::LeAudio && out.usbHostStarted() && audioWiredThenEarbudsHook &&
                           audioWiredThenEarbudsHook(3);
@@ -202,16 +223,21 @@ bool Player::ensureOutput() {
   return ok;
 }
 
+namespace {
+const char* routeName(const OutputRoute route) {
+  return route == OutputRoute::LeAudio ? "Bluetooth" : route == OutputRoute::Speaker ? "speaker" : "wired USB";
+}
+}  // namespace
+
 OutputRoute Player::outputRoute() const { return Output::get().route(); }
 
 void Player::setOutputRoute(const OutputRoute route) {
   if (!Output::routeAvailable(route)) return;  // not in this build: nothing changes, nothing is saved
   Output& out = Output::get();
-  const uint8_t want = route == OutputRoute::LeAudio ? 1 : 0;
+  const uint8_t want = static_cast<uint8_t>(route);
   // c.9.7: in the route trace (/audio-trace.txt), with the memory the other route will find.
   log::trace("route: %s chosen (was %s; USB host %s) | internal RAM free %u, largest %u",
-             route == OutputRoute::LeAudio ? "Bluetooth LE" : "Wired USB",
-             out.route() == OutputRoute::LeAudio ? "Bluetooth LE" : "Wired USB",
+             routeName(route), routeName(out.route()),
              out.usbHostStarted() ? "running" : "not started",
              static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
              static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
@@ -224,11 +250,14 @@ void Player::setOutputRoute(const OutputRoute route) {
       audioWiredThenEarbudsHook(1)) {
     return;  // the restart makes the switch
   }
-  if (audioEarbudsRouteHook) audioEarbudsRouteHook(want != 0);
-  if (out.route() == route) {
-    if (route == OutputRoute::LeAudio) ensureOutput();
-    return;
-  }
+  if (audioEarbudsRouteHook) audioEarbudsRouteHook(route == OutputRoute::LeAudio);
+  if (out.route() != route) switchRoute(route);
+  if (route == OutputRoute::LeAudio) ensureOutput();
+}
+
+// Stops what plays (its place is kept) and moves the output.
+void Player::switchRoute(const OutputRoute route) {
+  Output& out = Output::get();
   if (state_ == PlayState::Playing) pause();
   if (source_ != Source::None && state_ != PlayState::Stopped) {
     // The stream belongs to the old route: stop it (on the decode task) before the ring changes hands. The next play
@@ -247,7 +276,6 @@ void Player::setOutputRoute(const OutputRoute route) {
     }
   }
   out.setRoute(route);
-  if (route == OutputRoute::LeAudio) ensureOutput();
   // c.9.7: a route switch is a start: the Settings starting volume for what is loaded (books when nothing is), on
   // either route. The earbuds' first write on each connection stays the link's low one (le::kFirstVolumeMax).
   applyStartingVolume(source_ == Source::Music ? Source::Music : Source::Book);
@@ -287,7 +315,7 @@ void Player::volumeStep(const int delta) {
 
 bool Player::playBook(const char* bookPath, const bool startPaused) {
   leaveRadio();
-  ensureOutput();
+  ensureOutput(isNote(bookPath));
   if (source_ == Source::Book && book_ && strcmp(book_->path(), bookPath) == 0 && state_ != PlayState::Stopped) {
     if (state_ == PlayState::Paused && !startPaused) resume();
     return true;
@@ -320,7 +348,7 @@ bool Player::playBook(const char* bookPath, const bool startPaused) {
   queue_.clear();
   order_.clear();
   if (fresh) applyStartingVolume(Source::Book);
-  setLastBook(bookPath);
+  if (!isNote(bookPath)) setLastBook(bookPath);
   bookState_.lastPlayed = nextPlayCounter();
   log::line("book: %s, file %u at %lu ms, speed %.2f", book_->title(), bookState_.file,
             static_cast<unsigned long>(bookState_.positionMs), speed_);
@@ -374,7 +402,7 @@ void Player::startEpisode(const uint32_t positionMs, const bool paused) {
   if (!episode_) return;
   leWaiting_ = false;
   leWaitMark();
-  serialBase_ = Engine::get().play(episode_->path, positionMs, speed_, !paused);
+  if (!holding_) serialBase_ = Engine::get().play(episode_->path, positionMs, speed_, !paused);
   itemAtBase_ = 0;
   item_ = 0;
   positionMs_ = positionMs;
@@ -386,7 +414,9 @@ void Player::startEpisode(const uint32_t positionMs, const bool paused) {
   bump();
 }
 
-void Player::noteRecent() { recent::noteFromPlayer(); }
+void Player::noteRecent() {
+  if (!holding_) recent::noteFromPlayer();
+}
 
 void Player::markEpisodePlayed(const bool played) {
   if (source_ != Source::Podcast || !episode_) return;
@@ -409,9 +439,9 @@ void Player::leWaitMark() {
 }
 
 void Player::leWaitArm() {
-  leWaiting_ = Output::get().route() == OutputRoute::LeAudio &&
-               (source_ == Source::Book || source_ == Source::Music || source_ == Source::Podcast ||
-                source_ == Source::Radio);
+  leWaiting_ =
+      Output::get().route() == OutputRoute::LeAudio &&
+      (source_ == Source::Book || source_ == Source::Music || source_ == Source::Podcast || source_ == Source::Radio);
 }
 
 void Player::startFile(const int file, const uint32_t positionMs, const bool paused) {
@@ -420,7 +450,7 @@ void Player::startFile(const int file, const uint32_t positionMs, const bool pau
   leWaitMark();
   char path[320];
   book_->filePath(file, path, sizeof(path));
-  serialBase_ = Engine::get().play(path, positionMs, speed_, !paused);
+  if (!holding_) serialBase_ = Engine::get().play(path, positionMs, speed_, !paused);
   itemAtBase_ = file;
   item_ = file;
   positionMs_ = positionMs;
@@ -510,6 +540,7 @@ void Player::setSleepTimer(const SleepTimer t) {
 }
 
 void Player::saveNow() {
+  if (holding_) return;
   lastSave_ = millis();
   if (source_ == Source::Podcast && episode_) {
     const bool played = episodePlayed_ || rules::episodePlayed(false, positionMs_, durationMs_);
@@ -521,6 +552,35 @@ void Player::saveNow() {
   bookState_.positionMs = positionMs_;
   bookState_.speedX100 = static_cast<uint16_t>(speed_ * 100.0f + 0.5f);
   saveBookState(book_->path(), bookState_);
+}
+
+// --- After a start ------------------------------------------------------------
+
+bool Player::held(const uint32_t positionMs) {
+  holding_ = false;
+  if (state_ == PlayState::Stopped) return false;
+  state_ = PlayState::Paused;
+  serialBase_ = 1;  // the engine is at 0 until its first file
+  if (positionMs) positionMs_ = positionMs;
+  pausedAt_ = millis() - kAwakeAfterPauseMs;  // it was not paused just now
+  return true;
+}
+
+bool Player::holdBook(const char* bookPath) {
+  holding_ = true;
+  return playBook(bookPath, true) ? held(0) : (holding_ = false);
+}
+
+bool Player::holdEpisode(const EpisodeToPlay& e, const uint32_t positionMs) {
+  holding_ = true;
+  return playEpisode(e, true) ? held(positionMs) : (holding_ = false);
+}
+
+bool Player::holdSongs(const SongIds& ids, const int position, const uint32_t positionMs, const bool shuffle) {
+  holding_ = true;
+  playSongs(ids, position, false);
+  shuffle_ = shuffle;
+  return held(positionMs);
 }
 
 // --- Music ------------------------------------------------------------------
@@ -580,7 +640,7 @@ void Player::startSong(const int pos, const uint32_t positionMs, const bool paus
   } else {
     folderCover(g_track.path, g_trackCover);
   }
-  serialBase_ = Engine::get().play(g_track.path, positionMs, 1.0f, !paused);
+  if (!holding_) serialBase_ = Engine::get().play(g_track.path, positionMs, 1.0f, !paused);
   itemAtBase_ = pos;
   item_ = pos;
   queuePos_ = pos;
@@ -635,6 +695,7 @@ void Player::setRepeat(const Repeat r) {
 
 // Tells the engine what follows the audible item.
 void Player::queueNext() {
+  if (holding_) return;
   char path[320];
   path[0] = '\0';
   if (source_ == Source::Book && book_) {
@@ -713,11 +774,11 @@ void Player::pause() {
 }
 
 void Player::resume() {
-  pauseSaveDue_ = 0;  // playing again: the next pause, stop or periodic save writes the place
+  pauseSaveDue_ = 0;      // playing again: the next pause, stop or periodic save writes the place
   sleepRequest_ = false;  // a sleep timer that ran out before this play is over
   leWaiting_ = false;
   leWaitMark();  // 4c.3: a resume the earbuds are not ready for waits for the link's next word, not an old one
-  ensureOutput();
+  ensureOutput(source_ == Source::Book && book_ && isNote(book_->path()));
   if (source_ == Source::Radio && radioEngineOn_ && state_ == PlayState::Paused) {
     OutputStatus os;
     Output::get().status(os);
@@ -799,6 +860,14 @@ void Player::stop() {
   state_ = PlayState::Stopped;
   noteRecent();
   bump();
+}
+
+bool Player::releaseMemory() {
+  if (state_ == PlayState::Playing) return false;
+  if (Output::get().ringCapacity() == 0) return true;
+  if (state_ == PlayState::Paused) stop();
+  Engine::get().release();
+  return true;
 }
 
 void Player::skip(const int direction) {

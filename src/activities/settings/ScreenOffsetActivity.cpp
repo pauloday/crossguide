@@ -214,7 +214,8 @@ void ScreenOffsetActivity::render(RenderLock&&) {
   }
 
   const int move = D(renderer, MOVE_ICON);
-  drawMaskArt(renderer, icon_k_arrowMove, KAFT_MOVE_SRC, l.centreX + (l.centreW - move) / 2, l.moveY, move, true);
+  drawPackedMask(renderer, icon_k_arrowMove, l.centreX + (l.centreW - move) / 2, l.moveY, move, move,
+                 MASK_SECONDARY_LEVEL);
 
   drawCentred(renderer, UI_12_FONT_ID, Rect(l.centreX, l.titleY, l.centreW, D(renderer, TITLE_LINE)),
               tr(STR_SCREEN_OFFSET), false, BOLD);

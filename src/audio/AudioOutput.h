@@ -74,8 +74,8 @@ enum class OutputState : uint8_t {
   Ready,        // an output is open
 };
 
-// Where sound goes: USB-C earphones or Bluetooth LE Audio earbuds.
-enum class OutputRoute : uint8_t { Usb = 0, LeAudio = 1 };
+// Where sound goes: USB-C earphones, Bluetooth, or the reader's own speaker.
+enum class OutputRoute : uint8_t { Usb = 0, LeAudio = 1, Speaker = 2 };
 
 struct OutputStatus {
   OutputRoute route = OutputRoute::Usb;
@@ -115,7 +115,12 @@ class Output {
   // see above) or the earbuds' feeder and encoder (LeAudio route). False when
   // it cannot run here.
   bool start();
-  bool started() const { return route_.load() == OutputRoute::LeAudio ? leStarted_.load() : started_.load(); }
+  bool started() const {
+    const OutputRoute route = route_.load();
+    return route == OutputRoute::LeAudio ? leStarted_.load()
+           : route == OutputRoute::Speaker ? speakerStarted_.load()
+                                           : started_.load();
+  }
   // The USB host whatever the route (Audio Check, which describes USB devices).
   bool startUsb();
   bool usbHostStarted() const { return started_.load(); }
@@ -145,6 +150,10 @@ class Output {
   // Stops at once (no fade) and empties the ring: before a seek or a new file.
   void flushRing();
   RingBuffer& ring() { return ring_; }
+  // The ring (1.5 MB on the device) for the next file; kept until releaseRing(). False: no memory. Decode task.
+  bool allocRing();
+  // Stops at once and gives the ring's memory back. Decode task, or before the engine has begun.
+  void releaseRing();
   uint32_t ringCapacity() const { return ringCapacity_; }
   // Ring bytes the earphones have taken so far (wraps; compare by difference).
   uint32_t bytesPlayed() const { return bytesPlayed_.load(); }
@@ -170,14 +179,22 @@ class Output {
   void simPump();
 
   // --- Route ---
-  // True when this build has the route (Usb needs CROSSFADE_AUDIO_WIRED, LeAudio needs CROSSFADE_AUDIO_LE).
+  // True when this build has the route (Usb needs CROSSFADE_AUDIO_WIRED, LeAudio needs CROSSFADE_AUDIO_LE, Speaker
+  // needs CROSSFADE_AUDIO_SPEAKER).
   static constexpr bool routeAvailable(const OutputRoute route) {
-    return route == OutputRoute::Usb ? CROSSFADE_AUDIO_WIRED != 0 : CROSSFADE_AUDIO_LE != 0;
+    return route == OutputRoute::Usb       ? CROSSFADE_AUDIO_WIRED != 0
+           : route == OutputRoute::Speaker ? CROSSFADE_AUDIO_SPEAKER != 0
+                                           : CROSSFADE_AUDIO_LE != 0;
   }
   // Whether the earbuds are the output for a saved choice (0 wired, 1 earbuds): the choice where the build has
   // both routes, else the one it has.
   static constexpr bool earbudsFor(const uint8_t savedChoice) {
     return !routeAvailable(OutputRoute::Usb) || (savedChoice && routeAvailable(OutputRoute::LeAudio));
+  }
+  // The route for a saved choice, before headphones that are not there are considered (Player::ensureOutput()).
+  static constexpr OutputRoute routeFor(const uint8_t savedChoice) {
+    if (savedChoice == 2 && routeAvailable(OutputRoute::Speaker)) return OutputRoute::Speaker;
+    return earbudsFor(savedChoice) ? OutputRoute::LeAudio : OutputRoute::Usb;
   }
   // Switches where sound goes (main task, with nothing playing: the player
   // pauses first). Leaving the earbuds disconnects them. A route this build
@@ -241,7 +258,6 @@ class Output {
 
  private:
   Output() = default;
-  bool allocRing();
   // Copies faded samples out of the ring (feeder side).
   uint32_t pullFaded(int16_t* stereo, uint32_t frames);
   void requestFade(bool up, uint32_t ms);
@@ -250,6 +266,12 @@ class Output {
   void noteFlush() { flushSerial_.fetch_add(1); }
   // The earbuds route: what AudioOutput.cpp asks wherever the route matters.
   // AudioOutputLe.cpp with CROSSFADE_AUDIO_LE, else AudioOutputNoLe.cpp.
+  // The reader's speaker (AudioOutputSpeaker.cpp; the simulator plays it on the pretend earphones).
+  bool speakerStart();
+  bool speakerOpenStream(uint32_t rate);
+  bool speakerSetRunning(bool running, uint32_t fadeMs);
+  void speakerClose();
+  void speakerFlush();
   bool leStart();
   bool leOpenStream(uint32_t rate);
   bool leSetRunning(bool running, uint32_t fadeMs);
@@ -267,6 +289,7 @@ class Output {
 
   std::atomic<OutputRoute> route_{OutputRoute::Usb};
   std::atomic<bool> leStarted_{false};
+  std::atomic<bool> speakerStarted_{false};
 #if CROSSFADE_AUDIO_LE
   LeFrameEncoder* leEncoder_ = nullptr;
   std::atomic<bool> leWatchBusy_{false};

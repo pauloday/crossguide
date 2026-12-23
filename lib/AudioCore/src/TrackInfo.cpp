@@ -7,6 +7,7 @@
 #include "Mp3.h"
 #include "Mp4.h"
 #include "Text.h"
+#include "Wav.h"
 
 namespace audio {
 namespace {
@@ -234,6 +235,17 @@ bool readFlac(AudioFile& f, TrackInfo& t, Chapter*, int, int&) {
   return t.sampleRate != 0;
 }
 
+// Tags in WAV files are rare: the length and the format only.
+bool readWav(AudioFile& f, TrackInfo& t) {
+  WavInfo w;
+  if (!readWavInfo(f, w)) return false;
+  t.sampleRate = w.sampleRate;
+  t.channels = static_cast<uint8_t>(w.channels);
+  t.durationMs = w.durationMs();
+  t.bitrateKbps = w.sampleRate * w.frameBytes() / 125;
+  return true;
+}
+
 }  // namespace
 
 Format formatFromPath(const char* path) {
@@ -243,6 +255,7 @@ Format formatFromPath(const char* path) {
   if (ieq(dot, ".mp3")) return Format::Mp3;
   if (ieq(dot, ".m4a") || ieq(dot, ".m4b") || ieq(dot, ".mp4")) return Format::Mp4Aac;
   if (ieq(dot, ".flac")) return Format::Flac;
+  if (ieq(dot, ".wav")) return Format::Wav;
   return Format::Unknown;
 }
 
@@ -258,6 +271,8 @@ bool readTrackInfo(AudioFile& f, Format fmt, TrackInfo& out, Chapter* chapters, 
       return readMp4(f, out, chapters, maxChapters, chapterCount);
     case Format::Flac:
       return readFlac(f, out, chapters, maxChapters, chapterCount);
+    case Format::Wav:
+      return readWav(f, out);
     case Format::Unknown:
       break;
   }

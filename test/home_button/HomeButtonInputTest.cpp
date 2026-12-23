@@ -154,3 +154,16 @@ TEST(HomeButtonInput, PowerDurationAndConsumedGesturesHaveOneMeaning) {
   EXPECT_TRUE(afterRestart.wasReleaseConsumed());
   EXPECT_FALSE(afterRestart.wasShortReleased());
 }
+
+TEST(HomeButtonAction, SavedActionsMoveToTheNearestOffered) {
+  EXPECT_EQ(offeredAction(HomeButtonAction::NextPage), HomeButtonAction::BookOrPage);
+  EXPECT_EQ(offeredAction(HomeButtonAction::Confirm), HomeButtonAction::BookOrPage);
+  EXPECT_EQ(offeredAction(HomeButtonAction::ReaderMenu), HomeButtonAction::Home);
+  EXPECT_EQ(offeredAction(HomeButtonAction::Dictionary), HomeButtonAction::Ignore);
+  EXPECT_EQ(offeredAction(HomeButtonAction::Bookmark), HomeButtonAction::Bookmark);
+  // The result is always one that stays as it is.
+  for (uint8_t i = 0; i < static_cast<uint8_t>(HomeButtonAction::Count); ++i) {
+    const auto offered = offeredAction(static_cast<HomeButtonAction>(i));
+    EXPECT_EQ(offeredAction(offered), offered);
+  }
+}

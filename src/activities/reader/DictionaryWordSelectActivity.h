@@ -29,11 +29,13 @@ class DictionaryWordSelectActivity final : public Activity {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+  bool repeat(const screenstate::Step& step, const std::string& child) override;
 
  private:
   enum class Popup : uint8_t { None, Busy, NotFound, Error };
 
-  void performLookup();
+  // `again`: the reader was off in between, and the word is in the vocabulary already.
+  void performLookup(bool again = false);
 
   std::unique_ptr<Page> page;
   const int marginLeft;

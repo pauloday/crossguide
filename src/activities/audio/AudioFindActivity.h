@@ -24,6 +24,8 @@ class AudioFindActivity final : public AudioRowsActivity {
   void onEnter() override;
   void onExit() override;
   void render(RenderLock&&) override;
+  void saveState(JsonObject state) const override;
+  bool restoreState(JsonObjectConst state) override;
   bool preventAutoSleep() override { return busy_; }
 
  protected:

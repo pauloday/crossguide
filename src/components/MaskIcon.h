@@ -33,6 +33,16 @@ constexpr int MASK_DARK_LEVEL = KaftShade::SECONDARY;
 void drawMaskArt(const GfxRenderer& renderer, const MaskArt& art, int srcSize, int x, int y, int size,
                  bool black = true);
 
+// A large 1-bit mask (bit 0 = ink) stored as raw deflate; it takes a tenth of the flash or less.
+struct PackedMask {
+  const uint8_t* deflated;
+  uint16_t deflatedSize;
+  uint16_t width, height;
+};
+
+// drawMaskIcon for a PackedMask, unpacked to the heap for the call. Draws nothing when memory is out.
+void drawPackedMask(const GfxRenderer& renderer, const PackedMask& mask, int x, int y, int w, int h, int level = -1);
+
 // Kaft's sizes are fixed in logical units, the ones the 4 Plus uses at its
 // uiScale of 1.5. Each board's uiScale is set from its pixel density, so the
 // same logical size measures the same in millimetres on every panel.

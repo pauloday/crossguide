@@ -1,5 +1,5 @@
-<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="96" height="96" viewBox="0 0 96 96" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="book">
-<path id="Primary" d="M8 23.8162C8.00002 18.1567 13.7159 14.2868 18.9707 16.3885L42.7427 25.8964C43.5021 26.2001 44 26.9355 44 27.7534V83.4452C44 84.8601 42.571 85.8277 41.2572 85.3022L13.0293 74.0116C9.99208 72.7967 8.00007 69.855 8 66.5838V23.8162ZM77.0293 16.3885C82.2841 14.2869 88 18.1567 88 23.8162V66.5838C87.9999 69.855 86.0079 72.7967 82.9707 74.0116L54.7428 85.3022C53.429 85.8277 52 84.8601 52 83.4452V27.7534C52 26.9355 52.4979 26.2001 53.2573 25.8964L77.0293 16.3885Z" fill="#92908D" style="fill:#92908D;fill:color(display-p3 0.5725 0.5647 0.5529);fill-opacity:1;"/>
+<svg width="96" height="96" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="empty-book">
+<path d="M12.6 6.6C10.6 5 7.4 4.1 3.9 4C2.9 4 2 4.8 2 5.8V16.6C2 17.6 2.8 18.3 3.7 18.4C7 18.5 10 19.3 12 20.6L12.6 20.4Z" fill="#92908D"/><path d="M12 7C13.8 5.8 16.6 5.1 19.8 5C20.5 5 21 5.5 21 6.1V16.4C21 17 20.6 17.4 20 17.4C16.9 17.6 14 18.3 12 19.6Z" fill="#92908D" fill-opacity="0" stroke="#92908D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </svg>

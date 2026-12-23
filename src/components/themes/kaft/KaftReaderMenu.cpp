@@ -10,6 +10,7 @@
 #include "KaftReaderMenu.h"
 #include "KaftTheme.h"
 #include "components/MaskIcon.h"
+#include "components/StripTapTarget.h"
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
 #include "UiFontIds.h"
@@ -42,8 +43,8 @@ constexpr int SLIDER_THUMB_MIN = 33;  // the 0% fill is this wide, so the min la
 // Text drawn in ink, then lightened to `level` in gray frames (the gray is in
 // the tint, the same way the Kaft subtitles are drawn).
 void levelText(const GfxRenderer& r, const int font, const int x, const int y, const char* text, const int level,
-               const EpdFontFamily::Style style) {
-  r.drawText(font, x, y, text, true, style);
+               const EpdFontFamily::Style style, const bool ink = true) {
+  r.drawText(font, x, y, text, ink, style);
 #if CROSSPOINT_GRAY_UI
   if (level > 0 && r.isGrayFrame()) r.tintGray(x, y, r.getTextWidth(font, text, style), r.getLineHeight(font), level);
 #else
@@ -109,28 +110,6 @@ TileLines wrapLines(const GfxRenderer& r, const int font, const char* text, cons
   return out;
 }
 
-// Tile labels break after the first word when both parts fit ("Spacing" /
-// "& layout"); a one-word label stays on one line. Otherwise the greedy wrap.
-TileLines tileLabelLines(const GfxRenderer& r, const int font, const char* text, const int maxW,
-                         const EpdFontFamily::Style style) {
-  const char* space = strchr(text, ' ');
-  if (space && space > text) {
-    const size_t k = static_cast<size_t>(space - text);
-    const char* rest = space;
-    while (*rest == ' ') ++rest;
-    if (*rest && k < sizeof(TileLines::line[0])) {
-      TileLines out;
-      snprintf(out.line[0], sizeof(out.line[0]), "%.*s", static_cast<int>(k), text);
-      snprintf(out.line[1], sizeof(out.line[1]), "%s", rest);
-      if (r.getTextWidth(font, out.line[0], style) <= maxW && r.getTextWidth(font, out.line[1], style) <= maxW) {
-        out.count = 2;
-        return out;
-      }
-    }
-  }
-  return wrapLines(r, font, text, maxW, style);
-}
-
 // The art is drawn 24 design px, centred in `slot`. A `level` > 0 draws the ink
 // layer at that gray (a tint over the rect would also lighten the plate under it).
 void icon(const GfxRenderer& r, const MaskArt& art, const Rect& slot, const int level, const bool black = true) {
@@ -181,6 +160,7 @@ void splitText(const GfxRenderer& r, const Rect& rc, const int splitX, const int
 int kaftReaderPx(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 
 void kaftReaderVeil(const GfxRenderer& r, const int bottom) {
+  StripTapTarget::clear();  // a tap on what is dimmed closes the menu
 #if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame() && bottom > 0) r.veilGray(0, 0, r.getScreenWidth(), bottom, 300);
 #else
@@ -191,32 +171,31 @@ void kaftReaderVeil(const GfxRenderer& r, const int bottom) {
 
 void kaftReaderPaper(const GfxRenderer& r, const Rect& rc) { r.fillRect(rc.x, rc.y, rc.width, rc.height, false); }
 
-void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const char* sub,
-                    const bool enabled) {
+void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label,
+                    const bool enabled, const bool on) {
   const int radius = kaftReaderPx(r, PLATE_RADIUS);
-  kaftPlate(r, rc, radius, true, true, false);
+  kaftPlate(r, rc, radius, true, true, on);
   const int textW = rc.width - 2 * kaftReaderPx(r, 8);
-  const TileLines labelLines = tileLabelLines(r, TILE_FONT, label, textW, BOLD);
-  const bool hasSub = sub && *sub;
-  const TileLines subLines = hasSub ? wrapLines(r, SMALL, sub, textW, REGULAR) : TileLines{};
-  const int subCount = hasSub ? 1 : 0;
+  // One long word may run closer to the edge rather than break.
+  const bool wideWord = !strchr(label, ' ') && r.getTextWidth(TILE_FONT, label, BOLD) > textW;
+  const int labelW = wideWord ? rc.width - 2 * kaftReaderPx(r, 4) : textW;
+  const TileLines labelLines = wrapLines(r, TILE_FONT, label, labelW, BOLD);
   const int lh = r.getLineHeight(SMALL);
   const int iconSize = kaftReaderPx(r, 24);
-  const int gap = kaftReaderPx(r, 8);
-  const int contentH = iconSize + gap + (labelLines.count + subCount) * lh;
+  const int gap = kaftReaderPx(r, 4);
+  const int contentH = iconSize + gap + labelLines.count * lh;
   int y = rc.y + (rc.height - contentH) / 2;
-  if (art) icon(r, *art, Rect(rc.x, y, rc.width, iconSize), enabled ? 0 : DISABLED_LEVEL);
+  if (art) {
+    MaskArt solid = *art;
+    if (!solid.ink && !solid.gray) solid.ink = solid.dark;  // icons of one gray layer: ink, like the others
+    icon(r, solid, Rect(rc.x, y, rc.width, iconSize), enabled ? 0 : DISABLED_LEVEL, !on);
+  }
   y += iconSize + gap;
   for (int i = 0; i < labelLines.count; ++i) {
     const char* line = labelLines.line[i];
     levelText(r, TILE_FONT, rc.x + (rc.width - r.getTextWidth(TILE_FONT, line, BOLD)) / 2, y, line,
-              enabled ? 0 : DISABLED_LEVEL, BOLD);
+              enabled ? 0 : DISABLED_LEVEL, BOLD, !on);
     y += lh;
-  }
-  if (hasSub) {
-    const char* line = subLines.line[0];
-    const int x = rc.x + (rc.width - r.getTextWidth(SMALL, line, REGULAR)) / 2;
-    levelText(r, SMALL, x, y, line, SECONDARY_LEVEL, REGULAR);
   }
 }
 
@@ -233,7 +212,7 @@ Rect kaftReaderBackRect(const GfxRenderer& r, const Rect& header) {
 
 void kaftReaderSubHeader(const GfxRenderer& r, const Rect& rc, const char* title, const char* value) {
   const Rect back = kaftReaderBackRect(r, rc);
-  icon(r, icon_k_chevronLeft, back, 0);
+  icon(r, icon_k_back, back, 0);
   const int divider = std::max(1, kaftReaderPx(r, 1));
   const Rect text(rc.x, rc.y, rc.width, back.height);
   // Title x = 52 design px, the same as a radio row's label (16 + 24 + 12).
@@ -601,18 +580,14 @@ void kaftReaderFocus(const GfxRenderer& r, const Rect& rc) {
 
 // ---- Selection chrome (Figma "Reader: hold a word", 342x608 design px) ----
 // A bar at the bottom or top of the screen: 1 px rule on the page side, 16 px padding, a row of tiles 8 px
-// apart (98 tall in portrait, 89 in landscape, as the frames show). Handles are 40 px teardrops whose
+// apart. Handles are 40 px teardrops whose
 // square corner touches the word. The highlight is the 30% overlay (veilGray) in gray frames.
 namespace {
 constexpr int BAR_PAD = 16;
 constexpr int BAR_GAP = 8;
-constexpr int BAR_TILE_PORTRAIT = 98;
-constexpr int BAR_TILE_LANDSCAPE = 89;
 constexpr int HANDLE_PX = 40;
 
-int barTileHeight(const GfxRenderer& r) {
-  return kaftReaderPx(r, r.getScreenWidth() > r.getScreenHeight() ? BAR_TILE_LANDSCAPE : BAR_TILE_PORTRAIT);
-}
+int barTileHeight(const GfxRenderer& r) { return kaftReaderPx(r, KAFT_TILE_HEIGHT); }
 
 const MaskArt* selectionArt(const BaseTheme::SelectionIcon kind) {
   switch (kind) {
@@ -664,7 +639,7 @@ void KaftTheme::drawSelectionToolbar(const GfxRenderer& r, const bool atTop, con
   kaftReaderPaper(r, Rect(0, atTop ? 0 : bar.y, r.getScreenWidth(), paperBottom - (atTop ? 0 : bar.y)));
   kaftReaderRule(r, Rect(bar.x, atTop ? bar.y + bar.height - rule : bar.y, bar.width, rule));
   for (int i = 0; i < count; ++i) {
-    kaftReaderTile(r, selectionToolbarTile(r, atTop, i, count), selectionArt(tools[i].icon), tools[i].label, nullptr,
+    kaftReaderTile(r, selectionToolbarTile(r, atTop, i, count), selectionArt(tools[i].icon), tools[i].label,
                    tools[i].enabled);
   }
 }

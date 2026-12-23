@@ -75,6 +75,7 @@ bool fromPlayer(Item& it) {
   Player::get().snapshot(np);
   it = Item{};
   if (np.source == Source::Book) {
+    if (isNote(np.bookPath)) return false;
     it.kind = Kind::Audiobook;
     copy(it.title, sizeof(it.title), np.title);
     copy(it.by, sizeof(it.by), np.artist);

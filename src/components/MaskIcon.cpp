@@ -1,6 +1,9 @@
 #include "MaskIcon.h"
 
 #include <GfxRenderer.h>
+#include <InflateStream.h>
+#include <Logging.h>
+#include <Memory.h>
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +37,23 @@ void drawMaskArt(const GfxRenderer& renderer, const MaskArt& art, const int srcS
   if (art.gray) drawMaskIcon(renderer, art.gray, srcSize, srcSize, true, x, y, size, size, black, MASK_SECONDARY_LEVEL);
   if (art.dark) drawMaskIcon(renderer, art.dark, srcSize, srcSize, true, x, y, size, size, black, MASK_DARK_LEVEL);
   if (art.ink) drawMaskIcon(renderer, art.ink, srcSize, srcSize, true, x, y, size, size, black);
+}
+
+void drawPackedMask(const GfxRenderer& renderer, const PackedMask& mask, const int x, const int y, const int w,
+                    const int h, const int level) {
+  const size_t size = static_cast<size_t>((mask.width + 7) / 8) * mask.height;
+  const auto bits = makeUniqueNoThrow<uint8_t[]>(size);
+  InflateStream inflate;
+  if (!bits || !inflate.init(false)) {
+    LOG_ERR("UI", "OOM: %u byte mask", static_cast<unsigned>(size));
+    return;
+  }
+  inflate.setSource(mask.deflated, mask.deflatedSize);
+  if (!inflate.read(bits.get(), size)) {
+    LOG_ERR("UI", "Unpacking a mask failed");
+    return;
+  }
+  drawMaskIcon(renderer, bits.get(), mask.width, mask.height, true, x, y, w, h, true, level);
 }
 
 int physicalToLogical(const GfxRenderer&, const int px) {

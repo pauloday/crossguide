@@ -17,19 +17,20 @@ namespace audio {
 void Output::setRoute(const OutputRoute route) {
   if (route == route_.load()) return;
   if (!routeAvailable(route)) {
-    log::line("output route: Bluetooth LE Audio is not in this build; staying on USB-C earphones");
+    log::line("output route: Bluetooth LE Audio is not in this build; the route stays as it is");
     return;
   }
   if (started_.load()) {
     setRunning(false, 0);
     flushRing();
+    if (route_.load() == OutputRoute::Speaker) closeStream();
   }
   route_.store(route);
   {
     SpinLock::Guard guard(outdetail::statusLock);
     outdetail::bump();
   }
-  log::line("output route: USB-C earphones");
+  log::line("output route: %s", route == OutputRoute::Speaker ? "speaker" : "USB-C earphones");
 }
 
 // USB-C: 12000 bytes (62.5 ms at 48 kHz; the earphones keep their own buffer).

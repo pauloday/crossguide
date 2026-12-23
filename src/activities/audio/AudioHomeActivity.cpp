@@ -7,23 +7,24 @@
 #include <Logging.h>
 #include <Memory.h>
 
+#include <algorithm>
 #include <memory>
 
+#include "AudioFindActivity.h"
 #include "AudioJobs.h"
 #include "AudioListActivity.h"
-#include "AudioFindActivity.h"
 #include "AudioModel.h"
-#include "AudioSettingsActivity.h"
 #include "AudioTransferActivity.h"
 #include "AudioUi.h"
+#include "CrossPointState.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
-#include "activities/util/FrontlightPanelActivity.h"
 #include "audio/ListenRules.h"
 #include "audio/MusicLibrary.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
+#include "components/icons/controlCenterIcons.h"
 
 namespace {
 // Music: the rows above the albums.
@@ -49,23 +50,23 @@ int waitingFeeds() {
 }
 }  // namespace
 
-int AudioHomeActivity::lastTab_ = 0;
-
 void AudioHomeActivity::onEnter() {
+  tab_ = APP_STATE.audioTab < TAB_COUNT ? APP_STATE.audioTab : MUSIC;
   switch (openPlayerFirst_ ? audio::Player::get().source() : audio::Source::None) {
     case audio::Source::Music:
-      lastTab_ = MUSIC;
+      tab_ = MUSIC;
       break;
     case audio::Source::Book:
-      lastTab_ = BOOKS;
+      tab_ = BOOKS;
       break;
     case audio::Source::Podcast:
-      lastTab_ = PODCASTS;
+      tab_ = PODCASTS;
       break;
     default:
       break;
   }
-  tab_ = lastTab_;
+  APP_STATE.viewing(CrossPointState::Content::Audio);
+  keepTab();
   audio::MusicLibrary::get().open();
   if (audiomodel::booksRead()) {
     load_[BOOKS] = Load::Done;
@@ -75,8 +76,13 @@ void AudioHomeActivity::onEnter() {
   AudioRowsActivity::onEnter();
 }
 
+void AudioHomeActivity::keepTab() const {
+  if (APP_STATE.audioTab == tab_) return;
+  APP_STATE.audioTab = static_cast<uint8_t>(tab_);
+  APP_STATE.saveToFile();
+}
+
 void AudioHomeActivity::onExit() {
-  lastTab_ = tab_;
   if (statusOn_) statusline::clear();
   AudioRowsActivity::onExit();
 }
@@ -243,7 +249,8 @@ void AudioHomeActivity::activateIndex(const int index) {
     openBook(index);
     return;
   } else if (index == LATEST) {
-    list = makeUniqueNoThrow<AudioListActivity>(renderer, mappedInput, Kind::Latest, 0, tr(STR_PODCAST_LATEST_EPISODES));
+    list =
+        makeUniqueNoThrow<AudioListActivity>(renderer, mappedInput, Kind::Latest, 0, tr(STR_PODCAST_LATEST_EPISODES));
   } else if (index == DOWNLOADS) {
     list = makeUniqueNoThrow<AudioListActivity>(renderer, mappedInput, Kind::Downloads, 0, tr(STR_PODCAST_DOWNLOADS));
   } else {
@@ -330,20 +337,29 @@ void AudioHomeActivity::onRowLongPress(const int index) {
   activateIndex(index);
 }
 
-void AudioHomeActivity::onBackButton() { activityManager.goHome(); }
+void AudioHomeActivity::onBackButton() { activityManager.goBackFromAudio(); }
+
+bool AudioHomeActivity::handleHomeGesture() {
+  activityManager.goBackFromAudio();
+  return true;
+}
 
 void AudioHomeActivity::drawChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  headerHits_ = BaseTheme::LibraryHeaderLayout();
-  headerHits_.onAudio = true;
-  GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
-                        tr(STR_AUDIO), true, headerHits_);
+  GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), headerHeight()}, nullptr,
+                        /*divider=*/true, navstrip::Place::Audio, headerHits_);
 }
+
+int AudioHomeActivity::headerHeight() const { return GUI.libraryHeaderHeight(renderer); }
 
 int AudioHomeActivity::bottomBand() const { return GUI.segmentedFooterHeight(renderer); }
 
 void AudioHomeActivity::drawBottomBand(const Rect& area) {
-  const char* labels[TAB_COUNT] = {tr(STR_APP_MUSIC), tr(STR_AUDIO_TAB_BOOKS), tr(STR_APP_PODCASTS)};
+  const char* labels[TAB_COUNT] = {
+      tr(STR_APP_MUSIC),
+      tr(STR_AUDIO_TAB_BOOKS),
+      tr(STR_APP_PODCASTS),
+  };
   BaseTheme::SegmentedHeaderSpec spec;
   spec.labels = labels;
   spec.count = TAB_COUNT;
@@ -363,9 +379,24 @@ void AudioHomeActivity::drawEmpty(const Rect& area) {
       GUI.drawEmptyState(renderer, area, Icon::Book, tr(STR_AUDIO_EMPTY_BOOKS), tr(STR_AUDIO_EMPTY_BOOKS_BODY));
       break;
     default:
-      GUI.drawEmptyState(renderer, area, Icon::Podcast, tr(STR_AUDIO_EMPTY_PODCASTS), tr(STR_AUDIO_EMPTY_PODCASTS_BODY));
+      GUI.drawEmptyState(renderer, area, Icon::Podcast, tr(STR_AUDIO_EMPTY_PODCASTS),
+                         tr(STR_AUDIO_EMPTY_PODCASTS_BODY));
       break;
   }
+}
+
+void AudioHomeActivity::drawFooter() {
+  AudioRowsActivity::drawFooter();
+  addButton_.draw(renderer, listArea(), &icon_cc_plus);
+}
+
+// Before the rows it floats over.
+bool AudioHomeActivity::handleCustomInput() {
+  if (!popup.isActive() && addButton_.tapped(mappedInput)) {
+    showAddSheet();
+    return true;
+  }
+  return AudioRowsActivity::handleCustomInput();
 }
 
 bool AudioHomeActivity::handleTap(const int x, const int y) {
@@ -383,20 +414,12 @@ bool AudioHomeActivity::handleTap(const int x, const int y) {
     selectTab(i);
     return true;
   }
-  if (contains(header.frontlight, x, y)) {
-    app.clearTapFlash();
-    activityManager.pushActivity(std::make_unique<FrontlightPanelActivity>(renderer, mappedInput));
-  } else if (contains(header.add, x, y)) {
-    showAddSheet();
-  } else if (contains(header.settings, x, y)) {
-    app.clearTapFlash();
-    auto settings = makeUniqueNoThrow<AudioSettingsActivity>(renderer, mappedInput);
-    if (settings) startActivityForResult(std::move(settings), [this](const ActivityResult&) { requestUpdate(); });
-  } else if (contains(header.audio, x, y)) {
-    app.clearTapFlash();
-    activityManager.goHome();
-  } else {
+  navstrip::Place place;
+  if (!header.placeAt(x, y, place)) {
     return false;
+  } else if (place != navstrip::Place::Audio) {
+    app.clearTapFlash();
+    activityManager.goToPlace(place);
   }
   haptic_feedback::touchAction();
   return true;
@@ -428,11 +451,53 @@ void AudioHomeActivity::selectTab(const int tab) {
     nav = savedNav_[tab];
     covers.clear();
   }
-  lastTab_ = tab;
+  keepTab();
   requestUpdate();
 }
 
+void AudioHomeActivity::saveState(const JsonObject state) const {
+  state["tab"] = tab_;
+  const JsonArray navs = state["navs"].to<JsonArray>();
+  for (int i = 0; i < TAB_COUNT; ++i) saveNav(i == tab_ ? nav : savedNav_[i], navs.add<JsonArray>());
+}
+
+bool AudioHomeActivity::restoreState(const JsonObjectConst state) {
+  RenderLock lock(*this);
+  tab_ = std::clamp(state["tab"] | tab_, 0, TAB_COUNT - 1);
+  for (int i = 0; i < TAB_COUNT; ++i) restoreNav(savedNav_[i], state["navs"][i]);
+  nav = savedNav_[tab_];
+  return true;
+}
+
+// A long read of new music goes on once the screen is up.
+bool AudioHomeActivity::settle() {
+  if (load_[tab_] == Load::Waiting) loadTab();
+  return load_[tab_] != Load::Waiting;
+}
+
+std::string AudioHomeActivity::rowKey(const int index) const {
+  if (tab_ == BOOKS) return audiomodel::books()[static_cast<size_t>(index)].path;
+  if (tab_ == PODCASTS) {
+    const int show = index - PODCAST_ROWS;
+    return show >= 0 && show < podcasts().showCount() ? std::string(podcasts().show(show).folder) : std::string();
+  }
+  audio::IndexAlbum album{};
+  const bool found = index >= MUSIC_ROWS &&
+                     audio::MusicLibrary::get().index().getAlbum(static_cast<uint32_t>(index - MUSIC_ROWS), album);
+  return found ? std::string(album.name) + "\n" + album.artist : std::string();
+}
+
+bool AudioHomeActivity::repeat(const screenstate::Step& step, const std::string& child) {
+  if (step.kind != screenstate::Step::Kind::Action || child == "AudioPlayer") {
+    return AudioRowsActivity::repeat(step, child);
+  }
+  if (tab_ == MUSIC) return false;
+  showAddSheet();
+  return true;
+}
+
 void AudioHomeActivity::showAddSheet() {
+  noteStep({screenstate::Step::Kind::Action, 0, {}});
   app.clearTapFlash();
   if (tab_ == MUSIC) {
     activityManager.goToFileTransfer();
@@ -465,8 +530,8 @@ void AudioHomeActivity::showAddSheet() {
 }
 
 void AudioHomeActivity::updatePodcasts() {
-  auto transfer = makeUniqueNoThrow<AudioTransferActivity>(renderer, mappedInput, tr(STR_APP_PODCASTS),
-                                                           audiojobs::updateFeeds());
+  auto transfer =
+      makeUniqueNoThrow<AudioTransferActivity>(renderer, mappedInput, tr(STR_APP_PODCASTS), audiojobs::updateFeeds());
   if (!transfer) return;
   startActivityForResult(std::move(transfer), [this](const ActivityResult&) { requestUpdate(); });
 }
