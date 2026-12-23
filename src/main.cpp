@@ -1115,6 +1115,7 @@ void loop() {
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
   mappedInputManager.update();
+  if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity()) renderer.powerUpSoon();
 
   // Bluetooth page turner, before the USB drive's early return: a card handed to USB stops the radio
   // before anything else.
@@ -1136,6 +1137,7 @@ void loop() {
   if (audioHoldsRadio) scene.storageBusy = true;
 #endif
   bool remoteActed = bleturner::tick(scene);
+  if (remoteActed) renderer.powerUpSoon();
 #if CROSSFADE_AUDIO_LE
   if (audioHoldsRadio) {
     const auto turner = bleturner::status();
@@ -1348,6 +1350,7 @@ void loop() {
     audioJustWoke = false;
     lastActivityTime = millis();
   }
+  if (mappedInputManager.hasRemoteClick()) renderer.powerUpSoon();
   const bool userInput = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
                          halTiltSensor.hadActivity() || remoteActed || mappedInputManager.hasRemoteClick();
   if (userInput) lastInputTime = millis();

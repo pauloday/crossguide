@@ -1,7 +1,7 @@
 # Offline maps
 
 OpenStreetMap from the SD card, opened with the map icon of the icon strip (E-Ink 4 Plus,
-`CROSSPOINT_OFFLINE_MAPS`). Drag to move; +, −, the page keys or a pinch to zoom; a tap beside the symbols opens the menu, with
+`CROSSPOINT_OFFLINE_MAPS`). Drag to move; a corner badge acknowledges the touch and shows the drag direction before the new map is drawn. +, −, the page keys or a pinch to zoom; a tap beside the symbols opens the menu, with
 the areas on the card to jump to and the markers. There is no GPS: the map opens where it was left.
 
 Hold a finger on the map to mark that place and give it a name, or use "Add" in the menu for the middle of

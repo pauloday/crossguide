@@ -78,6 +78,7 @@ ReaderToolbarUi::Routed ReaderToolbarUi::route(const MappedInputManager& input) 
   }
   const auto touch = routeTouch(input, false, true);
   out.routed = touch.routed;
+  out.invalidated = touch.routed && app.invalidated();
   out.id = pendingId_;
   out.permille = pendingPermille_;
   out.released = touch.snap.touchReleased;

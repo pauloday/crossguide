@@ -192,6 +192,15 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   - Map (not in Figma): the + and − are black with a white sign. A tapped place or marker becomes a teardrop
     (`OfflineMapActivity::drawPin`) with its name in a reader header under the icon strip (`drawNameBar`) and
     its details open. A tap on the map closes them, and the i in the header, shown only then, opens them again. Markers are black squares, so that they do not look selected.
+    Touch-down draws a high-contrast dot in the corner farthest from the finger; crossing the drag threshold replaces
+    the dot with an arrow for the dominant direction and gives one haptic pulse. These frames use
+    `displayBufferQuick()` and do not read tiles or redraw labels. A small PSRAM region snapshot restores the badge on
+    release, so an unchanged map or menu does not need a tile render; a changed map still draws its new view normally.
+  - Touch feedback: FUI snapshots use the raw touch-down edge, and `UiAppHost` invalidates a press or cancel that
+    changes the active element, so the existing hosts repaint the pressed control before release. Lists draw
+    `inputfeedback::drawContactBorder()`, which stays visible when a finger covers the control; list press frames use
+    the quick waveform. `src/main.cpp` calls `renderer.powerUpSoon()` on local and remote input so panel power overlaps
+    the input dispatch and drawing.
   - A wiki page has its title, page number and a progress bar at the foot (`kaftTitleFoot` in
     `kaft/KaftStatusBar.cpp`, the bar shared with the book's). `WikiIndexActivity` lists the article's sections with
     their pages: `HtmlWriter` collects the headings with their place in the text, `WikiPages::pageAt` finds the page.

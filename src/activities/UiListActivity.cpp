@@ -8,6 +8,7 @@
 
 #include "MappedInputManager.h"
 #include "components/FocusVisibility.h"
+#include "components/InputFeedback.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
 #if FREEINK_CAP_TOUCH
@@ -198,9 +199,6 @@ bool UiListActivity::routeListTouch() {
   // Touch goes through the FreeInkApp: render() registered the row hit rects;
   // route the snapshot and let the action trampoline dispatch.
   const auto route = UiAppHost::routeTouch(mappedInput, wantsTouchLongPress);
-  // No pressed-state repaint: the render it triggers would drop a slow tap's
-  // release inside the uiReady window (tap-to-activate needed two taps), and
-  // it costs a second e-ink refresh per tap.
   if (route.routed && app.invalidated()) requestUpdate();
   return static_cast<bool>(route);  // dispatched to the action handler
 }
@@ -368,6 +366,13 @@ void UiListActivity::render(RenderLock&&) {
   lastTop_ = top;
   lastCount_ = count;
 #endif
-  renderer.displayBuffer(cleanNextRefresh ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  const bool contact = app.touchActive() >= 0;
+  if (contact) inputfeedback::drawContactBorder(renderer);
+  const bool clean = cleanNextRefresh;
   cleanNextRefresh = false;
+  if (contact && !clean) {
+    renderer.displayBufferQuick();
+  } else {
+    renderer.displayBuffer(clean ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+  }
 }

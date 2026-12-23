@@ -32,7 +32,9 @@ UiAppHost::TouchRoute UiAppHost::routeTouch(const MappedInputManager& input, con
     return result;
   }
   result.routed = true;
+  const int activeBefore = app.touchActive();
   result.event = route(result.snap);
+  if (!result.event && activeBefore != app.touchActive()) app.invalidate();
   return result;
 }
 

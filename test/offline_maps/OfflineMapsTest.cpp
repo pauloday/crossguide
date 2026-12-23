@@ -168,6 +168,30 @@ TEST(OfflineMaps, ScalesTheStyleButKeepsZeroAsOff) {
   EXPECT_EQ(scaleMapPx(1, 0.1f), 1);
 }
 
+TEST(OfflineMaps, DragDirectionWaitsForTravelAndFollowsTheDominantAxis) {
+  using MapViewport::PanDirection;
+  EXPECT_EQ(MapViewport::panDirectionForDrag(0, 0, 10), PanDirection::None);
+  EXPECT_EQ(MapViewport::panDirectionForDrag(9, -9, 10), PanDirection::None);
+  EXPECT_EQ(MapViewport::panDirectionForDrag(10, 2, 10), PanDirection::Right);
+  EXPECT_EQ(MapViewport::panDirectionForDrag(-12, 2, 10), PanDirection::Left);
+  EXPECT_EQ(MapViewport::panDirectionForDrag(2, -12, 10), PanDirection::Up);
+  EXPECT_EQ(MapViewport::panDirectionForDrag(2, 12, 10), PanDirection::Down);
+  EXPECT_EQ(MapViewport::panDirectionForDrag(10, 10, 10), PanDirection::Right);
+  EXPECT_EQ(MapViewport::panDirectionForDrag(-10, -10, 10), PanDirection::Left);
+}
+
+TEST(OfflineMaps, FeedbackCornerStaysOppositeTheFingerInEveryOrientation) {
+  using MapViewport::FeedbackCorner;
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(10, 10, 100, 200), FeedbackCorner::BottomRight);
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(90, 10, 100, 200), FeedbackCorner::BottomLeft);
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(10, 190, 100, 200), FeedbackCorner::TopRight);
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(90, 190, 100, 200), FeedbackCorner::TopLeft);
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(10, 10, 200, 100), FeedbackCorner::BottomRight);
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(190, 10, 200, 100), FeedbackCorner::BottomLeft);
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(10, 90, 200, 100), FeedbackCorner::TopRight);
+  EXPECT_EQ(MapViewport::feedbackCornerForContact(190, 90, 200, 100), FeedbackCorner::TopLeft);
+}
+
 TEST(OfflineMaps, ParsesAnAreaFile) {
   MapRegion region;
   ASSERT_TRUE(MapRegions::parse("name=Monaco\r\nlat=43.7384\nlon=7.4246", region));

@@ -134,6 +134,7 @@ class ReaderToolbarUi : public UiAppHost {
   struct Routed {
     int id = 0;            // 0 = nothing; kDismiss; or an Item id
     bool routed = false;   // a touch frame the chrome consumed
+    bool invalidated = false;
     int permille = -1;     // Slider track drag: 0..1000 across the track, -1 otherwise
     bool released = false; // the finger lifted on this frame (ends a drag or tap)
     QuickSettings::Result quick = QuickSettings::Result::None;  // not None: the quick settings took the input

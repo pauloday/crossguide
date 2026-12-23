@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -8,6 +9,7 @@
 #include <vector>
 
 #include "HalFileSource.h"
+#include "HalMemory.h"
 #include "MapCanvas.h"
 #include "MapLabels.h"
 #include "MapMarkers.h"
@@ -54,6 +56,8 @@ class OfflineMapActivity final : public Activity {
     bool operator==(const View& o) const { return mercX == o.mercX && mercY == o.mercY && step == o.step; }
   };
   enum class MenuSheet { Main, Areas, Markers, Details };
+  using FeedbackCorner = MapViewport::FeedbackCorner;
+  enum class FeedbackPhase : uint8_t { Clean, Pressed, Clear, Blocked };
   enum Button { BUTTON_ZOOM_IN, BUTTON_ZOOM_OUT, BUTTON_COUNT };
 
   // Too big for a task stack, so allocated together while the screen is open.
@@ -108,6 +112,13 @@ class OfflineMapActivity final : public Activity {
   void drawPin(const View& view) const;
   void drawScale(const View& view) const;
   void drawNameBar();
+  Rect inputFeedbackRect(FeedbackCorner corner) const;
+  bool saveInputFeedback();
+  bool restoreInputFeedback();
+  void discardInputFeedback();
+  void drawInputFeedback() const;
+  void clearInputFeedback();
+  void setFeedbackPhase(FeedbackPhase expected, FeedbackPhase next, uint32_t version);
 
   bool selected() const { return selectedMarker_ >= 0 || place_.has_value(); }
   bool detailsOpen() const { return menuSheet_ == MenuSheet::Details && menu_.isOpen(); }
@@ -151,4 +162,18 @@ class OfflineMapActivity final : public Activity {
   int dragStartY_ = 0;
   int dragX_ = 0;
   int dragY_ = 0;
+  std::atomic<FeedbackPhase> feedbackPhase_{FeedbackPhase::Clean};
+  std::atomic<MapViewport::PanDirection> feedbackDirection_{MapViewport::PanDirection::None};
+  std::atomic<FeedbackCorner> feedbackCorner_{FeedbackCorner::TopLeft};
+  std::atomic<uint32_t> feedbackVersion_{0};
+  bool dragFeedbackGiven_ = false;
+  bool mapDrawn_ = false;
+  HalMemory::PsramBuffer feedbackPixels_;
+  size_t feedbackCapacity_ = 0;
+  size_t feedbackBytes_ = 0;
+  Rect feedbackRect_{};
+  GfxRenderer::Orientation feedbackOrientation_ = GfxRenderer::Portrait;
+  FeedbackCorner feedbackSavedCorner_ = FeedbackCorner::TopLeft;
+  bool feedbackInverted_ = false;
+  bool feedbackSaved_ = false;
 };
