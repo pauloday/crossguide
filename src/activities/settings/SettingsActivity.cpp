@@ -266,13 +266,11 @@ void SettingsActivity::rebuildSettings() {
       // Language leads so a user stuck in an unfamiliar language finds it first.
       addAction(StrId::STR_LANGUAGE, SettingAction::Language);
       addAction(StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
-      take(&CrossPointSettings::showHiddenFiles);
-      take(&CrossPointSettings::showFileExtensions);
       // Clock configuration only exists where the RTC probe found hardware.
       if (halClock.isAvailable()) addAction(StrId::STR_CLOCK, SettingAction::ClockSettings);
       // The Picco's stock layout has one app slot (partitions_picco.csv), so it cannot update itself.
       if (!BoardConfig::isPicco()) addAction(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
-      addAction(StrId::STR_PLUGINS, SettingAction::Plugins);
+      takeAny(&CrossPointSettings::pluginsEnabled);
       addAction(StrId::STR_ABOUT, SettingAction::About);
       addAction(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
       if (!BoardConfig::isPicco() && !updatesAsButton(mappedInput)) {
@@ -298,8 +296,19 @@ void SettingsActivity::rebuildSettings() {
           break;
         case SettingsGroup::SleepScreen:
           take(&CrossPointSettings::sleepScreen, StrId::STR_SHOW);
+          // Fit and filter only change a cover sleep screen.
+          if (isCoverSleepScreen()) {
+            take(&CrossPointSettings::sleepScreenCoverMode, StrId::STR_SLEEP_COVER_FIT);
+            take(&CrossPointSettings::sleepScreenCoverFilter, StrId::STR_SLEEP_COVER_FILTER_SHORT);
+          }
+          break;
+        default: {
+          if (autowarmth::available()) addAction(StrId::STR_AUTO_WARMTH, SettingAction::OpenAutoWarmth);
+          addAction(StrId::STR_UI_FONT, SettingAction::OpenUiFont);
           if (UITheme::getInstance().isKaft()) {
-            // Three plain choices (useKaftSleepScreens), and the picture's size for the two with a picture.
+            // Sleep screen choices directly on this screen, with Picture size under them
+            // while one of the two picture choices is active.
+            take(&CrossPointSettings::sleepScreen);
             if (!settings.empty() && settings.back().valuePtr == &CrossPointSettings::sleepScreen) {
               settings.back().staticEnumValues = {};
               settings.back().enumValues = kaftSleepScreenLabels();
@@ -310,28 +319,18 @@ void SettingsActivity::rebuildSettings() {
                 settings.back().enumValues = {StrId::STR_PICTURE_SHOW_ALL, StrId::STR_PICTURE_FILL};
               }
             }
-            skip([](const SettingInfo& s) { return s.valuePtr == &CrossPointSettings::sleepScreenCoverFilter; });
-            break;
+            addAction(StrId::STR_SCREEN_OFFSET, SettingAction::OpenScreenOffset);
+          } else {
+            // sleepScreen is a StaticEnum: the span points at a static table and outlives `all`.
+            for (const auto& s : all) {
+              if (s.valuePtr == &CrossPointSettings::sleepScreen) sleepScreenLabels_ = s.enumLabels();
+            }
+            addAction(StrId::STR_SLEEP_SCREEN, SettingAction::OpenSleepScreen);
           }
-          // Fit and filter only change a cover sleep screen.
-          if (isCoverSleepScreen()) {
-            take(&CrossPointSettings::sleepScreenCoverMode, StrId::STR_SLEEP_COVER_FIT);
-            take(&CrossPointSettings::sleepScreenCoverFilter, StrId::STR_SLEEP_COVER_FILTER_SHORT);
-          }
-          break;
-        default: {
-          if (autowarmth::available()) addAction(StrId::STR_AUTO_WARMTH, SettingAction::OpenAutoWarmth);
-          addAction(StrId::STR_UI_FONT, SettingAction::OpenUiFont);
-          // sleepScreen is a StaticEnum: the span points at a static table and outlives `all`.
-          for (const auto& s : all) {
-            if (s.valuePtr == &CrossPointSettings::sleepScreen) sleepScreenLabels_ = s.enumLabels();
-          }
-          addAction(StrId::STR_SLEEP_SCREEN, SettingAction::OpenSleepScreen);
           take(&CrossPointSettings::sleepTimeoutMinutes);
           take(&CrossPointSettings::frontlightRestoreOnWake);
           take(&CrossPointSettings::quickResumeSleepScreen);
           take(&CrossPointSettings::refreshFrequency);
-          if (UITheme::getInstance().isKaft()) addAction(StrId::STR_SCREEN_OFFSET, SettingAction::OpenScreenOffset);
           skip([](const SettingInfo& s) {
             return s.valuePtr == &CrossPointSettings::uiTextWeight || s.valuePtr == &CrossPointSettings::sleepScreen ||
                    s.valuePtr == &CrossPointSettings::sleepScreenCoverMode ||
@@ -354,7 +353,14 @@ void SettingsActivity::rebuildSettings() {
                       [&](const SettingInfo& s) { return inSection(s) && isButtonMappingSetting(s); })) {
         addAction(StrId::STR_BUTTON_MAPPING, SettingAction::ControlsSide);
       }
-      if (std::any_of(all.begin(), all.end(), [&](const SettingInfo& s) { return inSection(s) && isHapticSetting(s); })) {
+      if (UITheme::getInstance().isKaft()) {
+        // Haptic rows directly on this screen, named to stand alone without the
+        // submenu title; intensity only shows while something vibrates.
+        take(&CrossPointSettings::vibration, StrId::STR_HAPTIC_WHEN);
+        take(&CrossPointSettings::vibrateOnType);
+        take(&CrossPointSettings::hapticIntensity);
+      } else if (std::any_of(all.begin(), all.end(),
+                             [&](const SettingInfo& s) { return inSection(s) && isHapticSetting(s); })) {
         addAction(StrId::STR_VIBRATION, SettingAction::ControlsHaptic);
       }
       skip([](const SettingInfo& s) { return isButtonMappingSetting(s) || isHapticSetting(s); });
@@ -553,6 +559,12 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
   if (setting.type == SettingType::TOGGLE && setting.valuePtr != nullptr) {
     SETTINGS.*(setting.valuePtr) = !(SETTINGS.*(setting.valuePtr));
     if (setting.valuePtr == &CrossPointSettings::autoWarmthEnabled) autowarmth::onSettingsChanged();
+    if (setting.valuePtr == &CrossPointSettings::pluginsEnabled) {
+      // Turning plugins on brings back a dismissed Plugin Hub install row.
+      if (SETTINGS.pluginsEnabled) SETTINGS.pluginHubPromptHidden = 0;
+      // Applies to event delivery now, not after a reboot.
+      pluginevents::refreshSubscriptions();
+    }
   } else if (setting.type == SettingType::ENUM && setting.valuePtr != nullptr) {
     const uint8_t currentValue = SETTINGS.*(setting.valuePtr);
     const auto enumLabels = setting.enumLabels();
@@ -800,16 +812,6 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
         });
         return;
       }
-      case SettingAction::Plugins:
-        openChoice(StrId::STR_PLUGINS, {StrId::STR_ENABLED, StrId::STR_DISABLED}, SETTINGS.pluginsEnabled ? 0 : 1,
-                   [](const int idx) {
-                     SETTINGS.pluginsEnabled = idx == 0 ? 1 : 0;
-                     // Turning plugins on brings back a dismissed Plugin Hub install row.
-                     if (SETTINGS.pluginsEnabled) SETTINGS.pluginHubPromptHidden = 0;
-                     // Applies to event delivery now, not after a reboot.
-                     pluginevents::refreshSubscriptions();
-                   });
-        return;
       case SettingAction::KeyboardLayouts:
         if (auto activity = makeUniqueNoThrow<KeyboardLayoutsActivity>(renderer, mappedInput)) {
           startActivityForResult(std::move(activity), resultHandler);
@@ -1033,8 +1035,6 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) const
       snprintf(buf, sizeof(buf), "%s \xe2\x80\x93 %s, %d%%", from, to, Frontlight.warmth());  // en dash
       return buf;
     }
-    case SettingAction::Plugins:
-      return SETTINGS.pluginsEnabled ? tr(STR_ENABLED) : tr(STR_DISABLED);
     case SettingAction::Language:
       return I18N.getLanguageName(I18N.getLanguage());
     case SettingAction::KeyboardLayouts: {
@@ -1064,9 +1064,6 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) const
       return text;
     }
     case SettingAction::OpenSleepScreen: {
-      if (UITheme::getInstance().isKaft() && SETTINGS.sleepScreen < CrossPointSettings::SLEEP_SCREEN_MODE_COUNT) {
-        return I18N.get(kaftSleepScreenLabels()[SETTINGS.sleepScreen]);
-      }
       const auto labels = sleepScreenLabels_;
       std::string text = SETTINGS.sleepScreen < labels.size() ? I18N.get(labels[SETTINGS.sleepScreen]) : "";
       if (isCoverSleepScreen()) {

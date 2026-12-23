@@ -27,7 +27,6 @@ enum class SettingAction {
   CheckForUpdates,
   SdFirmwareUpdate,
   Language,
-  Plugins,
   KeyboardLayouts,
   UiFont,
   UiFontScale,

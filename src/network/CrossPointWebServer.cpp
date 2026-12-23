@@ -809,16 +809,12 @@ void CrossPointWebServer::scanFiles(const char* path, const std::function<void(F
     file.getName(name, sizeof(name));
     auto fileName = String(name);
 
-    // Skip hidden items (starting with ".")
-    bool shouldHide = !SETTINGS.showHiddenFiles && fileName.startsWith(".");
-
     // Check against explicitly hidden items list
-    if (!shouldHide) {
-      for (const auto* item : FsHelpers::HIDDEN_ITEMS) {
-        if (fileName.equals(item)) {
-          shouldHide = true;
-          break;
-        }
+    bool shouldHide = false;
+    for (const auto* item : FsHelpers::HIDDEN_ITEMS) {
+      if (fileName.equals(item)) {
+        shouldHide = true;
+        break;
       }
     }
 
