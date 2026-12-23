@@ -1,5 +1,6 @@
 #include "EpubReaderActivity.h"
 
+#include "components/InputFeedback.h"
 #include "components/icons/kaftIcons.h"
 #include "components/icons/controlCenterIcons.h"
 #include "HomeButtonSettings.h"
@@ -4467,6 +4468,7 @@ void EpubReaderActivity::repaintOverlay() {
         return;
       }
     }
+    inputfeedback::restorePage(renderer);  // the tapped control
     renderOverlay();
     pushOverlayRefresh();
   }

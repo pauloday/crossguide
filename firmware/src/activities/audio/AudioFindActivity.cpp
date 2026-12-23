@@ -23,6 +23,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "audio/PodcastLibrary.h"
+#include "components/InputFeedback.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 
@@ -390,6 +391,7 @@ void AudioFindActivity::endStatus() {
 
 bool AudioFindActivity::cancelled() {
   mappedInput.update(true);
+  inputfeedback::pressTarget(renderer, mappedInput);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasHomeGesture()) cancel_ = true;
   return cancel_;
 }

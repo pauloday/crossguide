@@ -232,6 +232,7 @@ class OptionPopup {
   void render(const GfxRenderer& renderer) const {
     if (!active) return;
     feedbackRenderer = &renderer;
+    inputfeedback::clearTargets();
     namespace fui = freeink::ui;
 
     // Per-render target: a GfxRendererTarget is a renderer reference plus
@@ -389,7 +390,7 @@ class OptionPopup {
     active = false;
     onSelectCallback = nullptr;
     feedbackRenderer = nullptr;
-    inputfeedback::reset();
+    inputfeedback::cancel();
   }
 
  private:
@@ -477,7 +478,7 @@ class OptionPopup {
     onSelectCallback = std::move(onSelect);
     uiReady = false;
     feedbackRenderer = nullptr;
-    inputfeedback::reset();
+    inputfeedback::cancel();
     active = count > 0;
     screenstate::sheetShown(this);
   }

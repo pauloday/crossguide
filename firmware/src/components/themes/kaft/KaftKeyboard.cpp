@@ -11,6 +11,7 @@
 #include "KaftTheme.h"
 #include "UiFontIds.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
 #include "fontIds.h"
@@ -297,6 +298,7 @@ void KaftTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect butto
   const int icon = designToLogical(renderer, 24);
   drawMaskArt(renderer, icon_k_clear, KAFT_ICON_SRC, button.x + (button.width - icon) / 2,
               button.y + (button.height - icon) / 2, icon, true);
+  inputfeedback::target(renderer, button);
 }
 
 // The header's back arrow, on its own beside the field.
@@ -305,6 +307,7 @@ void KaftTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) co
   drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2,
               box.y + (box.height - icon) / 2, icon, true);
   HeaderBackTapTarget::set(box.x, box.y, box.width, box.height);
+  inputfeedback::target(renderer, box, /*border=*/true);
 }
 
 // Allo Regular 14 in text/secondary, centred in the band above the keys.

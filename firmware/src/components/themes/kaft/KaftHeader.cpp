@@ -15,6 +15,7 @@
 #include "KaftTheme.h"
 #include "UiFontIds.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/StatusLine.h"
 #include "components/StripTapTarget.h"
@@ -116,6 +117,7 @@ int drawBackBox(const GfxRenderer& renderer, const Band& band, const bool backBu
     drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, boxX + (box - icon) / 2,
                 band.top + (band.height - icon) / 2, icon, true);
     HeaderBackTapTarget::set(boxX, band.top, box, box);
+    inputfeedback::target(renderer, Rect(boxX, band.top, box, box), /*border=*/true);
     return boxX + box + D(renderer, 4);
   }
   HeaderBackTapTarget::clear();
@@ -211,6 +213,7 @@ void drawSegments(const GfxRenderer& r, const int x0, const int y, const int wid
     const int ex = x0 + (byLabel ? before + spare * (i + 1) / count : (width + gap) * (i + 1) / count) - gap;
     const Rect rc(sx, y, ex - sx, h);
     layout.segment[i] = rc;
+    inputfeedback::target(r, rc);
     const bool selected = i == spec.selected;
     kaftPlate(r, rc, D(r, 8), i == 0, i == count - 1, selected);
     const std::string text = r.truncatedText(PILL_FONT, spec.labels[i], rc.width - 2 * D(r, 8), BOLD);
@@ -252,6 +255,7 @@ void KaftTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const Segme
     x -= box;
     hit = Rect(x, band.top, box, band.height);
     drawMaskArt(r, art, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
+    inputfeedback::target(r, hit, /*border=*/true);
   };
   if (spec.online) action(icon_k_cloud, layout.online);
   if (spec.search) action(icon_k_search, layout.search);
@@ -279,6 +283,7 @@ bool KaftTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* ti
     const int x = band.x1 - box;
     searchHit = Rect(x, band.top, box, band.height);
     drawMaskArt(r, icon_k_search, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
+    inputfeedback::target(r, searchHit, /*border=*/true);
     reserve = box + D(r, 8);  // 8 px between a long title and the icon
   }
   drawTitleRow(r, band, title ? title : "", nullptr, true, reserve);
@@ -443,6 +448,8 @@ void KaftTheme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* r
       const int hitLeft = i == 0 ? rect.x : x - pad;
       const int hitRight = last ? rect.x + rect.width : x + w + pad;
       layout.rect[layout.count] = Rect(hitLeft, rect.y, hitRight - hitLeft, rect.height);
+      // The last name is the folder that is open: nothing to tap.
+      if (!last) inputfeedback::target(r, layout.rect[layout.count], /*border=*/true);
       layout.depth[layout.count++] = pieces[i].depth;
     }
     x += w;

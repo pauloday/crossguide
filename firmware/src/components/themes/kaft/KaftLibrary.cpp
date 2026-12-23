@@ -23,6 +23,7 @@
 #include "components/icons/emptyStateIcons.h"
 #include "components/icons/kaftIcons.h"
 #include "UiFontIds.h"
+#include "components/InputFeedback.h"
 #include "fontIds.h"
 
 namespace {
@@ -281,6 +282,7 @@ void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
     x += iconSize + gap;
     renderer.drawText(UI_10_FONT_ID, x, y + (rowH - lineSmall) / 2, rest, true);
     layout.addLine = Rect(area.x + (area.width - lineW) / 2, y, lineW, rowH);
+    inputfeedback::target(renderer, layout.addLine);
     return;
   }
 
@@ -407,6 +409,7 @@ void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
   const Rect front = drawCover(*spec.front, Rect(frontX, frontY, coverW, coverH), 0, true, 0);
   renderer.maskRoundedRectOutsideCorners(front.x, front.y, front.width, front.height, radius);
   layout.front = front;
+  inputfeedback::target(renderer, front);
 
   // Progress bar: a fully rounded track with a rounded fill (Figma "Progress
   // Bar", Thick). Gray frames draw ink for smooth ends, then tint it.

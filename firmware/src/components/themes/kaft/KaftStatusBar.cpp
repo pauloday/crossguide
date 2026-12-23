@@ -15,6 +15,7 @@
 
 #include "CrossPointSettings.h"
 #include "KaftTheme.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/StatusLine.h"
 #include "components/StripTapTarget.h"
@@ -485,9 +486,11 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const int left, const int right,
     if (!navstrip::available(place)) continue;
     row.place[i] = Rect(x, y, box, box);
     kaftStripIcon(r, row.place[i], navstrip::icon(place), place == here);
+    inputfeedback::target(r, row.place[i], /*border=*/true);
     x += box;
   }
   row.battery = Rect(left, y, std::min(std::max(groupEnd - left, box), placesLeft - left), box);
+  inputfeedback::target(r, row.battery);
   row.freeLeft = groupEnd;
   row.freeRight = placesLeft;
 

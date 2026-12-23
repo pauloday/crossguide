@@ -15,6 +15,7 @@
 #include "UiFontIds.h"
 #include "activities/ActivityManager.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -1276,7 +1277,11 @@ void KeyboardEntryActivity::typeOnLanding(const int x, const int y) {
     const fui::Rect& r = hits[i].rect;
     if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) key = &hits[i];
   }
-  if (!key || fui::hasState(key->state, fui::StateDisabled) || !actsOnLanding(key->value)) return;
+  if (!key || fui::hasState(key->state, fui::StateDisabled)) return;
+  if (!actsOnLanding(key->value)) {
+    inputfeedback::show(renderer, Rect{key->rect.x, key->rect.y, key->rect.width, key->rect.height});
+    return;
+  }
 
   const int16_t value = keyInCurrentLayout(key->value);
   const size_t lengthBefore = text.length();

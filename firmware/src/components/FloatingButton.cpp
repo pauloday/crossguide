@@ -38,7 +38,7 @@ void FloatingButton::draw(const GfxRenderer& renderer, const Rect& area, const M
   } else {
     drawMaskArt(renderer, *icon, KAFT_ICON_SRC, box.x + (size - side) / 2, box.y + (size - side) / 2, side, false);
   }
-  inputfeedback::drawBorder(renderer, box);
+  inputfeedback::target(renderer, box, /*border=*/true);
   hit_ = box;
 }
 

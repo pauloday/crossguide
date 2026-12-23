@@ -9,6 +9,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "audio/AudioPlayer.h"
+#include "components/InputFeedback.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -60,6 +61,7 @@ void NoteActivity::drawFoot() {
   const auto d = [this](const int px) { return designToLogical(renderer, px); };
   const Rect b = bar();
   kaftGrayFill(renderer, b.x, b.y, b.width, d(1), KaftShade::DIVIDER);
+  inputfeedback::target(renderer, b);
   const int icon = d(ICON);
   drawMaskArt(renderer, shownPlaying_ ? icon_k_pause : icon_k_play, KAFT_ICON_SRC, b.x + d(BAR_PAD),
               b.y + (b.height - icon) / 2, icon);

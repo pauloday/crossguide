@@ -62,7 +62,10 @@ void ReaderToolbarUi::begin() {
   app.setScreen(&ReaderToolbarUi::screenFn, this);
 }
 
-void ReaderToolbarUi::render() { renderUi(); }
+void ReaderToolbarUi::render() {
+  inputfeedback::clearTargets();
+  renderUi();
+}
 
 // Held frames are routed so a drag on a Slider track keeps reporting its position.
 ReaderToolbarUi::Routed ReaderToolbarUi::route(const MappedInputManager& input) {

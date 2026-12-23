@@ -14,6 +14,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "audio/ListenRules.h"
+#include "components/InputFeedback.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -168,6 +169,8 @@ void AudioRowsActivity::drawNowBar() {
     audioui::drawLine(renderer, UI_10_FONT_ID, second, tx, ty, tw, false, KaftShade::SECONDARY);
   }
   barHit_ = bar;
+  inputfeedback::target(renderer, bar);
+  inputfeedback::target(renderer, barButton_);
 }
 
 void AudioRowsActivity::drawFooter() {

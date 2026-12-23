@@ -73,14 +73,14 @@ void QuickSettings::draw() const {
   for (int i = 0; i < SLIDERS; ++i) {
     const bool locked = i == WARMTH && state.autoWarmth;
     if (!locked) {
-      inputfeedback::drawBorder(renderer_, layout.minus[i]);
+      inputfeedback::target(renderer_, layout.minus[i], /*border=*/true);
       inputfeedback::drawBorder(renderer_, layout.track[i]);
-      inputfeedback::drawBorder(renderer_, layout.plus[i]);
+      inputfeedback::target(renderer_, layout.plus[i], /*border=*/true);
     }
-    inputfeedback::drawBorder(renderer_, layout.toggle[i]);
+    inputfeedback::target(renderer_, layout.toggle[i], /*border=*/true);
   }
   for (int i = 0; i < what.tileCount; ++i) {
-    if (what.tileTap[i]) inputfeedback::drawBorder(renderer_, layout.tile[i]);
+    if (what.tileTap[i]) inputfeedback::target(renderer_, layout.tile[i], /*border=*/true);
   }
 }
 

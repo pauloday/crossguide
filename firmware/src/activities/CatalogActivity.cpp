@@ -12,6 +12,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/CatalogScreens.h"
+#include "components/InputFeedback.h"
 #include "components/StatusLine.h"
 #include "components/StatusMessage.h"
 #include "components/UITheme.h"
@@ -199,6 +200,7 @@ void CatalogActivity::onDownloadProgress(const size_t downloaded, const size_t t
   // Home cancels immediately; other configured actions are deferred to the
   // next main-loop pass by the transfer input pump.
   mappedInput.update(true);
+  inputfeedback::pressTarget(renderer, mappedInput);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) cancelDownload = true;
   if (mappedInput.wasHomeGesture()) cancelDownload = goHomeAfterCancel = true;
   if (UITheme::getInstance().isKaft()) {

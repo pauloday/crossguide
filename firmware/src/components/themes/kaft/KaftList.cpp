@@ -11,6 +11,7 @@
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
 #include "UiFontIds.h"
+#include "components/InputFeedback.h"
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS || FREEINK_DEVICE_X4PRO
 #include "components/icons/buttonDeviceArt.h"
 #endif
@@ -71,7 +72,7 @@ const MaskArt* iconArt(const UIIcon icon) {
       return &icon_k_lock;
     case UIIcon::Next:
     case UIIcon::NextTertiary:
-      return &icon_k_play;
+      return &icon_k_here;
     case UIIcon::Badge1:
       return &icon_k_badge1;
     case UIIcon::Badge2:
@@ -146,8 +147,8 @@ const MaskArt* iconArt(const UIIcon icon) {
 }
 
 // Draws a row icon at its design size. Folder, book and the like keep the
-// list's secondary gray; the Wi-Fi signal icons, lock and triangle draw their
-// own Figma colors.
+// list's secondary gray; the Wi-Fi signal icons, lock and outline arrow draw
+// their own Figma colors.
 bool ownColors(const UIIcon icon) {
   return icon == UIIcon::WifiSignal100 || icon == UIIcon::WifiSignal66 || icon == UIIcon::WifiSignal33 ||
          icon == UIIcon::Lock || icon == UIIcon::Next || icon == UIIcon::Badge1 || icon == UIIcon::Badge2 ||
@@ -159,7 +160,7 @@ bool ownColors(const UIIcon icon) {
 void drawRowIcon(const GfxRenderer& r, const UIIcon icon, const MaskArt& art, const int x, const int y,
                  const int size, const bool highlighted) {
   if (icon == UIIcon::NextTertiary) {
-    drawMaskIcon(r, art.dark, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, size, size, true, KaftShade::TERTIARY);
+    drawMaskIcon(r, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, size, size, true, KaftShade::TERTIARY);
     return;
   }
   if (!ownColors(icon) && art.ink) {
@@ -483,6 +484,7 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
 // Figma "Check for updates" button: the #d0cec9 plate, 8 px corners, label/status (14 px Medium) centred.
 void KaftTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const char* label, const bool pressed) const {
   kaftPlate(r, rect, D(r, 8), true, true, pressed);
+  inputfeedback::target(r, rect);
   const int w = r.getTextWidth(UI_SMALL_FONT_ID, label, BOLD);
   const int h = r.getLineHeight(UI_SMALL_FONT_ID);
   r.drawText(UI_SMALL_FONT_ID, rect.x + (rect.width - w) / 2, rect.y + (rect.height - h) / 2, label, !pressed, BOLD);

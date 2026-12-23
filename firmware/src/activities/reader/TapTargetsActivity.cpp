@@ -9,6 +9,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -334,6 +335,7 @@ void TapTargetsActivity::render(RenderLock&&) {
     // The focus ring only shows once the buttons move away from the selected card.
     drawCard(renderer, cards[i], i, i == SETTINGS.tapTargets, i == focus && focus != SETTINGS.tapTargets);
     drawCaption(renderer, cards[i], captionFor(i));
+    inputfeedback::target(renderer, Rect(cards[i].x, cards[i].y, cards[i].w, cards[i].h));
   }
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));

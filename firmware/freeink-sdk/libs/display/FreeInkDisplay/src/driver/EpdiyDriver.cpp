@@ -269,6 +269,14 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
 // a ghost of what was there. No flat gray of a keyboard screen has this level.
 constexpr uint8_t kQuickWhite = 13;
 constexpr int kQuickPhases = 10;
+// The one gray a quick frame can draw: the shade of a pressed control, on paper
+// (ink 5) and in night mode on black (ink 10). Drawn as the calibration table
+// draws it, when those pushes fit in the quick frame's phases.
+constexpr uint8_t kQuickLight = 10;
+constexpr uint8_t kQuickDark = 5;
+bool g_quickLightFits = false;
+bool g_quickDarkFits = false;
+bool g_quickBuilt = false;  // cleared when the calibration table changes
 uint8_t g_quickLuts[kQuickPhases][16][4];
 const EpdWaveform* quickWaveform() {
   static const EpdWaveformPhases phases = {
@@ -282,9 +290,9 @@ const EpdWaveform* quickWaveform() {
                                        .num_temp_ranges = 1,
                                        .mode_data = const_cast<const EpdWaveformMode**>(modes),
                                        .temp_intervals = &interval};
-  static bool built = false;
-  if (!built) {
-    built = true;
+  if (!g_quickBuilt) {
+    g_quickBuilt = true;
+    memset(g_quickLuts, 0, sizeof(g_quickLuts));
     const auto push = [](int phase, int to, int from, uint8_t action) {
       g_quickLuts[phase][to][from / 4] |= static_cast<uint8_t>(action << (6 - 2 * (from % 4)));
     };
@@ -297,14 +305,27 @@ const EpdWaveform* quickWaveform() {
       for (int f = 0; f < 8 && from != kQuickWhite; ++f) push(f, kQuickWhite, from, kWhitePush);
     }
     for (int f = 0; f < 2; ++f) push(f, 15, 15, kWhitePush);  // white that stays, as MY_SHORT_DU_WHITE_TOP_UP
+    const uint8_t* light = g_tunedPaths[15 - kQuickLight];
+    const uint8_t* dark = g_tunedPaths[15 - kQuickDark];
+    g_quickLightFits = light[0] > 0 && light[0] + light[1] <= kQuickPhases;
+    if (g_quickLightFits) {
+      for (const int from : {static_cast<int>(kQuickWhite), 15}) {
+        for (int f = 0; f < light[0] + light[1]; ++f) push(f, kQuickLight, from, f < light[0] ? kBlackPush : kWhitePush);
+      }
+    }
+    // Black needs only the gray's pull (see pullBlackToGray).
+    g_quickDarkFits = dark[1] > 0 && dark[1] <= kQuickPhases && dark[0] >= g_tunedPaths[15][0];
+    for (int f = 0; g_quickDarkFits && f < dark[1]; ++f) push(f, kQuickDark, 0, kWhitePush);
   }
   return &waveform;
 }
 
 // The level a pixel holds after a quick frame, from the one on the glass and
 // the one asked for.
-constexpr uint8_t quickLevel(const uint8_t glass, const uint8_t want) {
+uint8_t quickLevel(const uint8_t glass, const uint8_t want) {
   if (want == glass) return glass;
+  if (want == kQuickLight && g_quickLightFits && (glass == 15 || glass == kQuickWhite)) return want;
+  if (want == kQuickDark && g_quickDarkFits && glass == 0) return want;
   if (want < 8) return 0;
   return glass == 15 || glass == kQuickWhite ? glass : kQuickWhite;
 }
@@ -343,7 +364,7 @@ enum class Draw : uint8_t {
                         // turning white is cleared from its recorded level
   Du,           // changed pixels driven straight to black/white, unchanged black and white topped up: a few
                 // frames, grey lands as its nearest tone
-  Quick,        // a typing frame (mapGray16Quick): changed pixels straight to black or white, grays left alone
+  Quick,        // a typing or press frame (mapGray16Quick): changed pixels straight to black, white or the press gray
 };
 
 // Which pass a B/W request wants. `changed` counts 8-pixel groups of `total`;
@@ -867,6 +888,7 @@ bool EpdiyDriver::setGray16Levels(EpdBus& bus, const uint8_t (*paths)[3]) {
   if (my_waveform_tuned_set(levels) == 0) return false;
   pullBlackToGray(levels);
   memcpy(g_tunedPaths, paths, sizeof(g_tunedPaths));
+  g_quickBuilt = false;
   g_tuned = true;
   return true;
 #else
@@ -952,6 +974,7 @@ bool EpdiyDriver::displayGray16Quick(EpdBus& bus, const uint8_t* levels, bool in
       g_basePending) {
     return false;
   }
+  quickWaveform();  // which grays it can draw
   if (mapGray16Quick(levels, inverted) == 0) return true;  // already on the glass
   return drawFront(Draw::Quick);
 }

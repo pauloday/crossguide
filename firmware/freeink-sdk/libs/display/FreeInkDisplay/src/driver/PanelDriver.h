@@ -177,8 +177,9 @@ class PanelDriver {
     return false;  // completed inline, not deferred
   }
 
-  // Shows `levels` in a few frames for something being typed: every changed
-  // pixel goes straight to black or white, whichever is nearer its level. The
+  // Shows `levels` in a few frames for something typed or pressed: every changed
+  // pixel goes straight to black or white, whichever is nearer its level, or to
+  // the gray of a pressed control where the panel can draw it in that time. The
   // next displayGray16Image() draws the real levels. False = not supported or
   // not possible now; nothing was drawn and the caller sends a normal image.
   FREEINK_PLUS_VIRTUAL bool displayGray16Quick(EpdBus& bus, const uint8_t* levels, bool inverted) {
