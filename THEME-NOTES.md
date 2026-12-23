@@ -527,7 +527,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   acts on held buttons and held taps alike, and Auto page turn), with its option
   sheets. The buttons act everywhere, so their mapping lives in Settings >
   Controls > Button mapping (see below). Haptic feedback lives
-  in Settings > Controls > Haptic feedback (it applies everywhere), not in the
+  directly in Settings > Controls (it applies everywhere), not in the
   reader menu. More actions holds only the three
   action tiles. The main menu, Navigation, Go to %, More actions, Dictionary,
   Page turning and its sheets (incl. Auto page turn) use the main menu's look
@@ -803,22 +803,28 @@ setting with choices opens `ButtonChoiceActivity` (radio rows), which now also t
 labels. Rows that don't fit are reached by scrolling.
 Crossguide shows only the designed rows: a shared setting with no row here is logged, not shown (other
 themes still list it at the end). Order:
-- System: Language, Keyboard layouts, Show hidden files, Show file extensions, Clock ("5 options"),
-  SD card firmware update, Plugins (Enabled / Disabled, a radio screen), About, Clear reading cache; Check for updates is the button under the list
-  (`BaseTheme::drawWideButton`; a list row on boards without touch).
-- Display: Auto warmth, UI font, Sleep screen, Time to sleep, Restore light on
-  wake, Quick resume on timeout (with a description), Refresh frequency. UI font opens a screen with
-  Font, Size and Text weight; Sleep screen opens Show and Picture size. Show has three choices,
-  the same as Crossguide for KOReader: Book cover, Your own picture (`/sleep.bmp` or a random picture from
-  `/sleep`) and Leave the page as it is (`COVER`, `CUSTOM`, `QUICK_RESUME`). Picture size (Show all of it /
-  Fill the screen, the stored Fit / Crop) shows for the two with a picture. At boot and on every sleep
+- System: Language, Keyboard layouts, Clock ("5 options"),
+  SD card firmware update, Plugins (on/off toggle; turning it on clears `pluginHubPromptHidden` and calls
+  `pluginevents::refreshSubscriptions()`), About, Clear reading cache; Check for updates is the button under the list
+  (`BaseTheme::drawWideButton`; a list row on boards without touch). Show hidden files and Show file
+  extensions were removed: hidden files are always shown in the file browser and web server, extensions
+  are always shown, and NextBookFinder always skips hidden files so Mac `._` files are never picked as books.
+- Display: Auto warmth, UI font, Sleep screen, Picture size (only while a picture choice is active),
+  Time to sleep, Restore light on
+  wake, Quick resume on timeout (with a description), Refresh frequency, Screen offset. UI font opens a
+  screen with Font, Size and Text weight (a `SettingsGroup` page of `SettingsActivity`). Sleep screen has
+  three choices directly on this screen (no submenu): Book cover, Your own picture (`/sleep.bmp` or a random
+  picture from `/sleep`) and Leave the page as it is (`COVER`, `CUSTOM`, `QUICK_RESUME`). Picture size
+  (Show all of it / Fill the screen, the stored Fit / Crop) sits right under it while one of the two
+  picture choices is active. At boot and on every sleep
   `useKaftSleepScreens` moves other saved choices (dark, light, blank, transparent, cover + custom) to Book
   cover or Your own picture and turns the cover filter off; Book cover with no book open shows the
-  designed sleep screen, as Dark did. These sub-screens are `SettingsGroup` pages of `SettingsActivity`.
-- Controls: Button mapping ("N options", one per button), Haptic feedback ("On touch, low"), which
-  opens Vibrate, Vibrate on type and Intensity. Vibrate on type (`vibrateOnType`) alone decides whether the
-  on-screen keyboard's keys vibrate (`haptic_feedback::keyPress`); Vibrate covers every other touch. Both use
-  Intensity, which shows while either is on. A settings file from before the option turns it on if Vibrate was on.
+  designed sleep screen, as Dark did.
+- Controls: Button mapping ("N options", one per button), then the haptic rows directly on this screen
+  (no submenu): Vibrate, Vibrate on type and Haptic intensity. Vibrate on type (`vibrateOnType`) alone
+  decides whether the on-screen keyboard's keys vibrate (`haptic_feedback::keyPress`); Vibrate covers every
+  other touch. Both use Haptic intensity, which shows while either is on. A settings file from before the
+  option turns it on if Vibrate was on.
 - Library: Use book metadata, Refresh library ("Tap to refresh"). Not on the device any more (still
   saved and on the web page): Hide new files in recent and Clear read books from recent list (the
   Crossguide shelves ignore them) and Move finished books to read folder (it still moves finished books to
