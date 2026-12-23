@@ -24,6 +24,23 @@ is a sample of 50 articles. To make one, on a computer with Python 3:
 `titles.txt` has one Wikipedia title on each line. Articles fetched this way are plain text without links.
 `markdown <folder>` and `zim <file>` (Kiwix files, needs `pip install libzim`) keep the links. PocketWiki has no pictures.
 
+### Import a Wikipedia page and its links
+
+`tools/wiki/build_wikipedia_archive.py` downloads one article and every existing main-namespace article it links to,
+then builds one linked `.pwa` archive. Its default start page is
+[Outline of science](https://en.wikipedia.org/wiki/Outline_of_science), which has many sections and article links.
+It follows one link hop, keeps headings, lists, emphasis and links between included articles, and adds a source and
+license note to each article. Links to articles outside the archive become plain text.
+
+From the Crossguide repository, with Python 3 and PocketWiki's companion installed:
+
+    python3 -m pip install -e /path/to/PocketWiki/companion
+    python3 tools/wiki/build_wikipedia_archive.py -o outline-of-science.pwa
+
+Copy `outline-of-science.pwa` to the card's `pocketwiki` folder. The full default import fetches hundreds of pages;
+requests are sequential and delayed by default. For a quick four-page test, add `--limit 4`. Pass another Wikipedia
+article URL as the first argument, or use `--name`, `--delay` and `--timeout` to adjust the import.
+
 Limits: the Articles tab lists the first 32,000 titles; search covers all of them, by a later word in the
 first 2 MB of the title index. Characters the reader's font lacks show as boxes. A list
 inside a list is not indented.
