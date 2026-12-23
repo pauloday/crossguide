@@ -375,7 +375,7 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   The Wi-Fi network list (`WifiSelectionActivity`) also draws themed rows,
   through the shared `components/ThemedRowList`: a "MAC address" row on top,
   a leading signal icon (full / two arcs / one arc at -60 and -70 dBm), a
-  trailing lock on encrypted networks and a trailing triangle on "Add hidden
+  trailing lock on encrypted networks and a trailing outline arrow on "Add hidden
   network...". A gray "Connected" (the radio is joined to it at scan time; the
   scan keeps a live connection) or "Saved" label sits left of the lock. No
   legend line.
@@ -912,8 +912,9 @@ Sub-screens without a Figma frame (designed in the same language, for the owner 
 
 File browser rows (Figma "SD card", "Examples"): icons per kind in the secondary gray (folder, book
 for epub/xtc/txt/md, image, font for .ttf/.otf, any other file; `assets/kaft/icons/file-*.svg`) and
-the extension in label/medium. Folder rows end in the 24 px Next triangle (`play.svg`) in
-icon/tertiary (`UIIcon::NextTertiary`, drawn from the same mask, no new art). This covers the
+the extension in label/medium. Folder rows end in the 24 px outline arrow (`here.svg`, the same
+sideways V the back button and the wiki index use) in icon/tertiary (`UIIcon::NextTertiary`; rows that
+open something use `UIIcon::Next`, the same arrow in full ink). This covers the
 Files tab and the firmware file picker, the only screens that browse folders. The picker looks like the
 Files tab (Figma comment on "SD card update: pick a file"): the folder's name in the header and the
 path as the breadcrumb bar at the bottom (`FileBrowserActivity::pathInBar` is no longer Books-only;
@@ -947,7 +948,7 @@ are still removed by Clear reading cache. Not measured here (no build): compare 
   icon; the two settings sit under a "Settings" heading, with the folder icon and a file icon, and show their
   current choice as the row value. Other themes keep the old rows.
 - OPDS catalog (`OpdsBookBrowserActivity`): themed rows. Folders have the folder icon and a trailing
-  triangle; books have the book icon and the author. After a download the catalog reloads into this same list.
+  outline arrow; books have the book icon and the author. After a download the catalog reloads into this same list.
 - OPDS book page (`DetailsActivity::renderKaft`, when the spec shows a cover): cover 163 x 245, title,
   author, a two-line excerpt, then Details (opens the full description in `DictionaryDefinitionActivity`)
   and the download button. Availability and price lines are not drawn (the designer chose this page, 17 Dec).
@@ -972,8 +973,8 @@ are still removed by Clear reading cache. Not measured here (no build): compare 
   Wi-Fi failed, plugins for the plugin hub install), title "Error", the reason, and a Retry button. Only the
   button retries now (a tap elsewhere does nothing). Retry after a failed OPDS download downloads the same
   book again (`retryDownload`); after other failures it reloads the feed.
-- Plugins picker (`PluginCatalogActivity`): themed rows with the plugin icon and a trailing triangle on rows
-  that open something; "No plugins" is the plugins message screen without a button.
+- Plugins picker (`PluginCatalogActivity`): themed rows with the plugin icon and a trailing outline arrow on
+  rows that open something; "No plugins" is the plugins message screen without a button.
 - Plugin read-me and the full OPDS description use the shared text viewer, which already draws the Crossguide header.
 
 ### Status line (waiting states, step 1)
@@ -1060,7 +1061,7 @@ patterns B and E).
   `ConfirmationActivity::showAsPage` draws a header and the message screen with the confirm button; Back
   declines. Other confirmations keep the sheet.
 - Plugin catalog pages and the list picker use Crossguide rows (`PluginCatalogActivity::rowIcon`,
-  `rowTrailingIcon`, `browseEntry`): folders get the folder icon and a triangle, items keep their
+  `rowTrailingIcon`, `browseEntry`): folders get the folder icon and an outline arrow, items keep their
   version or install status as the value.
 - The OPDS book page fills its cover box with the cover, cropped to shape, so small catalog thumbnails
   are scaled up (`DetailsActivity::renderKaft`). "Delete server" in OPDS server settings asks first.

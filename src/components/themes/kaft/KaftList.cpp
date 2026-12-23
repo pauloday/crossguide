@@ -71,7 +71,7 @@ const MaskArt* iconArt(const UIIcon icon) {
       return &icon_k_lock;
     case UIIcon::Next:
     case UIIcon::NextTertiary:
-      return &icon_k_play;
+      return &icon_k_here;
     case UIIcon::Badge1:
       return &icon_k_badge1;
     case UIIcon::Badge2:
@@ -146,8 +146,8 @@ const MaskArt* iconArt(const UIIcon icon) {
 }
 
 // Draws a row icon at its design size. Folder, book and the like keep the
-// list's secondary gray; the Wi-Fi signal icons, lock and triangle draw their
-// own Figma colors.
+// list's secondary gray; the Wi-Fi signal icons, lock and outline arrow draw
+// their own Figma colors.
 bool ownColors(const UIIcon icon) {
   return icon == UIIcon::WifiSignal100 || icon == UIIcon::WifiSignal66 || icon == UIIcon::WifiSignal33 ||
          icon == UIIcon::Lock || icon == UIIcon::Next || icon == UIIcon::Badge1 || icon == UIIcon::Badge2 ||
@@ -159,7 +159,7 @@ bool ownColors(const UIIcon icon) {
 void drawRowIcon(const GfxRenderer& r, const UIIcon icon, const MaskArt& art, const int x, const int y,
                  const int size, const bool highlighted) {
   if (icon == UIIcon::NextTertiary) {
-    drawMaskIcon(r, art.dark, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, size, size, true, KaftShade::TERTIARY);
+    drawMaskIcon(r, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, size, size, true, KaftShade::TERTIARY);
     return;
   }
   if (!ownColors(icon) && art.ink) {
