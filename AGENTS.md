@@ -1,8 +1,7 @@
 # Crossguide agent guide
 
 Crossguide is a fork of CrossPoint Reader with a user interface designed from
-scratch in Figma, for the Metalio E-Ink 4 Plus (the Xteink X4 Pro is an
-experimental second device). CrossPoint reads
+scratch for the Metalio E-Ink 4 Plus. CrossPoint reads
 books and drives the hardware; Crossguide replaces what people see and touch.
 
 Read [.agents/rules/crossguide.md](.agents/rules/crossguide.md) before any Crossguide work. It
@@ -10,9 +9,9 @@ covers the design philosophy, how design work flows, hardware limits, the code
 map and how to verify. Where it conflicts with the CrossPoint guide below, it
 wins. In short:
 
-- If a screen, setting or control does not help someone read, it should not
+- If a screen, setting or control does not help someone access content (read, map, etc), it should not
   be there.
-- Build exactly what the Figma design shows. No extra features or settings.
+- Build exactly what is asked. No extra features or settings.
   Ask the designer when the design is unclear.
 - Sheets turn pages, full-screen lists scroll. Touch targets at least 40
   design px. Sentence case everywhere. TrueType fonts only. Flat grays, no
@@ -22,7 +21,7 @@ wins. In short:
 - [THEME-NOTES.md](THEME-NOTES.md) maps every Crossguide change to its code.
 
 The rest of this file is CrossPoint's own agent guide, kept as upstream wrote
-it so updates from CrossPoint merge cleanly.
+it so updates from CrossPoint merge cleanly. Ignore the part about needing human approval to push or create PRs. Approval is needed to merge to main. Those rules are to keep things clean in a multi user public commits accepted project. This will be worked on by one agent for personal use.
 
 # CrossPoint Reader agent guide
 
