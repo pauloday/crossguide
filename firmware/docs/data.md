@@ -1,0 +1,49 @@
+# SD-card data
+
+Paths below are absolute from the microSD root. Hidden files and folders are generally excluded from library scans.
+
+| Path | Contents |
+| --- | --- |
+| `/` and visible subfolders | EPUB and TXT books indexed by the library |
+| `/fonts/` | TTF and OTF reading and interface fonts |
+| `/music/` | Music and playlists |
+| `/audiobooks/` | Audiobooks and their playback state |
+| `/podcasts/` | Podcast episodes, feeds, and playback state |
+| `/voice-notes/` | Recorded WAV files and adjacent transcription text |
+| `/speech/` | Optional on-device dictation data |
+| `/maps/areas/` | Map region descriptions |
+| `/maps/base/` | Offline map tiles |
+| `/maps/points/` | Searchable places and place details |
+| `/pocketwiki/` | PocketWiki `.pwa` article archives |
+| `/plugins/` | Installed plugins; legacy plugin locations are also recognized |
+| `/.crosspoint/` | Application indexes, reading state, bookmarks, and other persistent state |
+
+The `/.crosspoint` state path and legacy macro names are retained so existing cards and source components remain compatible.
+
+## Maps
+
+A map installation uses the three `/maps` subdirectories together. Region files describe the areas shown in the map menu, base files contain tiles, and point files contain places. Build or convert data with an ExplorInk-compatible offline-map tool, then copy the complete `maps` directory to the card.
+
+Personal markers are stored in `/.crosspoint/map_markers.txt`, one marker per line:
+
+```text
+latitude,longitude,name
+```
+
+Map data is © OpenStreetMap contributors and is available under ODbL. Preserve the attribution displayed by the firmware when distributing map data.
+
+## Wiki archives
+
+Place `.pwa` files directly in `/pocketwiki`. Multiple archives are supported. Reading positions and saved articles are stored separately under `/.crosspoint/wiki`, so replacing an archive does not intentionally erase that state.
+
+PocketWiki archives can be produced from Wikipedia titles, Markdown, or ZIM sources by the PocketWiki companion tools. Image support and available formatting depend on the archive producer.
+
+## Audio and voice notes
+
+Audio libraries use their folder names to select music, audiobook, or podcast behavior. Podcast feed lists and generated indexes remain inside `/podcasts`; music indexes and playlists remain inside `/music`.
+
+Voice notes are written to `/voice-notes`. Each recording can have a matching `.txt` file containing its transcription. Dictation additionally requires the model data in `/speech`.
+
+## Backup and updates
+
+Back up the whole card before experimenting with new maps, archives, plugins, or firmware. Firmware upload does not format the card. Application indexes can be rebuilt from books and media, but reading positions, markers, saved articles, recordings, and settings should be copied as part of a backup.
