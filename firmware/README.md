@@ -10,6 +10,10 @@ Firmware for the Metalio E-Ink 4 Plus. It combines an EPUB and text reader, audi
 
 This project configures only this device. It has no desktop, simulator, Android, or other board target.
 
+## Current development status
+
+The standalone extraction and UI feedback overhaul are at a work-in-progress collaboration checkpoint, not device-validated final firmware. See [Current work and remaining tasks](docs/ui-feedback.md) for the implemented paths, known risks, verification results, prioritized next steps, and device acceptance checklist.
+
 ## Features
 
 - EPUB and text reading with bookmarks, chapters, dictionaries, configurable fonts, and reading-position restore
