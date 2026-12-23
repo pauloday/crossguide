@@ -10,8 +10,7 @@ conflicts with the CrossPoint guidance in the root `AGENTS.md`, this file wins.
 
 ### Who it is for
 
-People who want a calm, focused reading device. Crossguide is not a toolbox: every
-screen should help someone read, find a book, or get back to reading.
+People who want a calm, focused reading device with some smartphone-esque features but not the UI or distractions. Something akin to hitchhikers guide to the galaxy from the titular book.
 
 ### Design philosophy
 
@@ -47,8 +46,6 @@ control does not help someone read, it should not be there.**
   fonts or `.cpfont` paths for Crossguide features.
 - **Grays, not dither.** The panel has 16 gray levels. Icons, covers and text
   edges use flat gray tones, never dither patterns.
-- **Quiet, designed moments.** Boot, sleep and error screens are designed
-  screens. Sleep shows the book cover first and does background work after.
 - **Sentence case everywhere.** UI strings, titles, buttons and docs:
   "Check for updates", not "Check for Updates".
 - **Fewer settings.** Prefer one good default over a new option. Adding a
@@ -77,18 +74,7 @@ the status line (`src/components/StatusLine.h`), described in
 - Show a full screen only when the person must act (choose, type) or on errors.
 - Do not add `drawPopup` calls for Crossguide.
 
-### How design work flows
-
-1. A person designs the screen in Figma first. Frames are 342 x 608 design
-   px; one design px is two panel px (the panel is 684 x 1216).
-2. The agent builds exactly what the design shows: sizes, spacing, type,
-   grays, icons. Read the Figma node (sizes, variables, a screenshot) rather
-   than guessing from a description.
-3. No extra features, settings, labels or states the design does not show.
-   If the design is unclear or a state is missing (empty, error, long text,
-   other languages), ask the designer. Do not invent an answer.
-4. A human tests on the device and gives feedback; the agent fixes and the
-   loop repeats.
+### Design changes
 
 When a design detail cannot work on the hardware (for example a gray reads
 too light on the glass), say so, propose the smallest change, and record the
