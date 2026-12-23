@@ -18,6 +18,7 @@ All numbers are little-endian, with no padding. CRCs are zlib CRC32 (`MapCrc32.h
     index    64 entries of 24 bytes = 1536 bytes, at offset 64
     records  16 bytes each, at offset 1600
     names    UTF-8, no terminators, right after the records
+    details  optional: one 12 byte entry per record, then the texts, right after the names
 
 ### Header
 
@@ -38,7 +39,7 @@ All numbers are little-endian, with no padding. CRCs are zlib CRC32 (`MapCrc32.h
 | 44 | u32 | record count |
 | 48 | u32 | names offset in the file = 1600 + 16 x record count |
 | 52 | u32 | names length in bytes |
-| 56 | u32 | reserved, 0 |
+| 56 | u32 | details offset in the file = names offset + names length, or 0 when the file has none |
 | 60 | u32 | CRC32 of bytes 0 to 59 followed by the whole index (64 to 1599) |
 
 ### Index
@@ -77,6 +78,28 @@ x and y are Mercator metres, like the points of a `.tib` tile, not ground metres
 Which cell a record is in comes from the index. Do not work it out from x and y: they are rounded.
 
 **Order.** Inside a cell the records go by rank, lowest first. A reader with a cutoff stops at the first higher rank.
+
+### Details
+
+Everything else that is known about a place: address, opening hours, phone, lines of a stop and so on. The map does not
+need it, so it is read for one place only, when the reader opens it. Files built before December 2026 have 0 as the
+offset, and readers from before then ignore this part, so the version is still 1.
+
+First comes a table with one entry per record, in the order of the records:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u32 | offset of the text, counted from the end of the table |
+| 4 | u32 | length in bytes, 0 for a place without details, at most 4096 |
+| 8 | u32 | CRC32 of the text |
+
+The text is UTF-8, one `key=value` line for each detail, ended by a line feed, in the order to show them. A value holds
+no line feed but may hold `=`. A reader shows a key it does not know under its own name, `_` as a space.
+
+The keys, and the OpenStreetMap tags they come from, are `DETAILS` in `tools/maps/map_places.py`. Three are made up from
+several tags: `type` ("Supermarket"), `address` (one line, in the order of the country) and `lines` (the route relations
+that a stop is in). Values that are one of OpenStreetMap's own words are written as text: `coffee_shop;ice_cream` is
+"Coffee shop, ice cream". `opening_hours` and `service_times` keep OpenStreetMap's notation.
 
 ## Categories
 

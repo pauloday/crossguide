@@ -59,6 +59,13 @@ bool MapPlaceSource::readAt(const uint32_t offset, void* buf, const size_t len) 
   return file_.seek(offset) && file_.read(buf, len) == static_cast<int>(len);
 }
 
+bool MapPlaceSource::openFile(const char* rootDir, const uint32_t col, const uint32_t row) {
+  char path[MAX_PATH];
+  const int length = std::snprintf(path, sizeof(path), "%s/points/%u/%u/%u.poi", rootDir, static_cast<unsigned>(TILE_Z),
+                                   static_cast<unsigned>(col), static_cast<unsigned>(row));
+  return length >= 0 && length < static_cast<int>(sizeof(path)) && file_.open(path);
+}
+
 bool MapPlaceSource::openNextTile() {
   const uint32_t cols = col1_ - col0_ + 1;
   const uint32_t tiles = cols * (row1_ - row0_ + 1);
@@ -66,11 +73,7 @@ bool MapPlaceSource::openNextTile() {
     const uint32_t col = col0_ + nextTile_ % cols;
     const uint32_t row = row0_ + nextTile_ / cols;
     ++nextTile_;
-    char path[MAX_PATH];
-    const int length =
-        std::snprintf(path, sizeof(path), "%s/points/%u/%u/%u.poi", config_.rootDir, static_cast<unsigned>(TILE_Z),
-                      static_cast<unsigned>(col), static_cast<unsigned>(row));
-    if (length < 0 || length >= static_cast<int>(sizeof(path)) || !file_.open(path)) continue;  // no places here
+    if (!openFile(config_.rootDir, col, row)) continue;  // no places here
     if (openTile(col, row)) return true;
     ++damaged_;
     file_.close();
@@ -92,12 +95,17 @@ bool MapPlaceSource::openTile(const uint32_t col, const uint32_t row) {
       field<uint32_t>(header, 16) != row) {
     return false;
   }
+  col_ = col;
+  row_ = row;
   originX_ = field<int32_t>(header, 20);
   originY_ = field<int32_t>(header, 24);
   const uint32_t records = field<uint32_t>(header, 44);
   namesAt_ = field<uint32_t>(header, 48);
   const uint32_t namesLength = field<uint32_t>(header, 52);
   if (namesAt_ != HEADER_LEN + sizeof(cells_) + static_cast<uint64_t>(records) * RECORD_LEN) return false;
+  records_ = records;
+  detailsAt_ = field<uint32_t>(header, 56);
+  if (detailsAt_ != 0 && detailsAt_ != static_cast<uint64_t>(namesAt_) + namesLength) detailsAt_ = 0;
   for (const Cell& cell : cells_) {
     if (static_cast<uint64_t>(cell.first) + cell.count > records) return false;
     if (static_cast<uint64_t>(cell.namesOffset) + cell.namesLength > namesLength) return false;
@@ -219,7 +227,7 @@ bool MapPlaceSource::nextMapPoint(MapPointRef& out) {
       cell_ = nullptr;
       continue;
     }
-    if (!wanted(kind, category, rank)) continue;
+    if (!wanted(kind, category, rank) || lastPlace() == config_.leaveOut) continue;
 
     MapPointRef point;
     projection_.projectMercWide(static_cast<double>(originX_) + field<uint16_t>(record, 0),
@@ -240,4 +248,50 @@ bool MapPlaceSource::nextMapPoint(MapPointRef& out) {
     ++emitted_;
     return true;
   }
+}
+
+bool MapPlaceSource::read(const char* rootDir, const Id& id, Place& out) {
+  file_.close();
+  tileOpen_ = false;
+  cell_ = nullptr;
+  if (!openFile(rootDir, id.col, id.row)) return false;
+  bool good = openTile(id.col, id.row) && id.record < records_;
+  if (good) {
+    const Cell* cell = std::find_if(
+        cells_, cells_ + CELLS, [&id](const Cell& c) { return id.record >= c.first && id.record - c.first < c.count; });
+    good = cell != cells_ + CELLS &&
+           checkRun(HEADER_LEN + sizeof(cells_) + cell->first * RECORD_LEN, cell->count * RECORD_LEN, cell->recordsCrc);
+    if (good) cell_ = cell;
+  }
+  uint8_t record[RECORD_LEN];
+  good = good && readAt(HEADER_LEN + sizeof(cells_) + id.record * RECORD_LEN, record, sizeof(record));
+  if (good) {
+    out.id = id;
+    out.mercX = static_cast<double>(originX_) + field<uint16_t>(record, 0);
+    out.mercY = static_cast<double>(originY_) - field<uint16_t>(record, 2);
+    out.kind = static_cast<MapPointKind>(record[4]);
+    out.category = record[5];
+    out.flags = record[6];
+    out.ele = field<int16_t>(record, 8);
+    names_ = Names::Unchecked;
+    const char* name = readName(field<uint32_t>(record, 12), record[10]);
+    out.name = name ? name : "";
+    if (!readDetails(id.record, out.details)) out.details.clear();
+  }
+  cell_ = nullptr;
+  file_.close();
+  return good;
+}
+
+bool MapPlaceSource::readDetails(const uint32_t record, std::string& out) {
+  out.clear();
+  if (detailsAt_ == 0) return true;
+  uint8_t entry[DETAIL_LEN];
+  if (!readAt(detailsAt_ + record * DETAIL_LEN, entry, sizeof(entry))) return false;
+  const uint32_t length = field<uint32_t>(entry, 4);
+  if (length == 0) return true;
+  if (length > MAX_DETAILS) return false;
+  out.resize(length);
+  return readAt(detailsAt_ + records_ * DETAIL_LEN + field<uint32_t>(entry, 0), &out[0], length) &&
+         MapCrc32::of(reinterpret_cast<const uint8_t*>(out.data()), length) == field<uint32_t>(entry, 8);
 }

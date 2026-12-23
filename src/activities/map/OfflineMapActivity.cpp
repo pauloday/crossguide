@@ -27,6 +27,8 @@
 #include "components/UITheme.h"
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/kaft/KaftReaderMenu.h"
+#include "fontIds.h"
 
 namespace {
 constexpr char VIEW_FILE[] = "/.crosspoint/map_view.txt";
@@ -41,22 +43,82 @@ constexpr double MERC_LIMIT = 20037508.0;
 constexpr int BUTTON_SIZE = 44;
 constexpr int BUTTON_ICON = 24;
 constexpr int BUTTON_GAP = 8;
+constexpr int DISABLED_LEVEL = 10;  // gray of a sign that has nothing left to do, on black
 constexpr int EDGE = 16;
 constexpr int SCALE_MAX_WIDTH = 96;
 constexpr uint8_t MAX_STREET_NAMES = 10;
-constexpr int PIN_SIZE = 42;
+constexpr int MARKER_SIZE = 24;
+constexpr int MARKER_DOT = 8;
+constexpr int PIN_SIZE = 42;  // of the selected place
 // Of the pin in icon_k_map, on its 24 px artboard: its point, and the middle and size of its hole.
 constexpr int PIN_ART = 24;
 constexpr int PIN_POINT = 22;
 constexpr int PIN_HOLE_Y = 10;
 constexpr int PIN_HOLE = 8;
+constexpr int INFO_ICON = 24;
+constexpr int TOUCH = 40;
 constexpr int DRAG_MIN = 10;  // logical px; less than this is a tap
 
 enum Tile { TILE_AREAS, TILE_MARKERS, TILE_ADD_MARKER, TILE_COUNT };
-enum MarkerRow { ROW_RENAME, ROW_DELETE, ROW_COUNT };
+enum DetailRow { ROW_TEXT, ROW_RENAME, ROW_DELETE };
 
 bool contains(const Rect& r, const int x, const int y) {
   return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+}
+
+// The name of a kind of place, for one that has no name.
+StrId kindName(const MapPlaceSource::Place& place) {
+  if (place.kind != MapPointKind::Safety) return StrId::STR_MAP_PLACE;
+  switch (static_cast<MapSafetyCategory>(place.category)) {
+    case MapSafetyCategory::Water:
+      return StrId::STR_MAP_WATER;
+    case MapSafetyCategory::Shelter:
+      return StrId::STR_MAP_SHELTER;
+    case MapSafetyCategory::Hut:
+      return StrId::STR_MAP_HUT;
+    case MapSafetyCategory::Lodging:
+      return StrId::STR_MAP_LODGING;
+    case MapSafetyCategory::Fuel:
+      return StrId::STR_MAP_FUEL;
+    case MapSafetyCategory::Hospital:
+      return StrId::STR_MAP_HOSPITAL;
+    case MapSafetyCategory::Pharmacy:
+      return StrId::STR_MAP_PHARMACY;
+    case MapSafetyCategory::Rescue:
+      return StrId::STR_MAP_RESCUE;
+    case MapSafetyCategory::EmergencyPhone:
+      return StrId::STR_MAP_EMERGENCY_PHONE;
+    case MapSafetyCategory::Transport:
+      return StrId::STR_MAP_STOP;
+    case MapSafetyCategory::Shop:
+      return StrId::STR_MAP_SHOP;
+    case MapSafetyCategory::Unknown:
+      break;
+  }
+  return StrId::STR_MAP_PLACE;
+}
+
+// The next "key=value" line of a place's details.
+bool nextDetail(const std::string& details, size_t& at, std::string& key, std::string& value) {
+  while (at < details.size()) {
+    const size_t end = std::min(details.find('\n', at), details.size());
+    const size_t equals = details.find('=', at);
+    const size_t start = at;
+    at = end + 1;
+    if (equals >= end) continue;
+    key = details.substr(start, equals - start);
+    value = details.substr(equals + 1, end - equals - 1);
+    return true;
+  }
+  return false;
+}
+
+// "opening_hours" as "Opening hours". The names of the details come with the map, like its place names, so a map can
+// have details that this build does not know.
+std::string detailLabel(std::string key) {
+  std::replace(key.begin(), key.end(), '_', ' ');
+  if (!key.empty() && key[0] >= 'a' && key[0] <= 'z') key[0] -= 'a' - 'A';
+  return key;
 }
 
 // For repeat(): a marker being added. The others are the number of the one being renamed.
@@ -190,15 +252,56 @@ void OfflineMapActivity::openMenu(const MenuSheet which) {
       for (const auto& marker : markers_) sheet.rows.push_back({marker.name, "", false});
       if (markers_.empty()) sheet.caption = tr(STR_MAP_MARKER_HINT);
       break;
-    case MenuSheet::Marker:
-      sheet.title = markers_[openMarker_].name;
-      sheet.rows.resize(ROW_COUNT);
-      sheet.rows[ROW_RENAME].label = tr(STR_RENAME);
-      sheet.rows[ROW_DELETE].label = tr(STR_DELETE);
+    case MenuSheet::Details:
+      sheet.rows = detailRows();
+      sheet.overContent = true;
       break;
   }
   menu_.open(std::move(sheet));
   requestUpdate();
+}
+
+void OfflineMapActivity::openDetails() {
+  if (selected()) openMenu(MenuSheet::Details);
+}
+
+std::vector<ContentMenu::Row> OfflineMapActivity::detailRows() const {
+  std::vector<ContentMenu::Row> rows;
+  const auto add = [&rows](std::string label, std::string value) {
+    rows.push_back({std::move(label), std::move(value), false, ROW_TEXT});
+  };
+  if (place_) {
+    const MapPlaceSource::Place& place = *place_;
+    if (place.kind == MapPointKind::Safety && place.category == static_cast<uint8_t>(MapSafetyCategory::Water) &&
+        (place.flags & kPointUnverified) != 0) {
+      add(tr(STR_MAP_WATER), tr(STR_MAP_WATER_UNSURE));
+    }
+    std::string key;
+    std::string value;
+    for (size_t at = 0; nextDetail(place.details, at, key, value);) add(detailLabel(key), value);
+    if (place.details.empty() && !place.name.empty() && place.kind == MapPointKind::Safety) {
+      add(tr(STR_MAP_KIND), I18N.get(kindName(place)));
+    }
+    char text[24];
+    if (place.ele != kPointEleUnknown) {
+      snprintf(text, sizeof(text), "%d m", place.ele);
+      add(tr(STR_MAP_ELEVATION), text);
+    }
+  }
+  double mercX = 0.0;
+  double mercY = 0.0;
+  double lat = 0.0;
+  double lon = 0.0;
+  selectionMerc(mercX, mercY);
+  MapProjection::mercToLonLat(mercX, mercY, lat, lon);
+  char position[40];
+  snprintf(position, sizeof(position), "%.5f, %.5f", lat, lon);
+  add(tr(STR_MAP_POSITION), position);
+  if (selectedMarker_ >= 0) {
+    rows.push_back({tr(STR_RENAME), "", false, ROW_RENAME});
+    rows.push_back({tr(STR_DELETE), "", false, ROW_DELETE});
+  }
+  return rows;
 }
 
 void OfflineMapActivity::menuTile(const int tile) {
@@ -214,17 +317,21 @@ void OfflineMapActivity::menuTile(const int tile) {
 }
 
 void OfflineMapActivity::menuRow(const int row) {
+  if (menuSheet_ == MenuSheet::Details && row == ROW_TEXT) return;
   menu_.close();
   if (menuSheet_ == MenuSheet::Areas) {
+    clearSelection();
     showRegion(row);
   } else if (menuSheet_ == MenuSheet::Markers) {
     View view = currentView();
     MapProjection::lonLatToMerc(markers_[row].lat, markers_[row].lon, view.mercX, view.mercY);
     moveTo(view);
+    selectMarker(row);
+    openDetails();
   } else if (row == ROW_RENAME) {
-    renameMarker(openMarker_);
+    renameMarker(selectedMarker_);
   } else if (row == ROW_DELETE) {
-    deleteMarker(openMarker_);
+    deleteMarker(selectedMarker_);
   }
 }
 
@@ -265,6 +372,7 @@ void OfflineMapActivity::addMarker(const double mercX, const double mercY) {
     marker.name = typed;
     MapProjection::mercToLonLat(mercX, mercY, marker.lat, marker.lon);
     markers_.insert(markers_.begin(), std::move(marker));  // the newest first
+    if (selectedMarker_ >= 0) ++selectedMarker_;
   });
 }
 
@@ -275,25 +383,34 @@ void OfflineMapActivity::renameMarker(const int index) {
 
 // The place on the map is in its own file.
 void OfflineMapActivity::saveState(const JsonObject state) const {
+  if (selectedMarker_ >= 0) {
+    state["marker"] = selectedMarker_;
+    state["name"] = markers_[selectedMarker_].name;
+  } else if (place_) {
+    const JsonArray place = state["place"].to<JsonArray>();
+    place.add(place_->id.col);
+    place.add(place_->id.row);
+    place.add(place_->id.record);
+  }
   if (!menu_.isOpen()) return;
   const JsonObject menu = state["menu"].to<JsonObject>();
   menu["sheet"] = static_cast<int>(menuSheet_);
-  if (menuSheet_ == MenuSheet::Marker) {
-    menu["marker"] = openMarker_;
-    menu["name"] = markers_[openMarker_].name;
-  }
   menu_.saveView(menu);
 }
 
 void OfflineMapActivity::restoreMenu(const JsonObjectConst state) {
+  if (!engine_) return;
+  const int marker = state["marker"] | -1;
+  const JsonArrayConst place = state["place"];
+  if (isMarker(marker, state["name"] | "")) {
+    selectMarker(marker);
+  } else if (place.size() == 3) {
+    selectPlace({place[0] | 0u, place[1] | 0u, place[2] | UINT32_MAX});
+  }
   const JsonObjectConst menu = state["menu"];
   const int sheet = menu["sheet"] | -1;
-  if (!engine_ || sheet < 0 || sheet > static_cast<int>(MenuSheet::Marker)) return;
-  if (static_cast<MenuSheet>(sheet) == MenuSheet::Marker) {
-    const int marker = menu["marker"] | -1;
-    if (!isMarker(marker, menu["name"] | "")) return;
-    openMarker_ = marker;
-  }
+  if (sheet < 0 || sheet > static_cast<int>(MenuSheet::Details)) return;
+  if (static_cast<MenuSheet>(sheet) == MenuSheet::Details && !selected()) return;
   openMenu(static_cast<MenuSheet>(sheet));
   menu_.restoreView(menu);
 }
@@ -320,7 +437,8 @@ void OfflineMapActivity::deleteMarker(const int index) {
   {
     RenderLock lock(*this);
     markers_.erase(markers_.begin() + index);
-    markersChanged_ = true;
+    selectedMarker_ = -1;
+    contentChanged_ = true;
   }
   MapMarkers::save(markers_);
 }
@@ -344,7 +462,7 @@ void OfflineMapActivity::askName(const std::string& initial, std::function<void(
     {
       RenderLock lock(*this);
       use(typed);
-      markersChanged_ = true;
+      contentChanged_ = true;
     }
     MapMarkers::save(markers_);
   });
@@ -377,9 +495,30 @@ void OfflineMapActivity::leave() {
 }
 
 void OfflineMapActivity::loop() {
+  int barX = 0;
+  int barY = 0;
+  if (detailsOpen()) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      menu_.close();
+      clearSelection();
+      return;
+    }
+    if (mappedInput.wasScreenTapped(barX, barY)) {
+      if (tapNameBar(barX, barY)) return;
+      // Another place on the map above the details. Any other tap there closes them.
+      if (barY < menu_.top() && selectAt(barX, barY)) {
+        haptic_feedback::touchAction();
+        return;
+      }
+    }
+  }
   if (handleMenu()) return;
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    leave();
+    if (engine_ && selected()) {
+      clearSelection();
+    } else {
+      leave();
+    }
     return;
   }
   if (!engine_) {
@@ -416,6 +555,7 @@ void OfflineMapActivity::loop() {
   int y = 0;
   if (mappedInput.wasScreenTapped(x, y)) {
     dragging_ = false;
+    if (selected() && tapNameBar(x, y)) return;
     for (int button = 0; button < BUTTON_COUNT; ++button) {
       if (!contains(buttonRect(button), x, y)) continue;
       haptic_feedback::touchAction();
@@ -424,12 +564,17 @@ void OfflineMapActivity::loop() {
       return;
     }
     haptic_feedback::touchAction();
-    openMarker_ = markerAt(x, y);
-    openMenu(openMarker_ >= 0 ? MenuSheet::Marker : MenuSheet::Main);
+    if (selectAt(x, y)) return;
+    if (selected()) {
+      clearSelection();
+    } else {
+      openMenu(MenuSheet::Main);
+    }
     return;
   }
   if (mappedInput.wasScreenLongPress(x, y)) {
     dragging_ = false;
+    if (selected() && contains(Rect(0, 0, renderer.getScreenWidth(), nameBar().y + nameBar().height), x, y)) return;
     haptic_feedback::touchAction(true);
     double mercX = 0.0;
     double mercY = 0.0;
@@ -464,17 +609,15 @@ std::string OfflineMapActivity::contentTitle() const {
   return region >= 0 ? regions_[region].name : std::string();
 }
 
-Rect OfflineMapActivity::mapArea() const {
-  return Rect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
-}
+Rect OfflineMapActivity::mapArea() const { return Rect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()); }
 
 Rect OfflineMapActivity::buttonRect(const int button) const {
   const int size = designToLogical(renderer, BUTTON_SIZE);
   const int step = size + designToLogical(renderer, BUTTON_GAP);
   const int edge = designToLogical(renderer, EDGE);
   const Rect area = mapArea();
-  return Rect(area.x + area.width - edge - size, area.y + area.height - edge - size - (BUTTON_COUNT - 1 - button) * step,
-              size, size);
+  return Rect(area.x + area.width - edge - size,
+              area.y + area.height - edge - size - (BUTTON_COUNT - 1 - button) * step, size, size);
 }
 
 Rect OfflineMapActivity::scaleRect() const {
@@ -498,29 +641,197 @@ void OfflineMapActivity::mercAt(const int x, const int y, double& mercX, double&
   mercY = view.mercY - (y - area.y - area.height / 2) * scale;
 }
 
-Rect OfflineMapActivity::pinRect(const MapMarker& marker, const View& view) const {
-  double mercX = 0.0;
-  double mercY = 0.0;
-  MapProjection::lonLatToMerc(marker.lat, marker.lon, mercX, mercY);
-  const Rect area = mapArea();
+void OfflineMapActivity::offsetOf(const double mercX, const double mercY, const View& view, int& x, int& y) const {
   const double scale = mercPerPx(view);
   // Far off the screen is enough for a marker of another area.
   const auto px = [scale](const double merc) { return static_cast<int>(std::clamp(merc / scale, -10000.0, 10000.0)); };
-  const int size = designToLogical(renderer, PIN_SIZE);
-  return Rect(area.x + area.width / 2 + px(mercX - view.mercX) - size / 2,
-              area.y + area.height / 2 - px(mercY - view.mercY) - size * PIN_POINT / PIN_ART, size, size);
+  x = px(mercX - view.mercX);
+  y = -px(mercY - view.mercY);
 }
 
-int OfflineMapActivity::markerAt(const int x, const int y) const {
-  const View view = currentView();
-  const int margin = std::max(0, designToLogical(renderer, BUTTON_SIZE) - designToLogical(renderer, PIN_SIZE)) / 2;
-  for (size_t i = 0; i < markers_.size(); ++i) {
-    const Rect pin = pinRect(markers_[i], view);
-    if (contains(Rect(pin.x - margin, pin.y - margin, pin.width + 2 * margin, pin.height + 2 * margin), x, y)) {
-      return static_cast<int>(i);
+Rect OfflineMapActivity::markerRect(const MapMarker& marker, const View& view) const {
+  double mercX = 0.0;
+  double mercY = 0.0;
+  MapProjection::lonLatToMerc(marker.lat, marker.lon, mercX, mercY);
+  int x = 0;
+  int y = 0;
+  offsetOf(mercX, mercY, view, x, y);
+  const Rect area = mapArea();
+  const int size = designToLogical(renderer, MARKER_SIZE);
+  return Rect(area.x + area.width / 2 + x - size / 2, area.y + area.height / 2 + y - size / 2, size, size);
+}
+
+bool OfflineMapActivity::selectAt(const int x, const int y) {
+  const int reach = designToLogical(renderer, TOUCH) / 2;
+  MapPlaceSource::Id nearest;
+  int marker = -1;
+  {
+    // The render task has the engine otherwise. What counts is the map on the screen.
+    RenderLock lock(*this);
+    const int margin = std::max(0, reach - designToLogical(renderer, MARKER_SIZE) / 2);
+    for (size_t i = 0; i < markers_.size() && marker < 0; ++i) {
+      if (static_cast<int>(i) == selectedMarker_) continue;
+      const Rect r = markerRect(markers_[i], drawnView_);
+      if (contains(Rect(r.x - margin, r.y - margin, r.width + 2 * margin, r.height + 2 * margin), x, y)) {
+        marker = static_cast<int>(i);
+      }
+    }
+    if (marker < 0) {
+      const auto distance = [](const int64_t dx, const int64_t dy) { return dx * dx + dy * dy; };
+      const Rect finger = toPanel(Rect(x, y, reach, 0));
+      const MapDrawnMarks::Mark* mark = nullptr;
+      int64_t best = distance(finger.width, 0) + 1;
+      const MapDrawnMarks& drawn = engine_->labels.drawn;
+      for (int i = 0; i < drawn.count; ++i) {
+        const int64_t d = distance(drawn.marks[i].x - finger.x, drawn.marks[i].y - finger.y);
+        if (d >= best) continue;
+        best = d;
+        mark = &drawn.marks[i];
+      }
+      if (mark == nullptr) return false;
+      // One symbol can stand for several places: the nearest one of its kind.
+      MapPlaceSource& places = engine_->places;
+      MapPointRef point;
+      best = INT64_MAX;
+      places.begin(engine_->shownPlaces);
+      if (!places.beginMapPoints()) return false;
+      while (places.nextMapPoint(point)) {
+        if (point.kind != mark->kind || point.category != mark->category) continue;
+        const int64_t d = distance(point.x - mark->x, point.y - mark->y);
+        if (d >= best) continue;
+        best = d;
+        nearest = places.lastPlace();
+      }
     }
   }
-  return -1;
+  if (marker >= 0) {
+    selectMarker(marker);
+  } else if (!nearest.valid() || !selectPlace(nearest)) {
+    return false;
+  }
+  showSelection();
+  openDetails();
+  return true;
+}
+
+void OfflineMapActivity::selectMarker(const int index) {
+  RenderLock lock(*this);
+  place_.reset();
+  selectedMarker_ = index;
+  contentChanged_ = true;
+}
+
+bool OfflineMapActivity::selectPlace(const MapPlaceSource::Id& id) {
+  RenderLock lock(*this);
+  MapPlaceSource::Place place;
+  if (!engine_->places.read(MapRegions::ROOT, id, place)) {
+    LOG_ERR("MAP", "Could not read a place");
+    return false;
+  }
+  place_ = std::move(place);
+  selectedMarker_ = -1;
+  contentChanged_ = true;
+  return true;
+}
+
+void OfflineMapActivity::clearSelection() {
+  if (!selected()) return;
+  {
+    RenderLock lock(*this);
+    place_.reset();
+    selectedMarker_ = -1;
+    contentChanged_ = true;
+  }
+  requestUpdate();
+}
+
+// Moves the map when the name bar would cover the pin.
+void OfflineMapActivity::showSelection() {
+  View view = currentView();
+  double mercX = 0.0;
+  double mercY = 0.0;
+  selectionMerc(mercX, mercY);
+  int x = 0;
+  int y = 0;
+  offsetOf(mercX, mercY, view, x, y);
+  const Rect bar = nameBar();
+  const int lowest = bar.y + bar.height + designToLogical(renderer, PIN_SIZE + EDGE) - renderer.getScreenHeight() / 2;
+  if (y < lowest) {
+    view.mercY += (lowest - y) * mercPerPx(view);
+    moveTo(view);
+  }
+  requestUpdate();
+}
+
+void OfflineMapActivity::selectionMerc(double& mercX, double& mercY) const {
+  if (place_) {
+    mercX = place_->mercX;
+    mercY = place_->mercY;
+  } else if (selectedMarker_ >= 0) {
+    MapProjection::lonLatToMerc(markers_[selectedMarker_].lat, markers_[selectedMarker_].lon, mercX, mercY);
+  }
+}
+
+std::string OfflineMapActivity::selectionTitle() const {
+  if (selectedMarker_ >= 0) return markers_[selectedMarker_].name;
+  if (!place_) return {};
+  if (!place_->name.empty()) return place_->name;
+  std::string key;
+  std::string value;
+  for (size_t at = 0; nextDetail(place_->details, at, key, value);) {
+    if (key == "type") return value;
+  }
+  return I18N.get(kindName(*place_));
+}
+
+OfflineMapActivity::View OfflineMapActivity::shownView() const {
+  View view = currentView();
+  if (!detailsOpen()) return view;
+  selectionMerc(view.mercX, view.mercY);
+  const Rect bar = nameBar();
+  // The pin stands above its place, so the two together go in the middle.
+  const int middle = (bar.y + bar.height + menu_.top() + designToLogical(renderer, PIN_SIZE)) / 2;
+  view.mercY -= (renderer.getScreenHeight() / 2 - middle) * mercPerPx(view);
+  return view;
+}
+
+Rect OfflineMapActivity::nameBar() const {
+  const int top = UITheme::getInstance().getMetrics().topPadding + GUI.libraryHeaderHeight(renderer);
+  return Rect(0, top, renderer.getScreenWidth(), kaftReaderSubHeaderHeight(renderer));
+}
+
+Rect OfflineMapActivity::detailsButton() const {
+  const Rect bar = nameBar();
+  const Rect back = kaftReaderBackRect(renderer, bar);
+  return Rect(bar.x + bar.width - (back.x - bar.x) - back.width, back.y, back.width, back.height);
+}
+
+// The icon strip, the back arrow and the details, also while the details are open. True when the tap was up there.
+bool OfflineMapActivity::tapNameBar(const int x, const int y) {
+  const Rect bar = nameBar();
+  if (y >= bar.y + bar.height) return false;
+  BaseTheme::LibraryHeaderLayout strip;
+  {
+    RenderLock lock(*this);
+    strip = stripHits_;
+  }
+  navstrip::Place place;
+  if (strip.placeAt(x, y, place)) {
+    if (place == navstrip::Place::Map) return true;
+    haptic_feedback::touchAction();
+    menu_.leaveFor(place);
+    return true;
+  }
+  const bool back = contains(kaftReaderBackRect(renderer, bar), x, y);
+  if (!back && (detailsOpen() || !contains(detailsButton(), x, y))) return true;
+  haptic_feedback::touchAction();
+  if (back) {
+    menu_.close();
+    clearSelection();
+  } else {
+    openDetails();
+  }
+  return true;
 }
 
 Rect OfflineMapActivity::toPanel(const Rect& rect) const {
@@ -539,8 +850,8 @@ MapViewport::TileRange OfflineMapActivity::project(const View& view, MapProjecti
   projection.reset(lat, lon, static_cast<int16_t>(area.x + area.width / 2),
                    static_cast<int16_t>(area.y + area.height / 2), 0,
                    MapZoom::mercPerPx(view.step, lat) / renderer.uiScale());
-  return MapViewport::tileRangeFor(projection, MapViewport::zoomStepAt(MapZoom::at(view.step).rung).z, area.x + area.width,
-                                   area.y + area.height);
+  return MapViewport::tileRangeFor(projection, MapViewport::zoomStepAt(MapZoom::at(view.step).rung).z,
+                                   area.x + area.width, area.y + area.height);
 }
 
 void OfflineMapActivity::drawMap(const View& view) {
@@ -553,13 +864,24 @@ void OfflineMapActivity::drawMap(const View& view) {
   // The style allows for a rider's glance at a small screen; this one is for reading.
   if (e.style.roadLabelMax > 0) e.style.roadLabelMax = MAX_STREET_NAMES;
 
-  Rect kept[BUTTON_COUNT + 1];
-  for (int button = 0; button < BUTTON_COUNT; ++button) kept[button] = toPanel(buttonRect(button));
-  kept[BUTTON_COUNT] = toPanel(scaleRect());
+  // What is drawn over the map, so that no name ends under it.
+  Rect kept[BUTTON_COUNT + 3];
+  int keptCount = 0;
+  if (detailsOpen()) {
+    kept[keptCount++] =
+        toPanel(Rect(0, menu_.top(), renderer.getScreenWidth(), renderer.getScreenHeight() - menu_.top()));
+  } else {
+    for (int button = 0; button < BUTTON_COUNT; ++button) kept[keptCount++] = toPanel(buttonRect(button));
+    kept[keptCount++] = toPanel(scaleRect());
+  }
+  if (selected()) {
+    kept[keptCount++] = toPanel(Rect(0, 0, renderer.getScreenWidth(), nameBar().y + nameBar().height));
+    kept[keptCount++] = toPanel(pinRect(view));
+  }
 
   const GfxRenderer::PhysicalScope physical(renderer);
   MapCanvas canvas(renderer, area, e.text);
-  for (const Rect& rect : kept) canvas.reserve(rect);
+  for (int i = 0; i < keptCount; ++i) canvas.reserve(kept[i]);
 
   MapViewState state;
   state.markerX = static_cast<int16_t>(area.x + area.width / 2);
@@ -591,6 +913,8 @@ void OfflineMapActivity::drawMap(const View& view) {
     places.landmarkRankMax = e.style.pointLandmarkRankMax;
     places.landmarkNames = e.style.pointLabelPx > 0;
   }
+  if (place_) places.leaveOut = place_->id;
+  e.shownPlaces = places;
   e.places.begin(places);
 
   // A layer's checksum is only known to be wrong once its geometry has been drawn. Draw again without it.
@@ -615,26 +939,88 @@ void OfflineMapActivity::drawMap(const View& view) {
 void OfflineMapActivity::drawMarkers(const View& view) const {
   const Rect area = mapArea();
   const int border = designToLogical(renderer, 2);
-  const auto art = [this](const Rect& pin, const int dx, const int dy, const bool black) {
+  const int radius = designToLogical(renderer, 5);
+  const int dot = designToLogical(renderer, MARKER_DOT);
+  // Backwards, so that the one a tap finds first is on top.
+  for (int i = static_cast<int>(markers_.size()) - 1; i >= 0; --i) {
+    const Rect r = markerRect(markers_[i], view);
+    if (i == selectedMarker_ || r.x + r.width < area.x || r.x > area.x + area.width || r.y + r.height < area.y ||
+        r.y > area.y + area.height) {
+      continue;
+    }
+    // A white edge sets it apart from the map.
+    renderer.fillRoundedRect(r.x - border, r.y - border, r.width + 2 * border, r.height + 2 * border, radius + border,
+                             Color::White);
+    renderer.fillRoundedRect(r.x, r.y, r.width, r.height, radius, Color::Black);
+    renderer.fillRoundedRect(r.x + (r.width - dot) / 2, r.y + (r.height - dot) / 2, dot, dot, dot / 2, Color::White);
+  }
+}
+
+// The teardrop of the selected place or marker, with its point on the place.
+Rect OfflineMapActivity::pinRect(const View& view) const {
+  double mercX = 0.0;
+  double mercY = 0.0;
+  selectionMerc(mercX, mercY);
+  int x = 0;
+  int y = 0;
+  offsetOf(mercX, mercY, view, x, y);
+  const Rect area = mapArea();
+  const int size = designToLogical(renderer, PIN_SIZE);
+  return Rect(area.x + area.width / 2 + x - size / 2, area.y + area.height / 2 + y - size * PIN_POINT / PIN_ART, size,
+              size);
+}
+
+// The teardrop, with the place's sign in it.
+void OfflineMapActivity::drawPin(const View& view) const {
+  const Rect area = mapArea();
+  const Rect pin = pinRect(view);
+  if (pin.x + pin.width < area.x || pin.x > area.x + area.width || pin.y + pin.height < area.y ||
+      pin.y > area.y + area.height) {
+    return;
+  }
+  const int border = designToLogical(renderer, 2);
+  const auto art = [&](const int dx, const int dy, const bool black) {
     drawMaskIcon(renderer, icon_k_map.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, pin.x + dx, pin.y + dy, pin.width,
                  pin.height, black);
   };
-  // Backwards, so that the one a tap finds first is on top.
-  for (auto marker = markers_.rbegin(); marker != markers_.rend(); ++marker) {
-    const Rect pin = pinRect(*marker, view);
-    if (pin.x + pin.width < area.x || pin.x > area.x + area.width || pin.y + pin.height < area.y ||
-        pin.y > area.y + area.height) {
-      continue;
-    }
-    // A white edge sets the pin apart from the map.
-    for (int dx = -border; dx <= border; dx += border) {
-      for (int dy = -border; dy <= border; dy += border) art(pin, dx, dy, false);
-    }
-    const int hole = pin.width * PIN_HOLE / PIN_ART;
-    renderer.fillRoundedRect(pin.x + (pin.width - hole) / 2, pin.y + pin.height * PIN_HOLE_Y / PIN_ART - hole / 2, hole,
-                             hole, hole / 2, Color::White);
-    art(pin, 0, 0, true);
+  // A white edge sets the pin apart from the map.
+  for (int dx = -border; dx <= border; dx += border) {
+    for (int dy = -border; dy <= border; dy += border) art(dx, dy, false);
   }
+  const int hole = pin.width * PIN_HOLE / PIN_ART;
+  const int holeY = pin.y + pin.height * PIN_HOLE_Y / PIN_ART;
+  const freeink::Icon* symbol =
+      place_ && place_->kind == MapPointKind::Safety ? MapPointMarks::symbolOf(place_->category) : nullptr;
+  renderer.fillRoundedRect(pin.x + (pin.width - hole) / 2, holeY - hole / 2, hole, hole, hole / 2,
+                           symbol ? Color::Black : Color::White);
+  art(0, 0, true);
+  if (!symbol) return;
+  // The symbol is a black circle with a white sign: its circle goes into the pin's black.
+  const Rect middle = toPanel(Rect(pin.x + pin.width / 2, holeY, 0, 0));
+  const GfxRenderer::PhysicalScope physical(renderer);
+  const int left = middle.x - symbol->w / 2;
+  const int top = middle.y - symbol->h / 2;
+  renderer.fillRoundedRect(left + 2, top + 2, symbol->w - 4, symbol->h - 4, symbol->w / 2 - 2, Color::White);
+  drawMaskIcon(renderer, symbol->bits, symbol->w, symbol->h, true, left, top, symbol->w, symbol->h);
+}
+
+void OfflineMapActivity::drawNameBar() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect bar = nameBar();
+  const Rect info = detailsButton();
+  renderer.fillRect(0, 0, bar.width, bar.y + bar.height, false);
+  GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, bar.width, GUI.libraryHeaderHeight(renderer)}, nullptr,
+                        /*divider=*/false, navstrip::Place::Map, stripHits_);
+  const Rect back = kaftReaderBackRect(renderer, bar);
+  const int gap = designToLogical(renderer, 12);
+  const int right = detailsOpen() ? bar.x + bar.width : info.x;
+  const std::string title = renderer.truncatedText(UI_12_FONT_ID, selectionTitle().c_str(),
+                                                   right - (back.x + back.width) - gap, EpdFontFamily::BOLD);
+  kaftReaderSubHeader(renderer, bar, title.c_str());
+  if (detailsOpen()) return;
+  const int icon = designToLogical(renderer, INFO_ICON);
+  drawMaskArt(renderer, icon_k_info, KAFT_ICON_SRC, info.x + (info.width - icon) / 2, info.y + (info.height - icon) / 2,
+              icon);
 }
 
 void OfflineMapActivity::drawButtons() const {
@@ -644,19 +1030,17 @@ void OfflineMapActivity::drawButtons() const {
   const int border = std::max(1, designToLogical(renderer, 1));
   for (int button = 0; button < BUTTON_COUNT; ++button) {
     const Rect r = buttonRect(button);
-    renderer.fillRoundedRect(r.x, r.y, r.width, r.height, radius, Color::Black);
+    // The thin white edge keeps the button apart from dark parts of the map.
+    renderer.fillRoundedRect(r.x, r.y, r.width, r.height, radius, Color::White);
     renderer.fillRoundedRect(r.x + border, r.y + border, r.width - 2 * border, r.height - 2 * border, radius - border,
-                             Color::White);
+                             Color::Black);
     const MaskArt& art = button == BUTTON_ZOOM_IN ? icon_cc_plus : icon_cc_minus;
     const int x = r.x + (r.width - icon) / 2;
     const int y = r.y + (r.height - icon) / 2;
-    const bool atLimit = (button == BUTTON_ZOOM_IN && view.step == 0) ||
-                         (button == BUTTON_ZOOM_OUT && view.step == MapZoom::COUNT - 1);
-    if (atLimit) {
-      drawMaskIcon(renderer, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, icon, icon, true, 5);
-    } else {
-      drawMaskArt(renderer, art, KAFT_ICON_SRC, x, y, icon);
-    }
+    const bool atLimit =
+        (button == BUTTON_ZOOM_IN && view.step == 0) || (button == BUTTON_ZOOM_OUT && view.step == MapZoom::COUNT - 1);
+    drawMaskIcon(renderer, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, icon, icon, atLimit,
+                 atLimit ? DISABLED_LEVEL : -1);
   }
 }
 
@@ -684,16 +1068,20 @@ void OfflineMapActivity::drawScale(const View& view) const {
 
 void OfflineMapActivity::render(RenderLock&&) {
   if (engine_) {
-    const View view = currentView();
-    if (!menu_.pageReady(view == drawnView_ && !markersChanged_)) {
+    const View view = shownView();
+    if (!menu_.pageReady(view == drawnView_ && !contentChanged_)) {
       const unsigned long start = millis();
       renderer.clearScreen();
       drawMap(view);
       drawMarkers(view);
-      drawScale(view);
-      drawButtons();
+      if (selected()) drawPin(view);
+      if (!detailsOpen()) {
+        drawScale(view);
+        drawButtons();
+      }
+      if (selected()) drawNameBar();
       drawnView_ = view;
-      markersChanged_ = false;
+      contentChanged_ = false;
       LOG_INF("MAP", "Drew zoom step %d from %u tiles (%u missing) and %u places in %lu ms", view.step,
               static_cast<unsigned>(engine_->source.tilesOpened()),
               static_cast<unsigned>(engine_->source.tilesUnavailable()),
@@ -711,7 +1099,8 @@ void OfflineMapActivity::render(RenderLock&&) {
                           Rect{0, metrics.topPadding, renderer.getScreenWidth(), GUI.libraryHeaderHeight(renderer)},
                           nullptr, /*divider=*/true, navstrip::Place::Map, stripHits_);
   } else {
-    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, tr(STR_MAPS));
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
+                   tr(STR_MAPS));
   }
   if (regions_.empty()) {
     drawMessageScreen(renderer, MessageIcon::SdCard, tr(STR_MAPS_EMPTY), tr(STR_MAPS_EMPTY_BODY), nullptr, true);

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "IFileSource.h"
 #include "IMapPointSource.h"
@@ -10,10 +11,32 @@
 // The places (stations, pharmacies, water, peaks...) around a viewport, read from the .poi files on the card:
 // one per z10 tile, cut into 8 x 8 cells that are read and checked one by one (docs/map-places-format.md).
 //
-// Allocates nothing. About 7 KB, so the caller owns it as a member.
+// Drawing allocates nothing; read(), for one place, fills strings. About 7 KB, so the caller owns it as a member.
 class MapPlaceSource : public IMapPointSource {
  public:
   static constexpr uint8_t TILE_Z = 10;
+
+  // Where a place is on the card.
+  struct Id {
+    uint32_t col = 0;
+    uint32_t row = 0;
+    uint32_t record = UINT32_MAX;  // in the file
+    bool valid() const { return record != UINT32_MAX; }
+    bool operator==(const Id& o) const { return col == o.col && row == o.row && record == o.record; }
+  };
+
+  // Everything the card has about one place.
+  struct Place {
+    Id id;
+    double mercX = 0.0;
+    double mercY = 0.0;
+    MapPointKind kind = MapPointKind::Unknown;
+    uint8_t category = 0;
+    uint8_t flags = 0;
+    int16_t ele = kPointEleUnknown;
+    std::string name;
+    std::string details;  // "key=value" lines (docs/map-places-format.md); empty in older files
+  };
 
   struct Config {
     const char* rootDir = nullptr;  // holds points/10/<col>/<row>.poi; not copied
@@ -27,6 +50,7 @@ class MapPlaceSource : public IMapPointSource {
     uint8_t safetyRankMax = 0;
     uint8_t landmarkRankMax = 0;
     bool landmarkNames = false;
+    Id leaveOut;  // the selected place, which the screen draws itself
   };
 
   MapPlaceSource(IFileSource& file, const MapProjection& projection) : file_(file), projection_(projection) {}
@@ -36,6 +60,13 @@ class MapPlaceSource : public IMapPointSource {
 
   bool beginMapPoints() override;
   bool nextMapPoint(MapPointRef& out) override;
+
+  // The place nextMapPoint() gave last.
+  Id lastPlace() const { return {col_, row_, cell_->first + record_ - 1}; }
+
+  // One place by itself. Ends a walk that is going on. False when it is not there or damaged; damaged details are
+  // left empty.
+  bool read(const char* rootDir, const Id& id, Place& out);
 
   // Since beginMapPoints().
   uint32_t placesEmitted() const { return emitted_; }
@@ -47,6 +78,8 @@ class MapPlaceSource : public IMapPointSource {
   static constexpr size_t HEADER_LEN = 64;
   static constexpr size_t CELL_LEN = 24;
   static constexpr size_t RECORD_LEN = 16;
+  static constexpr size_t DETAIL_LEN = 12;
+  static constexpr uint32_t MAX_DETAILS = 4096;
   static constexpr size_t BLOCK_LEN = 256 * RECORD_LEN;
 
   // As in the file.
@@ -63,6 +96,8 @@ class MapPlaceSource : public IMapPointSource {
   enum class Names : uint8_t { Unchecked, Good, Bad };
 
   bool openNextTile();
+  bool openFile(const char* rootDir, uint32_t col, uint32_t row);
+  bool readDetails(uint32_t record, std::string& out);
   bool openTile(uint32_t col, uint32_t row);
   bool openNextCell();
   bool cellInView(uint32_t cell) const;
@@ -88,6 +123,10 @@ class MapPlaceSource : public IMapPointSource {
 
   uint32_t nextTile_ = 0;
   bool tileOpen_ = false;
+  uint32_t col_ = 0;
+  uint32_t row_ = 0;
+  uint32_t records_ = 0;
+  uint32_t detailsAt_ = 0;
   int32_t originX_ = 0;
   int32_t originY_ = 0;
   uint32_t namesAt_ = 0;

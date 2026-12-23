@@ -16,8 +16,8 @@ def one(**tags):
     return [(p.kind, p.category, p.flags, p.rank) for p in mp.classify({k.replace("__", ":"): v for k, v in tags.items()})]
 
 
-def at(x, y, category=mp.PHARMACY, name="", rank=0, kind=mp.SAFETY):
-    return mp.Place(x, y, kind, category, 0, rank, mp.ELE_UNKNOWN, name)
+def at(x, y, category=mp.PHARMACY, name="", rank=0, kind=mp.SAFETY, details=()):
+    return mp.Place(x, y, kind, category, 0, rank, mp.ELE_UNKNOWN, name, details)
 
 
 class Classify(unittest.TestCase):
@@ -49,6 +49,39 @@ class Classify(unittest.TestCase):
 
     def test_both_kinds(self):
         self.assertEqual([p[0] for p in one(tourism="hotel", historic="castle", name="A")], [1, 2])
+
+
+class Details(unittest.TestCase):
+    MADISON = -89.4, 43.07
+
+    def test_a_shop(self):
+        tags = {"shop": "supermarket", "name": "Willy", "brand": "Willy", "addr:housenumber": "1221",
+                "addr:street": "Williamson Street", "addr:city": "Madison", "addr:state": "WI", "addr:postcode": "53703",
+                "contact:phone": "+1 608 251 6776", "opening_hours": "Mo-Su 07:30-21:30", "payment:cash": "yes",
+                "payment:credit_cards": "yes", "payment:cheque": "no", "tiger:county": "Dane", "ref": "4"}
+        self.assertEqual(mp.details_of(tags, *self.MADISON), (
+            ("type", "Supermarket"), ("address", "1221 Williamson Street, Madison, WI 53703"),
+            ("opening_hours", "Mo-Su 07:30-21:30"), ("phone", "+1 608 251 6776"), ("payment", "Cash, credit cards")))
+
+    def test_address_order(self):
+        tags = {"addr:housenumber": "12", "addr:street": "Kaivokatu", "addr:city": "Helsinki", "addr:postcode": "00100"}
+        self.assertEqual(mp.details_of(tags, 24.9, 60.2), (("address", "Kaivokatu 12, 00100 Helsinki"),))
+
+    def test_type_and_words(self):
+        self.assertEqual(mp.details_of({"highway": "bus_stop", "ref": "1101"}), (("type", "Bus stop"), ("stop_code", "1101")))
+        self.assertEqual(dict(mp.details_of({"amenity": "cafe", "cuisine": "coffee_shop;ice_cream"}))["cuisine"],
+                         "Coffee shop, ice cream")
+
+    def test_one_line_each(self):
+        self.assertEqual(mp.details_bytes(mp.details_of({"description": "Two\nlines"})), b"description=Two lines\n")
+        long = tuple((key, "x" * 2000) for key in ("description", "operator", "brand"))
+        self.assertLessEqual(len(mp.details_bytes(long)), mp.MAX_DETAILS_BYTES)
+
+    def test_doubles_are_joined(self):
+        a = at(0, 0, mp.TRANSPORT, "Dam", 2, details=(("type", "Bus stop"), ("lines", "2, 10"), ("stop_code", "1")))
+        b = at(50, 0, mp.TRANSPORT, "Dam", 2, details=(("lines", "9, 10, A"), ("stop_code", "2"), ("bench", "Yes")))
+        one, = mp.without_doubles([a, b])
+        self.assertEqual(one.details, (("type", "Bus stop"), ("lines", "2, 9, 10, A"), ("stop_code", "1"), ("bench", "Yes")))
 
 
 class Doubles(unittest.TestCase):
@@ -101,19 +134,35 @@ class Files(unittest.TestCase):
         self.assertAlmostEqual(x, 2 * 4891.97 + 900, delta=2)
         self.assertAlmostEqual(y, 1 * 4891.97 + 100, delta=2)
 
+    def test_details_as_documented(self):
+        places = [at(*self.spot(2, 1), name="A", details=(("fee", "Yes"),)), at(*self.spot(7, 7), name="B"),
+                  at(*self.spot(7, 7), mp.FUEL, "C", details=(("phone", "1"), ("fee", "No")))]
+        with tempfile.TemporaryDirectory() as out:
+            mp.write_places(places, {self.tile(2, 1), self.tile(7, 7)}, out)
+            data = (Path(out) / f"points/10/{self.COL}/{self.ROW}.poi").read_bytes()
+        count, names_at, names_len, details_at = struct.unpack_from("<4I", data, 44)
+        self.assertEqual((count, details_at), (3, names_at + names_len))
+        texts = []
+        for record in range(count):
+            offset, length, crc = struct.unpack_from("<3I", data, details_at + 12 * record)
+            text = data[details_at + 12 * count + offset:][:length]
+            self.assertEqual(crc, zlib.crc32(text))
+            texts.append(text)
+        self.assertEqual(texts, [b"fee=Yes\n", b"phone=1\nfee=No\n", b""])
+
     def test_second_area_keeps_the_first(self):
         with tempfile.TemporaryDirectory() as out:
             path = Path(out) / f"points/10/{self.COL}/{self.ROW}.poi"
             a, b = self.tile(0, 0), self.tile(1, 0)
-            names = lambda: sorted(r[7] for cell in mp.read_shard(path.read_bytes()) for r in cell)
-            mp.write_places([at(*self.spot(0, 0), name="old"), at(*self.spot(1, 0), name="kept")], {a, b}, out)
+            names = lambda: sorted(r[7] + r[8] for cell in mp.read_shard(path.read_bytes()) for r in cell)
+            mp.write_places([at(*self.spot(0, 0), name="old"), at(*self.spot(1, 0), name="kept", details=(("fee", "No"),))], {a, b}, out)
             mp.write_places([at(*self.spot(0, 0), name="new"), at(*self.spot(1, 0), name="outside")], {a}, out)
-            self.assertEqual(names(), [b"kept", b"new"])
+            self.assertEqual(names(), [b"keptfee=No\n", b"new"])
             mp.write_places([], {a, b}, out)
             self.assertFalse(path.exists())
 
     def test_damage_is_seen(self):
-        cells = [[(1, 2, 1, 7, 0, 0, -32768, b"name")]] + [[]] * 63
+        cells = [[(1, 2, 1, 7, 0, 0, -32768, b"name", b"fee=Yes\n"), (3, 4, 1, 7, 0, 0, -32768, b"other", b"")]] + [[]] * 63
         data = mp.shard_bytes(self.COL, self.ROW, cells, 0)
         self.assertEqual(mp.read_shard(data), cells)
         for i in (0, 45, 70, 1601, len(data) - 1):

@@ -4,6 +4,7 @@ docs/map-places-format.md describes the format. build_map_tiles.py uses this; it
 """
 import math
 import os
+import re
 import struct
 import time
 import zlib
@@ -22,11 +23,13 @@ HEADER_LEN = HEADER.size + 4
 CELL = struct.Struct("<6I")
 RECORD = struct.Struct("<HHBBBBhBBI")
 RECORDS_AT = HEADER_LEN + GRID * GRID * CELL.size
+DETAIL = struct.Struct("<III")  # offset, length and CRC32 of a record's details
+MAX_DETAILS_BYTES = 4096
 
 # MapPointTypes.h
 SAFETY, LANDMARK = 1, 2
 WATER, SHELTER, HUT, LODGING, FUEL, HOSPITAL, PHARMACY, RESCUE, PHONE, TRANSPORT = range(1, 11)
-SHOP = 11  # has no symbol in the app yet, which skips it
+SHOP = 11
 CASTLE, MANOR, CHURCH, MUSEUM, VIEWPOINT, PEAK, PASS, ROCK, CAVE, WATERFALL, TOWER, GUIDEPOST, LOCALITY = range(1, 14)
 UNVERIFIED, RESTRICTED, SEASONAL, FEE, _NOT_POTABLE, UNSTAFFED, OPEN_SIDED = (1 << i for i in range(7))
 ELE_UNKNOWN = -32768
@@ -41,7 +44,8 @@ SAME_PLACE_BY_CATEGORY = {(SAFETY, TRANSPORT): 150, (SAFETY, HOSPITAL): 500}
 SAME_UNNAMED_M = 20
 SQUARE = 500  # Mercator metres; the grid that finds neighbours
 
-Place = namedtuple("Place", "x y kind category flags rank ele name")  # x, y: Mercator metres
+# x, y: Mercator metres. details: ((key, value), ...) in the order to show them
+Place = namedtuple("Place", "x y kind category flags rank ele name details", defaults=((),))
 
 
 def lround(v):
@@ -178,6 +182,172 @@ def _height(text):
     return ele if -500 <= ele <= 9000 else ELE_UNKNOWN
 
 
+# What a place is, from the first of these keys that it has.
+TYPE_KEYS = ("shop", "tourism", "amenity", "healthcare", "emergency", "historic", "natural", "aeroway", "man_made",
+             "waterway", "information", "place")
+# The other details, in the order the reader shows them: the key in the file, and the tags it comes from (the first
+# one present counts). docs/map-places-format.md lists the keys.
+DETAILS = (
+    ("description", ("description", "description:en")),
+    ("opening_hours", ("opening_hours",)),
+    ("lines", ("route_ref", "bus_routes", "lines")),
+    ("phone", ("phone", "contact:phone", "contact:mobile", "phone:emergency")),
+    ("website", ("website", "contact:website", "url")),
+    ("email", ("email", "contact:email")),
+    ("cuisine", ("cuisine",)),
+    ("operator", ("operator",)),
+    ("brand", ("brand",)),
+    ("network", ("network",)),
+    ("stop_code", ("ref", "local_ref", "gtfs:stop_code")),
+    ("code", ("iata",)),
+    ("religion", ("religion",)),
+    ("denomination", ("denomination",)),
+    ("service_times", ("service_times",)),
+    ("access", ("access",)),
+    ("fee", ("fee",)),
+    ("charge", ("charge",)),
+    ("payment", ()),  # payment:*=yes
+    ("fuel", ()),  # fuel:*=yes
+    ("drinking_water", ("drinking_water",)),
+    ("seasonal", ("seasonal",)),
+    ("reservation", ("reservation",)),
+    ("wheelchair", ("wheelchair",)),
+    ("wheelchair_note", ("wheelchair:description",)),
+    ("toilets", ("toilets",)),
+    ("shower", ("shower",)),
+    ("internet_access", ("internet_access",)),
+    ("smoking", ("smoking",)),
+    ("dogs", ("dog", "pets")),
+    ("parking", ("parking",)),
+    ("bench", ("bench",)),
+    ("shelter", ("shelter",)),
+    ("lit", ("lit",)),
+    ("dispensing", ("dispensing",)),
+    ("drive_through", ("drive_through",)),
+    ("delivery", ("delivery",)),
+    ("takeaway", ("takeaway",)),
+    ("emergency", ("emergency",)),
+    ("stars", ("stars",)),
+    ("rooms", ("rooms",)),
+    ("beds", ("beds",)),
+    ("capacity", ("capacity",)),
+    ("tents", ("tents",)),
+    ("caravans", ("caravans",)),
+    ("fireplace", ("fireplace", "openfire")),
+    ("alt_name", ("alt_name", "loc_name", "short_name")),
+    ("old_name", ("old_name",)),
+    ("official_name", ("official_name",)),
+    ("name_en", ("name:en",)),
+    ("height", ("height",)),
+    ("level", ("level",)),
+    ("architect", ("architect",)),
+    ("style", ("building:architecture", "architecture")),
+    ("built", ("start_date", "year_of_construction")),
+    ("heritage", ("heritage:operator",)),
+    ("inscription", ("inscription",)),
+    ("wikipedia", ("wikipedia",)),
+    ("wikidata", ("wikidata",)),
+)
+# Tags whose value is a word from OpenStreetMap's own list, not something people wrote.
+WORDS = {"cuisine", "religion", "denomination", "access", "tents", "caravans", "fee", "seasonal", "reservation", "wheelchair",
+         "toilets", "shower", "internet_access", "smoking", "dogs", "parking", "bench", "shelter", "lit", "dispensing",
+         "drive_through", "delivery", "takeaway", "emergency", "fireplace", "style", "drinking_water"}
+
+
+def _clean(text):
+    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
+
+
+def _words(value):
+    """'coffee_shop;ice_cream' as 'Coffee shop, ice cream'."""
+    text = ", ".join(part.strip().replace("_", " ") for part in value.split(";") if part.strip())
+    return text[:1].upper() + text[1:]
+
+
+def _type(t):
+    railway = t.get("railway")
+    rank = _transport_rank(t)
+    if rank is not None:
+        if t.get("highway") == "bus_stop":
+            return "Bus stop"
+        if railway == "tram_stop":
+            return "Tram stop"
+        if t.get("station") in ("subway", "light_rail", "monorail", "funicular"):
+            return _words(t.get("station")) + " station"
+        if railway in ("station", "halt"):
+            return "Railway station"
+        if t.get("aeroway") == "aerodrome":
+            return "Airport"
+        if t.get("aerialway") == "station":
+            return "Cable car station"
+        return _words(t.get("amenity") or "station")
+    if t.get("man_made") == "tower" and t.get("tower:type"):
+        return _words(t.get("tower:type") + " tower")
+    for key in TYPE_KEYS:
+        value = t.get(key)
+        if value and value not in ("yes", "no"):
+            return _words(value)
+    return ""
+
+
+def _address(t, x_lon, y_lat):
+    """One line, in the order of the country: the number goes first in North America, Britain and Ireland."""
+    full = t.get("addr:full")
+    if full:
+        return _clean(full)
+    number, street = t.get("addr:housenumber"), t.get("addr:street") or t.get("addr:place")
+    number_first = (x_lon < -50 and y_lat > 24.5) or (-11 < x_lon < 1.8 and 49.8 < y_lat < 61)
+    parts = []
+    if street:
+        parts.append(" ".join(p for p in ((number, street) if number_first else (street, number)) if p))
+    if t.get("addr:unit"):
+        parts.append(t.get("addr:unit") if t.get("addr:unit")[0].isalpha() else "unit " + t.get("addr:unit"))
+    city, state, code = t.get("addr:city"), t.get("addr:state"), t.get("addr:postcode")
+    if number_first:
+        parts += [city, " ".join(p for p in (state, code) if p)]
+    else:
+        parts += [" ".join(p for p in (code, city) if p)]
+    return _clean(", ".join(p for p in parts if p))
+
+
+def details_of(tags, lon=0.0, lat=0.0):
+    """What OpenStreetMap knows about a place, as ((key, value), ...)."""
+    t = tags if isinstance(tags, dict) else {tag.k: tag.v for tag in tags}
+    out = []
+    for key, value in (("type", _type(t)), ("address", _address(t, lon, lat))):
+        if value:
+            out.append((key, value))
+    for key, sources in DETAILS:
+        if key in ("payment", "fuel"):
+            kinds = sorted(k.split(":", 1)[1] for k, v in t.items() if k.startswith(key + ":") and v == "yes")
+            value = _words(";".join(kinds))
+        else:
+            value = next((t[s] for s in sources if t.get(s)), "")
+            value = _words(value) if key in WORDS else _clean(value.replace(";", "; "))
+        if key == "brand" and value == t.get("name") or key == "operator" and value == t.get("name"):
+            continue
+        # The type says these already; "ref" is a stop's number, but anything at all elsewhere.
+        if key == "emergency" and value not in ("Yes", "No"):
+            continue
+        if key == "shelter" and t.get("amenity") == "shelter":
+            continue
+        if key == "stop_code" and _transport_rank(t) is None:
+            continue
+        if value:
+            out.append((key, value))
+    return tuple(out)
+
+
+def details_bytes(details):
+    """One 'key=value' line each. Lines that no longer fit are left out."""
+    raw = b""
+    for key, value in details:
+        line = f"{key}={value}\n".encode("utf-8")
+        if len(raw) + len(line) <= MAX_DETAILS_BYTES:
+            raw += line
+    return raw
+
+
 def classify(tags):
     """The places one OpenStreetMap object is, at most one of each kind, still without a position."""
     out = []
@@ -192,37 +362,63 @@ def classify(tags):
     return out
 
 
+def _joined(details, more):
+    """The details of a place and of its double. The lines of a stop are those of both sides of the street."""
+    have = dict(details)
+    extra = dict(more)
+    if "lines" in have and "lines" in extra:
+        have["lines"] = join_lines(set(have["lines"].split(", ")) | set(extra["lines"].split(", ")))
+    for key, value in extra.items():
+        if key != "stop_code":
+            have.setdefault(key, value)
+    return in_order(have.items())
+
+
+def in_order(details):
+    order = {key: i for i, key in enumerate(("type", "address") + tuple(key for key, _ in DETAILS))}
+    return tuple(sorted(details, key=lambda item: order[item[0]]))
+
+
+def join_lines(lines):
+    """Numbers in order, then the names: '2, 10, A'."""
+    return ", ".join(sorted(lines, key=lambda s: (not s[:1].isdigit(), int(re.match(r"\d*", s)[0] or 0), s)))
+
+
 def without_doubles(places):
     """Leaves one of each group of objects that are the same place. The first one given wins between equals."""
-    kept = defaultdict(list)  # (kind, category, square) -> places
+    kept = defaultdict(list)  # (kind, category, square) -> indexes in out
     out = []
     for p in sorted(places, key=lambda p: (p.rank, not p.name)):
         ground = 1 / math.cosh(p.y / R)  # ground metres in a Mercator metre here
         named_reach = SAME_PLACE_BY_CATEGORY.get((p.kind, p.category), SAME_PLACE_M) / ground
         cx, cy = int(p.x // SQUARE), int(p.y // SQUARE)
         near = int(named_reach // SQUARE) + 1
-        if any(math.hypot(p.x - q.x, p.y - q.y) <= (
-                named_reach if p.name == q.name and p.name else
-                SAME_UNNAMED_M / ground if not (p.name and q.name) else -1)
-               for i in range(cx - near, cx + near + 1) for j in range(cy - near, cy + near + 1)
-               for q in kept.get((p.kind, p.category, i, j), ())):
+        double = next((at for i in range(cx - near, cx + near + 1) for j in range(cy - near, cy + near + 1)
+                       for at in kept.get((p.kind, p.category, i, j), ())
+                       if math.hypot(p.x - out[at].x, p.y - out[at].y) <= (
+                           named_reach if p.name == out[at].name and p.name else
+                           SAME_UNNAMED_M / ground if not (p.name and out[at].name) else -1)), None)
+        if double is not None:
+            out[double] = out[double]._replace(details=_joined(out[double].details, p.details))
             continue
-        kept[(p.kind, p.category, cx, cy)].append(p)
+        kept[(p.kind, p.category, cx, cy)].append(len(out))
         out.append(p)
     return out
 
 
 def shard_bytes(col, row, cells, built):
-    """One file. `cells` holds lists of (x, y, kind, category, flags, rank, ele, name bytes), x and y in the tile."""
-    index, records, names = [], [], []
+    """One file. `cells` holds lists of (x, y, kind, category, flags, rank, ele, name bytes, details bytes), x and y in
+    the tile."""
+    index, records, names, details = [], [], [], []
     count = names_len = 0
     kinds = 0
     categories = {SAFETY: 0, LANDMARK: 0}
     for cell in cells:
         cell_records, cell_names, at = [], [], names_len
-        for x, y, kind, category, flags, rank, ele, raw in sorted(cell, key=lambda r: (r[5], r[2:4], r[7], r[:2])):
+        for x, y, kind, category, flags, rank, ele, raw, more in sorted(cell, key=lambda r: (r[5], r[2:4], r[7], r[:2])):
             cell_records.append(RECORD.pack(x, y, kind, category, flags, rank, ele, len(raw), 0, at))
             cell_names.append(raw)
+            details.append(more)
             at += len(raw)
             kinds |= 1 << kind
             categories[kind] |= 1 << category
@@ -233,9 +429,16 @@ def shard_bytes(col, row, cells, built):
         count += len(cell)
         names_len = at
     index = b"".join(index)
+    names_at = RECORDS_AT + count * RECORD.size
+    details_at = names_at + names_len if any(details) else 0
     header = HEADER.pack(MAGIC, VERSION, HEADER_LEN, SHARD_Z, col, row, *tile_origin(SHARD_Z, col, row), built, kinds,
-                         categories[SAFETY], categories[LANDMARK], count, RECORDS_AT + count * RECORD.size, names_len, 0)
-    return header + struct.pack("<I", zlib.crc32(index, zlib.crc32(header))) + index + b"".join(records + names)
+                         categories[SAFETY], categories[LANDMARK], count, names_at, names_len, details_at)
+    table, at = [], 0
+    for more in details if details_at else ():
+        table.append(DETAIL.pack(at, len(more), zlib.crc32(more)))
+        at += len(more)
+    return (header + struct.pack("<I", zlib.crc32(index, zlib.crc32(header))) + index
+            + b"".join(records + names + table + (details if details_at else [])))
 
 
 def read_shard(data):
@@ -244,14 +447,27 @@ def read_shard(data):
         raise ValueError("too short")
     header = HEADER.unpack_from(data)
     magic, version, header_len = header[:3]
-    count, names_at, names_len = header[12:15]
+    count, names_at, names_len, details_at = header[12:16]
     if magic != MAGIC or version != VERSION or header_len != HEADER_LEN:
         raise ValueError("not a place file of this version")
     crc, = struct.unpack_from("<I", data, HEADER.size)
     if crc != zlib.crc32(data[HEADER_LEN:RECORDS_AT], zlib.crc32(data[:HEADER.size])):
         raise ValueError("bad header checksum")
-    if names_at != RECORDS_AT + count * RECORD.size or len(data) != names_at + names_len:
+    if names_at != RECORDS_AT + count * RECORD.size or len(data) < names_at + names_len:
         raise ValueError("wrong length")
+    texts_at = details_at + count * DETAIL.size
+    if details_at and (details_at != names_at + names_len or len(data) < texts_at):
+        raise ValueError("wrong length")
+
+    def details_at_record(record):
+        if not details_at:
+            return b""
+        at, length, crc = DETAIL.unpack_from(data, details_at + record * DETAIL.size)
+        more = data[texts_at + at:texts_at + at + length]
+        if zlib.crc32(more) != crc or len(more) != length:
+            raise ValueError(f"bad checksum in the details of record {record}")
+        return more
+
     cells = []
     for i in range(GRID * GRID):
         first, n, records_crc, name_off, name_len, names_crc = CELL.unpack_from(data, HEADER_LEN + i * CELL.size)
@@ -260,8 +476,9 @@ def read_shard(data):
         if zlib.crc32(blob) != records_crc or zlib.crc32(text) != names_crc:
             raise ValueError(f"bad checksum in cell {i}")
         cell = []
-        for x, y, kind, category, flags, rank, ele, length, _, at in RECORD.iter_unpack(blob):
-            cell.append((x, y, kind, category, flags, rank, ele, data[names_at + at:names_at + at + length]))
+        for i, (x, y, kind, category, flags, rank, ele, length, _, at) in enumerate(RECORD.iter_unpack(blob), first):
+            cell.append((x, y, kind, category, flags, rank, ele, data[names_at + at:names_at + at + length],
+                         details_at_record(i)))
         cells.append(cell)
     return cells
 
@@ -291,7 +508,7 @@ def write_places(places, covered, out_dir):
         for tile in tiles:
             cells[tile[1] % GRID * GRID + tile[0] % GRID] = [
                 (max(lround(p.x - ox), 0), max(lround(oy - p.y), 0), p.kind, p.category, p.flags, p.rank, p.ele,
-                 name_bytes(p.name)) for p in by_tile.get(tile, ())]
+                 name_bytes(p.name), details_bytes(p.details)) for p in by_tile.get(tile, ())]
         if not any(cells):
             if os.path.exists(path):
                 os.remove(path)

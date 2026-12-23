@@ -1,5 +1,7 @@
 #pragma once
 
+#include <Icon.h>
+
 #include <cstdint>
 
 #include "IMapCanvas.h"
@@ -117,6 +119,9 @@ uint8_t kindMaskFor(const MapStyle& style);
 
 // The safety categories that have an icon, bit = category id.
 uint32_t symbolCategories();
+
+// The symbol of a safety category: a white sign in a black circle. Null when it has none.
+const freeink::Icon* symbolOf(uint8_t category);
 
 // Draws every point `source` yields, clustering first per style.
 // pointClusterRadiusPx (see above). Same kind/enable filtering as draw().

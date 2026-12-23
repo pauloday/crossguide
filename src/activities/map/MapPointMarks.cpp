@@ -410,31 +410,26 @@ int clusterCell(const MapStyle& style) {
   return style.pointClusterCellPx > icon ? style.pointClusterCellPx : icon;
 }
 
-// The marks drawn so far, so that the next one does not cover them.
-struct DrawnMarks {
-  struct Mark {
-    int16_t x, y, half;
-  };
-  static constexpr int MAX = 192;
-  Mark marks[MAX];
-  int count = 0;
-  MapLabelScratch* labels = nullptr;  // names keep off the icons; may be null
-
-  // Is there room for a mark `side` wide? Notes it if so.
-  bool claim(const MapPointKind kind, const int side, const int32_t x, const int32_t y) {
-    const int half = side / 2;
-    for (int i = 0; i < count; ++i) {
-      const int32_t reach = half + marks[i].half - 2;  // two circles may touch
-      if (dist2(x, y, marks[i].x, marks[i].y) < reach * reach) return false;
-    }
-    if (count < MAX) marks[count++] = {static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(half)};
-    // Not for a landmark: its own name belongs right beside its dot.
-    if (labels != nullptr && kind == MapPointKind::Safety) labels->marks.markRect(x - half, y - half, side, side);
-    return true;
+// Is there room for a mark `side` wide? Notes it if so. Without `labels` nothing is kept, and every mark has room.
+bool claim(MapLabelScratch* labels, const MapPointKind kind, const uint8_t category, const int side, const int32_t x,
+           const int32_t y) {
+  if (labels == nullptr) return true;
+  MapDrawnMarks& drawn = labels->drawn;
+  const int half = side / 2;
+  for (int i = 0; i < drawn.count; ++i) {
+    const int32_t reach = half + drawn.marks[i].half - 2;  // two circles may touch
+    if (dist2(x, y, drawn.marks[i].x, drawn.marks[i].y) < reach * reach) return false;
   }
-};
+  if (drawn.count < MapDrawnMarks::MAX) {
+    drawn.marks[drawn.count++] = {static_cast<int16_t>(x), static_cast<int16_t>(y), static_cast<int16_t>(half), kind,
+                                  category};
+  }
+  // Names keep off the icons, but a landmark's own name belongs right beside its dot.
+  if (kind == MapPointKind::Safety) labels->marks.markRect(x - half, y - half, side, side);
+  return true;
+}
 
-void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style, DrawnMarks& drawn) {
+void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style, MapLabelScratch* labels) {
   uint8_t categories[16];
   int n = 0;
   for (uint8_t cat = 0; cat < 16 && n < 16; ++cat) {
@@ -445,7 +440,7 @@ void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style, Dr
   const int32_t cx = c.cx();
   const int32_t cy = c.cy();
   if (n == 1) {
-    if (!drawn.claim(c.kind, marksSide(c.kind, categories[0], style), cx, cy)) return;
+    if (!claim(labels, c.kind, categories[0], marksSide(c.kind, categories[0], style), cx, cy)) return;
     const uint16_t flags = (c.flagMask & (1u << categories[0])) ? kPointFlaggedOnMapMask : 0;
     drawMarkAt(canvas, c.kind, categories[0], flags, marksSide(c.kind, categories[0], style), cx, cy, style);
     return;
@@ -464,7 +459,7 @@ void drawCluster(IMapCanvas& canvas, const Cluster& c, const MapStyle& style, Dr
     const int col = i % side;
     const int32_t slotCx = originX + col * cell + cell / 2;
     const int32_t slotCy = originY + row * cell + cell / 2;
-    if (!drawn.claim(c.kind, marksSide(c.kind, categories[i], style), slotCx, slotCy)) continue;
+    if (!claim(labels, c.kind, categories[i], marksSide(c.kind, categories[i], style), slotCx, slotCy)) continue;
     const uint16_t flags = (c.flagMask & (1u << categories[i])) ? kPointFlaggedOnMapMask : 0;
     drawMarkAt(canvas, c.kind, categories[i], flags, cell, slotCx, slotCy, style);
   }
@@ -514,6 +509,10 @@ uint8_t kindMaskFor(const MapStyle& style) {
   return mask;
 }
 
+const freeink::Icon* symbolOf(const uint8_t category) {
+  return category < sizeof(kPoiIconByCategory) / sizeof(kPoiIconByCategory[0]) ? kPoiIconByCategory[category] : nullptr;
+}
+
 uint32_t symbolCategories() {
   uint32_t mask = 0;
   for (size_t i = 0; i < sizeof(kPoiIconByCategory) / sizeof(kPoiIconByCategory[0]); ++i) {
@@ -555,6 +554,7 @@ void offerName(MapLabelScratch* labels, const MapPointRef& point, const MapStyle
 
 void drawAll(IMapCanvas& canvas, IMapPointSource& source, const MapStyle& style, MapLabelScratch* labels, int anchorX,
              int anchorY) {
+  if (labels != nullptr) labels->drawn.count = 0;
   if (style.pointClusterRadiusPx == 0) {
     // Clustering off: exactly today's per-point walk, no scratch buffer.
     MapPointRef point;
@@ -582,10 +582,8 @@ void drawAll(IMapCanvas& canvas, IMapPointSource& source, const MapStyle& style,
     }
   }
   // First come, first served: a file gives its most important places first, and zooming in shows the rest.
-  DrawnMarks drawn;
-  drawn.labels = labels;
   for (int i = 0; i < clusterCount; ++i) {
-    drawCluster(canvas, clusters[i], style, drawn);
+    drawCluster(canvas, clusters[i], style, labels);
   }
 }
 

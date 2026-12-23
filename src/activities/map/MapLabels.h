@@ -149,7 +149,21 @@ struct MapRoadLabelSlot {
 // the style draws labels at all and frees it in onExit(); test/map_preview
 // keeps one on the host stack. Passing nullptr to render() draws dots and no
 // labels, which is exactly what the firmware did before this existed.
+// The place symbols on the screen, so that the next one does not cover them and a tap finds them.
+struct MapDrawnMarks {
+  struct Mark {
+    int16_t x, y, half;  // panel px
+    MapPointKind kind;
+    uint8_t category;
+  };
+  static constexpr int MAX = 192;
+  Mark marks[MAX];
+  int count = 0;
+};
+
 struct MapLabelScratch {
+  MapDrawnMarks drawn;
+
   // Candidates held before placement.
   //
   // Twelve was wrong, and wrong in a way the label count did not show: the set is

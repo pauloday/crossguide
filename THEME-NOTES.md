@@ -187,6 +187,11 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
     index, bookmark; at the foot the title with the section's number, then the section, indented, with the percentage,
     over a progress bar: `kaftTitleFoot`). It keeps the content as
     the reader menu does (`storeBwBuffer`), so that opening and closing it does not draw the map again.
+    A sheet with `overContent` is only rows at the foot, with the content above it left as it is; the map's place
+    details use it. A value too long for its row goes under the label, three lines to a row.
+  - Map (not in Figma): the + and − are black with a white sign. A tapped place or marker becomes a teardrop
+    (`OfflineMapActivity::drawPin`) with its name in a reader header under the icon strip (`drawNameBar`) and
+    its details open. A tap on the map closes them, and the i in the header, shown only then, opens them again. Markers are black squares, so that they do not look selected.
   - A wiki page has its title, page number and a progress bar at the foot (`kaftTitleFoot` in
     `kaft/KaftStatusBar.cpp`, the bar shared with the book's). `WikiIndexActivity` lists the article's sections with
     their pages: `HtmlWriter` collects the headings with their place in the text, `WikiPages::pageAt` finds the page.
@@ -1122,8 +1127,9 @@ git submodule update --init --recursive
 ```
 
 The `freeink-sdk` submodule points at Kaft's fork, `maxvoltar/freeink-sdk`,
-branch `kaft`, which carries Crossguide's SDK fixes on top of upstream. Push SDK commits
-to that fork before committing the new submodule pointer here.
+branch `kaft`, which carries SDK fixes on top of upstream. Later SDK changes (microphone, speaker, faster
+recording, typing and sleep screens) are in `patches/freeink-sdk.patch`: `scripts/patch_freeink_sdk.py` applies it
+before each build. When the submodule moves, drop what the new commit already has from the patch.
 
 Once #4277 is merged, move the base to `develop`:
 

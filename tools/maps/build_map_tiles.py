@@ -19,7 +19,9 @@ Places such as stations and pharmacies go to OUT_DIR/points (map_places.py).
 Map data (c) OpenStreetMap contributors, ODbL: https://www.openstreetmap.org/copyright
 """
 import argparse
+import json
 import math
+import multiprocessing
 import os
 import struct
 import sys
@@ -33,7 +35,8 @@ from shapely import STRtree
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import linemerge, polygonize, unary_union
 
-from map_places import R, WORLD, classify, lround, name_bytes, tile_of, tile_origin, write_places
+from map_places import (R, SAFETY, TRANSPORT, WORLD, classify, details_of, in_order, join_lines, lround, name_bytes, tile_of,
+                        tile_origin, write_places)
 
 FORMAT_VERSION = 4
 HEADER_LEN = 37
@@ -54,6 +57,7 @@ FLAG_LINK, FLAG_BRIDGE, FLAG_TUNNEL, FLAG_ONEWAY, FLAG_UNPAVED, FLAG_NO_MOTOR, F
     1 << i for i in range(8))
 UNPAVED = {"unpaved", "gravel", "fine_gravel", "compacted", "dirt", "earth", "ground", "grass", "sand", "mud",
            "pebblestone", "rock"}
+PUBLIC_ROUTES = {"bus", "trolleybus", "tram", "light_rail", "subway", "train", "monorail", "ferry", "funicular"}
 RAILWAY = {"rail", "light_rail", "narrow_gauge", "funicular"}
 # MapAreaClass.h
 FOREST, BUILT_UP, ROCK = 1, 2, 3
@@ -102,6 +106,8 @@ class Reader(osmium.SimpleHandler):
         self.places = []  # (x, y, rank, name)
         self.coast = []
         self.points = []  # map_places.Place
+        self.stops = defaultdict(list)  # ("n" or "w", OpenStreetMap id) -> indexes in points
+        self.lines = defaultdict(set)  # the same ids -> the bus, tram... lines that call there
         self.wkb = osmium.geom.WKBFactory()
 
     def node(self, n):
@@ -113,9 +119,35 @@ class Reader(osmium.SimpleHandler):
             x, y = lonlat_to_merc(n.location.lon, n.location.lat)
             self.places.append((x, y, rank, name))
         if n.location.valid():
-            for place in classify(n.tags):
-                x, y = lonlat_to_merc(n.location.lon, n.location.lat)
-                self.points.append(place._replace(x=x, y=y))
+            x, y = lonlat_to_merc(n.location.lon, n.location.lat)
+            self.add_points(classify(n.tags), n.tags, x, y, ("n", n.id))
+
+    def add_points(self, places, tags, x, y, osm_id):
+        if not places:
+            return
+        details = details_of(tags, *merc_to_lonlat(x, y))
+        for place in places:
+            self.stops[osm_id].append(len(self.points))
+            self.points.append(place._replace(x=x, y=y, details=details))
+
+    def relation(self, r):
+        t = r.tags
+        ref = t.get("ref") or t.get("name")
+        if t.get("type") != "route" or t.get("route") not in PUBLIC_ROUTES or not ref:
+            return
+        for m in r.members:
+            if m.type in "nw":
+                self.lines[m.type, m.ref].add(" ".join(ref.replace(";", " ").replace(",", " ").split()))
+
+    def points_with_lines(self):
+        """The places, with the lines of each stop. Only known once the whole file is read."""
+        for osm_id, lines in self.lines.items():
+            for i in self.stops.get(osm_id, ()):
+                p = self.points[i]
+                if (p.kind, p.category) == (SAFETY, TRANSPORT):
+                    details = tuple(d for d in p.details if d[0] != "lines") + (("lines", join_lines(lines)),)
+                    self.points[i] = p._replace(details=in_order(details))
+        return self.points
 
     def way(self, w):
         t = w.tags
@@ -196,7 +228,7 @@ class Reader(osmium.SimpleHandler):
         geom = shapely.transform(geom, _merc_array)
         if points and not geom.is_empty:
             spot = geom.centroid if geom.contains(geom.centroid) else geom.representative_point()
-            self.points += [p._replace(x=spot.x, y=spot.y) for p in points]
+            self.add_points(points, t, spot.x, spot.y, ("w" if a.from_way() else "r", a.orig_id()))
         if kind is None:
             return
         for poly in polygons(geom):
@@ -437,7 +469,33 @@ def tile_bytes(z, col, row, layers, epochs):
     return header(zlib.crc32(header(0) + directory)) + directory + b"".join(body) + b"".join(tail)
 
 
-def build_lod(lod, src, sea, extent, out_dir, epochs):
+def by_tile(items, z):
+    """Files items that start with x, y under the tile they are on, in the order given."""
+    out = defaultdict(list)
+    for item in items:
+        out[tile_of(item[0], item[1], z)].append(item)
+    return out
+
+
+_draw_column = None  # set just before the workers are forked, so they share the map data
+
+
+def _run_column(col):
+    return _draw_column(col)
+
+
+def for_columns(draw, cols):
+    """draw(col) for every column, on all processors where the system can fork (Linux)."""
+    global _draw_column
+    jobs = min(os.cpu_count() or 1, len(cols))
+    if jobs < 2 or not sys.platform.startswith("linux"):
+        return [draw(col) for col in cols]
+    _draw_column = draw
+    with multiprocessing.get_context("fork").Pool(jobs) as pool:
+        return pool.map(_run_column, cols, chunksize=1)
+
+
+def build_lod(lod, src, sea, extent, shape, out_dir, epochs):
     span = WORLD / (1 << lod.z)
     w, s, e, n = extent.bounds
     c0, r0 = tile_of(w, n, lod.z)
@@ -457,16 +515,18 @@ def build_lod(lod, src, sea, extent, out_dir, epochs):
         areas.append(poly.simplify(lod.tolerance))
         area_kinds.append((WATER, LAKE))
     buildings = [b.simplify(0.7) for b in src.buildings if b.area >= lod.min_area] if lod.detail else []
-    places = sorted((p for p in src.places if p[2] <= lod.place_rank), key=lambda p: p[2])
-    labels = sorted(street_labels(src.roads), key=lambda v: (v[5], -v[4])) if lod.detail else []
+    places = by_tile(sorted((p for p in src.places if p[2] <= lod.place_rank), key=lambda p: p[2]), lod.z)
+    labels = by_tile(sorted(street_labels(src.roads), key=lambda v: (v[5], -v[4])) if lod.detail else [], lod.z)
 
     trees = [STRtree(g) for g in (road_geoms, stream_geoms, areas, buildings)]
-    written = set()
-    total = 0
-    for col in range(c0, c1 + 1):
+
+    def draw(col):
+        written, total = [], 0
         for row in range(r0, r1 + 1):
             ox, oy = tile_origin(lod.z, col, row)
             tile = box(ox, oy - span, ox + span, oy)
+            if shape is not None and not shape.intersects(tile):
+                continue
             layers = defaultdict(lambda: Layer(span))
             for i in trees[0].query(tile, predicate="intersects"):
                 for part in lines(road_geoms[i].intersection(tile)):
@@ -485,19 +545,17 @@ def build_lod(lod, src, sea, extent, out_dir, epochs):
                 if len(pts) <= MAX_POINTS:
                     add_way(layers[BUILDINGS], 0, 0, pts, 4)
             blob = b""
-            for x, y, rank, name in places:
-                if ox <= x < ox + span and oy - span < y <= oy:
-                    raw = name_bytes(name)
-                    blob += struct.pack("<hhBB", lround(x - ox), lround(oy - y), rank, len(raw)) + raw
+            for x, y, rank, name in places.get((col, row), ()):
+                raw = name_bytes(name)
+                blob += struct.pack("<hhBB", lround(x - ox), lround(oy - y), rank, len(raw)) + raw
             if blob:
                 layers[PLACES] = blob
             blob = b""
-            for x, y, dx, dy, run, cls, name in labels:
-                if ox <= x < ox + span and oy - span < y <= oy:
-                    raw = name_bytes(name)
-                    ground = run * math.cos(math.radians(merc_to_lonlat(x, y)[1]))
-                    blob += struct.pack("<hhbbBBB", lround(x - ox), lround(oy - y), lround(dx * 127),
-                                        lround(-dy * 127), min(255, int(ground)), cls, len(raw)) + raw
+            for x, y, dx, dy, run, cls, name in labels.get((col, row), ()):
+                raw = name_bytes(name)
+                ground = run * math.cos(math.radians(merc_to_lonlat(x, y)[1]))
+                blob += struct.pack("<hhbbBBB", lround(x - ox), lround(oy - y), lround(dx * 127),
+                                    lround(-dy * 127), min(255, int(ground)), cls, len(raw)) + raw
             if blob:
                 layers[ROAD_LABELS] = blob
             if not layers:
@@ -507,8 +565,13 @@ def build_lod(lod, src, sea, extent, out_dir, epochs):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as f:
                 f.write(data)
-            written.add((col, row))
+            written.append((col, row))
             total += len(data)
+        return written, total
+
+    done = for_columns(draw, range(c0, c1 + 1))
+    written = {tile for tiles, _ in done for tile in tiles}
+    total = sum(size for _, size in done)
     print(f"  z{lod.z}: {len(written)} tiles, {total / 1e6:.1f} MB", flush=True)
     return total, written
 
@@ -528,6 +591,7 @@ def main():
     ap.add_argument("input", help="OpenStreetMap extract (.osm.pbf, .osm.gz, .osm)")
     ap.add_argument("output", help="folder to write; copy its contents to /maps on the card")
     ap.add_argument("--bbox", help="only this area: west,south,east,north in degrees")
+    ap.add_argument("--shape", help="GeoJSON file with an outline: only the tiles it touches are written")
     ap.add_argument("--name", help="name of the map (default: the input file's name)")
     args = ap.parse_args()
 
@@ -548,6 +612,16 @@ def main():
             extent = box(*shapely.total_bounds([r[0] for r in src.roads]))
         else:
             sys.exit("no roads in this file, and it names no area: pass --bbox")
+    shape = None
+    if args.shape:
+        with open(args.shape, encoding="utf-8") as f:
+            data = json.load(f)
+        parts = [v["geometry"] for v in data["features"]] if "features" in data else [data.get("geometry", data)]
+        shape = shapely.transform(unary_union([shapely.geometry.shape(p) for p in parts]), _merc_array)
+        extent = extent.intersection(box(*shape.bounds))
+        if extent.area == 0:
+            sys.exit("--shape lies outside the map data")
+        shapely.prepare(shape)
     if not src.roads and not src.water and not src.landuse:
         sys.exit("nothing to draw in this file")
     print(f"read {len(src.roads)} roads, {len(src.buildings)} buildings, {len(src.places)} places "
@@ -561,10 +635,10 @@ def main():
     west, north = tile_origin(LODS[0].z, *first)
     east, south = tile_origin(LODS[0].z, last[0] + 1, last[1] + 1)
     sea = sea_polygons(src.coast, box(west, south, east, north))
-    built = [build_lod(lod, src, sea, extent, args.output, epochs) for lod in LODS]
+    built = [build_lod(lod, src, sea, extent, shape, args.output, epochs) for lod in LODS]
     total = sum(size for size, _ in built)
     # Places go where this run drew the map, so that both come from the same extract.
-    total += write_places(src.points, built[0][1], args.output)
+    total += write_places(src.points_with_lines(), built[0][1], args.output)
     lon, lat = start_view(src, extent)
     name = args.name or os.path.basename(args.input).split(".")[0]
     os.makedirs(os.path.join(args.output, "areas"), exist_ok=True)

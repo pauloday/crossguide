@@ -63,6 +63,7 @@ struct Place {
   uint8_t rank;
   std::string name;
   int16_t ele = kPointEleUnknown;
+  std::string details;
 };
 
 template <typename T>
@@ -75,6 +76,7 @@ uint32_t crcOf(const std::string& bytes) {
   return MapCrc32::of(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
 }
 
+// Without the details when no place has any, as older files are.
 std::string buildFile(const std::vector<Place>& places, const uint32_t col = COL) {
   std::array<std::vector<Place>, 64> cells;
   uint32_t safety = 0;
@@ -86,6 +88,8 @@ std::string buildFile(const std::vector<Place>& places, const uint32_t col = COL
   std::string index(64 * 24, '\0');
   std::string records;
   std::string names;
+  std::string table;
+  std::string details;
   for (size_t c = 0; c < cells.size(); ++c) {
     std::stable_sort(cells[c].begin(), cells[c].end(), [](const Place& a, const Place& b) { return a.rank < b.rank; });
     std::string cellRecords;
@@ -102,6 +106,11 @@ std::string buildFile(const std::vector<Place>& places, const uint32_t col = COL
       put<uint32_t>(r, 12, static_cast<uint32_t>(names.size() + cellNames.size()));
       cellRecords += r;
       cellNames += place.name;
+      const size_t entry = table.size();
+      put<uint32_t>(table, entry, static_cast<uint32_t>(details.size()));
+      put<uint32_t>(table, entry + 4, static_cast<uint32_t>(place.details.size()));
+      put<uint32_t>(table, entry + 8, crcOf(place.details));
+      details += place.details;
     }
     put<uint32_t>(index, c * 24, static_cast<uint32_t>(records.size() / 16));
     put<uint32_t>(index, c * 24 + 4, static_cast<uint32_t>(cells[c].size()));
@@ -127,14 +136,16 @@ std::string buildFile(const std::vector<Place>& places, const uint32_t col = COL
   put<uint32_t>(header, 44, static_cast<uint32_t>(places.size()));
   put<uint32_t>(header, 48, static_cast<uint32_t>(RECORDS_AT + records.size()));
   put<uint32_t>(header, 52, static_cast<uint32_t>(names.size()));
+  if (!details.empty()) put<uint32_t>(header, 56, static_cast<uint32_t>(RECORDS_AT + records.size() + names.size()));
   const uint32_t crc = crcOf(header + index);
   put<uint32_t>(header, 60, crc);
-  return header + index + records + names;
+  return header + index + records + names + (details.empty() ? "" : table + details);
 }
 
 struct Seen {
   MapPointRef point;
   std::string name;
+  MapPlaceSource::Id id;
 };
 
 class MapPlaces : public testing::Test {
@@ -177,12 +188,18 @@ class MapPlaces : public testing::Test {
     for (std::vector<Seen>* out : {&first, &seen}) {
       if (!source->beginMapPoints()) continue;
       MapPointRef point;
-      while (source->nextMapPoint(point)) out->push_back({point, point.name ? point.name : ""});
+      while (source->nextMapPoint(point)) out->push_back({point, point.name ? point.name : "", source->lastPlace()});
       EXPECT_EQ(source->placesEmitted(), out->size());
     }
     EXPECT_EQ(first.size(), seen.size());
     damaged_ = source->damagedParts();
     return seen;
+  }
+
+  bool read(const MapPlaceSource::Id& id, MapPlaceSource::Place& out) {
+    const MapProjection projection;
+    StdioFile file;
+    return std::make_unique<MapPlaceSource>(file, projection)->read(root_.string().c_str(), id, out);
   }
 
   fs::path root_;
@@ -299,6 +316,55 @@ TEST_F(MapPlaces, RefusesABrokenFile) {
   }
 }
 
+TEST_F(MapPlaces, ReadsAllAboutOnePlace) {
+  const std::string text = "type=Pharmacy\nphone=+358 9 1=2\n";
+  const std::vector<Place> places = {{4000, 20000, LANDMARK, PEAK, 1, "West", 90},
+                                     {10000, 20000, SAFETY, PHARMACY, 0, "Apteekki", kPointEleUnknown, text},
+                                     {10050, 20000, SAFETY, TRANSPORT, 2, "Stop"}};
+  write(buildFile(places));
+  const auto seen = walk(10000, 20000, 1.0);
+  ASSERT_EQ(seen.size(), 2u);
+  MapPlaceSource::Place place;
+  ASSERT_TRUE(read(seen[0].id, place));
+  EXPECT_EQ(place.name, "Apteekki");
+  EXPECT_EQ(place.details, text);
+  EXPECT_EQ(place.category, PHARMACY);
+  EXPECT_EQ(place.ele, kPointEleUnknown);
+  EXPECT_NEAR(place.mercX, MapTileGrid::tileColOriginX(10, COL) + 10000, 0.5);
+  EXPECT_NEAR(place.mercY, MapTileGrid::tileRowOriginY(10, ROW) - 20000, 0.5);
+  ASSERT_TRUE(read(seen[1].id, place));
+  EXPECT_EQ(place.name, "Stop");
+  EXPECT_EQ(place.details, "");
+  EXPECT_FALSE(read({COL, ROW, 3}, place));
+  EXPECT_FALSE(read({COL + 1, ROW, 0}, place));
+
+  // The selected place is left to the screen.
+  config_.leaveOut = seen[0].id;
+  const auto rest = walk(10000, 20000, 1.0);
+  ASSERT_EQ(rest.size(), 1u);
+  EXPECT_TRUE(rest[0].id == seen[1].id);
+}
+
+TEST_F(MapPlaces, DamagedOrMissingDetailsAreEmpty) {
+  const std::vector<Place> places = {{10000, 20000, SAFETY, PHARMACY, 0, "Apteekki", kPointEleUnknown, "fee=No\n"}};
+  std::string bytes = buildFile(places);
+  const std::string whole = bytes;
+  bytes.back() ^= 1;
+  MapPlaceSource::Place place;
+  for (const std::string& file : {bytes, whole.substr(0, whole.size() - 3), whole.substr(0, whole.size() - 15)}) {
+    write(file);
+    EXPECT_EQ(walk(10000, 20000, 1.0).size(), 1u);
+    ASSERT_TRUE(read({COL, ROW, 0}, place));
+    EXPECT_EQ(place.name, "Apteekki");
+    EXPECT_EQ(place.details, "");
+  }
+  // A file from before the details.
+  write(buildFile({{10000, 20000, SAFETY, PHARMACY, 0, "Apteekki"}}));
+  ASSERT_TRUE(read({COL, ROW, 0}, place));
+  EXPECT_EQ(place.name, "Apteekki");
+  EXPECT_EQ(place.details, "");
+}
+
 TEST_F(MapPlaces, NoFileMeansNoPlaces) {
   EXPECT_TRUE(walk(10000, 20000, 1.0).empty());
   EXPECT_EQ(damaged_, 0u);
@@ -358,6 +424,17 @@ TEST(MapPlaceFiles, ReadsEveryPlaceTheBuilderWrote) {
     }
     EXPECT_EQ(source->damagedParts(), 0u) << entry.path();
     EXPECT_GE(seen, count) << entry.path();  // more when a file beside it is on the card too
+    MapPlaceSource::Place place;
+    const uint32_t step = std::max<uint32_t>(1, count / 500);  // each read checks a whole cell again
+    for (uint32_t record = 0; record < count; record += step) {
+      ASSERT_TRUE(source->read(root, {col, row, record}, place)) << entry.path() << " " << record;
+      uint32_t detailsAt = 0;
+      std::memcpy(&detailsAt, &bytes[56], sizeof(detailsAt));
+      if (detailsAt == 0) continue;
+      uint32_t length = 0;
+      std::memcpy(&length, &bytes[detailsAt + record * 12 + 4], sizeof(length));
+      EXPECT_EQ(place.details.size(), length) << entry.path() << " " << record;
+    }
     ++files;
   }
   EXPECT_GT(files, 0);

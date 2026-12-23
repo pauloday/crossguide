@@ -3,6 +3,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,8 +22,9 @@
 #include "components/ContentMenu.h"
 
 // OpenStreetMap from the card, north up: drag to move, + / - (or the page keys,
-// or a pinch) to zoom. A tap opens the menu: the areas on the card, the markers and the icon
-// strip. Holding a finger on the map marks the place.
+// or a pinch) to zoom. A tap on a place or a marker selects it: it becomes a teardrop, and its name is in a bar at the
+// top, with all there is to know about it behind the bar's icon. A tap elsewhere opens the menu: the areas on the card,
+// the markers and the icon strip. Holding a finger on the map marks the place.
 // The drawing engine around this screen is ExplorInk's (licenses/borrowed-code.txt).
 class OfflineMapActivity final : public Activity {
  public:
@@ -51,7 +53,7 @@ class OfflineMapActivity final : public Activity {
     int step = MapZoom::START;
     bool operator==(const View& o) const { return mercX == o.mercX && mercY == o.mercY && step == o.step; }
   };
-  enum class MenuSheet { Main, Areas, Markers, Marker };
+  enum class MenuSheet { Main, Areas, Markers, Details };
   enum Button { BUTTON_ZOOM_IN, BUTTON_ZOOM_OUT, BUTTON_COUNT };
 
   // Too big for a task stack, so allocated together while the screen is open.
@@ -61,6 +63,7 @@ class OfflineMapActivity final : public Activity {
     MapTileSource source{file, projection};
     HalFileSource placeFile;  // open at the same time as a tile
     MapPlaceSource places{placeFile, projection};
+    MapPlaceSource::Config shownPlaces;  // what the map on the screen was drawn with
     MapLabelScratch labels;
     MapCanvas::Scratch text;
     MapStyle style;
@@ -76,6 +79,7 @@ class OfflineMapActivity final : public Activity {
   // The area whose middle is nearest to what the map shows.
   int nearestRegion() const;
   void openMenu(MenuSheet sheet);
+  void openDetails();
   void menuTile(int tile);
   void menuRow(int row);
   bool handleMenu();
@@ -87,9 +91,8 @@ class OfflineMapActivity final : public Activity {
   // `use` gets what was typed, with the render lock held.
   void askName(const std::string& initial, std::function<void(const std::string&)> use);
   void deleteMarker(int index);
-  // Where its pin is drawn, its point at the bottom.
-  Rect pinRect(const MapMarker& marker, const View& view) const;
-  int markerAt(int x, int y) const;
+  // Where its square is drawn.
+  Rect markerRect(const MapMarker& marker, const View& view) const;
   // The place under a point of the screen.
   void mercAt(int x, int y, double& mercX, double& mercY) const;
   double mercPerPx(const View& view) const;  // per logical pixel
@@ -101,16 +104,40 @@ class OfflineMapActivity final : public Activity {
   void drawMap(const View& view);
   void drawButtons() const;
   void drawMarkers(const View& view) const;
+  Rect pinRect(const View& view) const;
+  void drawPin(const View& view) const;
   void drawScale(const View& view) const;
+  void drawNameBar();
+
+  bool selected() const { return selectedMarker_ >= 0 || place_.has_value(); }
+  bool detailsOpen() const { return menuSheet_ == MenuSheet::Details && menu_.isOpen(); }
+  // The place or marker under a finger. False when there is none.
+  bool selectAt(int x, int y);
+  void selectMarker(int index);
+  bool selectPlace(const MapPlaceSource::Id& id);
+  void showSelection();
+  void clearSelection();
+  bool tapNameBar(int x, int y);
+  void selectionMerc(double& mercX, double& mercY) const;
+  std::string selectionTitle() const;
+  std::vector<ContentMenu::Row> detailRows() const;
+  // The view, with the selection in the middle of what the details leave free.
+  View shownView() const;
+  Rect nameBar() const;
+  Rect detailsButton() const;
+  // Logical px from the middle of the map.
+  void offsetOf(double mercX, double mercY, const View& view, int& x, int& y) const;
   Rect scaleRect() const;
 
   std::unique_ptr<Engine> engine_;
   std::vector<MapRegion> regions_;
   std::vector<MapMarker> markers_;  // changed with the render lock held
-  bool markersChanged_ = false;     // since the map was drawn
+  bool contentChanged_ = false;     // markers or the selection, since the map was drawn
   MenuSheet menuSheet_ = MenuSheet::Main;
-  int openMarker_ = 0;  // of MenuSheet::Marker
-  BaseTheme::LibraryHeaderLayout stripHits_;  // without a map to show
+  // The selection: a marker, or a place from the card, or neither. Changed with the render lock held.
+  int selectedMarker_ = -1;
+  std::optional<MapPlaceSource::Place> place_;
+  BaseTheme::LibraryHeaderLayout stripHits_;  // without a map to show, or over a selection
   ContentMenu menu_{renderer, navstrip::Place::Map};
 
   // The loop task moves the view while the render task draws an earlier one.

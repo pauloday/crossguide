@@ -16,12 +16,16 @@ class MappedInputManager;
 //
 // The host draws its content only when pageReady() says so, then calls finishFrame() and shows the frame. The content
 // is kept while the menu is up, so opening, paging and closing do not draw it again.
+//
+// A sheet with `overContent` has rows only: the content above it stays as it is, header included, and a tap there
+// closes the sheet.
 class ContentMenu {
  public:
   struct Row {
     std::string label;
-    std::string value;
+    std::string value;   // over the content, one that is too long goes below the label, on more rows if it must
     bool child = false;  // belongs to the row above
+    int id = -1;         // Choice::row; -1: its number in the list
   };
   struct Tile {
     const MaskArt* icon = nullptr;
@@ -36,7 +40,8 @@ class ContentMenu {
     std::string foot;     // at the edge of the screen, like the chapter in the book's menu
     std::string footRight;
     KaftTitleFoot titleFoot;  // in place of `foot`
-    int current = 0;      // opens on the page that holds this row
+    int current = 0;          // opens on the page that holds this row
+    bool overContent = false;
   };
   struct Choice {
     bool handled = false;  // the frame has to be drawn again
@@ -55,6 +60,8 @@ class ContentMenu {
   void open(Sheet sheet);
   void close();
   // A choice leaves the menu open: the host closes it, or goes to another screen.
+  // Where an `overContent` sheet starts at its tallest page; logical px.
+  int top() const { return top_; }
   Choice handleInput(Activity& host, MappedInputManager& input);
   void setTileOn(size_t tile, bool on);
   // The page of the open sheet and the cursor on it, for a start that opens it again (ScreenState.h).
@@ -70,8 +77,11 @@ class ContentMenu {
   void release();
 
  private:
-  int pages() const;
+  int pages() const { return static_cast<int>(pageStarts_.size()) - 1; }
   int rowsPerPage() const;
+  void layOut();
+  void wrapRows();
+  ReaderToolbarUi::Item itemOf(const Row& row) const;
   void turn(int delta);
   void buildSheet();
 
@@ -79,6 +89,8 @@ class ContentMenu {
   const navstrip::Place here_;
   std::unique_ptr<ReaderToolbarUi> ui_;
   Sheet sheet_;
+  std::vector<int> pageStarts_{0, 0};
+  int top_ = 0;
   int page_ = 0;
   bool kept_ = false;        // the content is stored beside the framebuffer
   bool clean_ = false;       // the framebuffer holds the content and nothing over it
