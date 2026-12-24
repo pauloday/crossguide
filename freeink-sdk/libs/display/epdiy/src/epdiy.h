@@ -545,16 +545,6 @@ enum EpdDrawError epd_draw_base(
 );
 
 /**
- * The shortest time from one phase to the next, in microseconds; 0 = the
- * default. A pixel keeps its voltage until it is scanned again, so a frame of
- * a few rows needs the phase time of a whole one to reach the same grays.
- */
-void epd_set_min_phase_us(int us);
-
-/** Phase times of the last update, in microseconds. */
-void epd_lcd_get_timing(int* average, int* minimum, int* maximum);
-
-/**
  * Difference draws (`MODE_PACKING_1PPB_DIFFERENCE`) start at the first phase any
  * (to, from) pair on screen drives, skipping the leading hold phases, and end
  * after the last phase one drives plus the table's own closing hold phases.

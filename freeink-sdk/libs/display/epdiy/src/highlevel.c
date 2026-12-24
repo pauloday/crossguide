@@ -367,40 +367,6 @@ enum EpdDrawError epd_hl_update_window(
     return err;
 }
 
-enum EpdDrawError epd_hl_update_rows(
-    EpdiyHighlevelState* state, enum EpdDrawMode mode, int temperature, int first, int count
-) {
-    assert(state != NULL);
-    if (first < 0 || count <= 0 || first + count > epd_height()) return EPD_DRAW_INVALID_CROP;
-    // As in epd_hl_update_screen_full: unchanged pixels keep their conditioning pulses.
-    mode &= ~MODE_SKIP_UNCHANGED;
-
-    const EpdRect rows = { .x = 0, .y = first, .width = epd_width(), .height = count };
-    epd_difference_image_cropped(
-        state->front_fb, state->back_fb, rows, state->difference_fb, state->dirty_lines, state->dirty_columns
-    );
-    for (int y = first; y < first + count; y++) state->dirty_lines[y] = true;
-    const int row_bytes = epd_width() / 2;
-    memset(state->dirty_columns, 0xFF, row_bytes);
-
-    const EpdRect full = epd_full_screen();
-    const enum EpdDrawError err = epd_draw_base(
-        full,
-        state->difference_fb,
-        full,
-        MODE_PACKING_1PPB_DIFFERENCE | mode,
-        temperature,
-        state->dirty_lines,
-        state->dirty_columns,
-        state->waveform,
-        &rows
-    );
-    if (err == EPD_DRAW_SUCCESS) {
-        memcpy(state->back_fb + first * row_bytes, state->front_fb + first * row_bytes, (size_t)count * row_bytes);
-    }
-    return err;
-}
-
 void epd_hl_set_all_white(EpdiyHighlevelState* state) {
     assert(state != NULL);
     int fb_size = epd_width() / 2 * epd_height();

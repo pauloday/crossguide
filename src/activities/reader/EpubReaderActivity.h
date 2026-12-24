@@ -317,8 +317,7 @@ class EpubReaderActivity final : public ReaderActivity {
   // What a page shows besides its text. Crossguide: the bookmark corner and a note; other themes: the status bar.
   void renderStatusBar() const;
   // The status bar itself; on Crossguide at the foot of the menu.
-  // `bottom`: logical y of its lower edge, 0 = the bottom of the screen.
-  void drawStatusBar(const char* note, int bottom = 0) const;
+  void drawStatusBar(const char* note) const;
   static int menuStatusBarHeight();
   bool loadSpineEnds() const;
   void loadChapterMarks() const;
@@ -379,7 +378,6 @@ class EpubReaderActivity final : public ReaderActivity {
   void onReturnFromEndOfBook() override;
 
   bool skipLoopDelay() override;
-  bool fillsScreen() const override { return overlay == Overlay::None; }
   // Auto page turn is reading without input, so it must not trip the sleep timeout.
   bool preventAutoSleep() override { return automaticPageTurnActive; }
 

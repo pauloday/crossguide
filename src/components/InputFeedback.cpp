@@ -206,19 +206,8 @@ void redrawn(const GfxRenderer& renderer, const Rect& rect) {
   tint(renderer, rect);
 }
 
-void drawBorder(const GfxRenderer& renderer, const Rect& rect) {
+void target(const GfxRenderer& renderer, const Rect& rect) {
   if (rect.width <= 0 || rect.height <= 0) return;
-  const int line = std::max(1, designToLogical(renderer, 2));
-  fillTone(renderer, rect.x, rect.y, rect.width, line, KaftShade::INTERACTION_BORDER);
-  fillTone(renderer, rect.x, rect.y + rect.height - line, rect.width, line, KaftShade::INTERACTION_BORDER);
-  fillTone(renderer, rect.x, rect.y + line, line, rect.height - 2 * line, KaftShade::INTERACTION_BORDER);
-  fillTone(renderer, rect.x + rect.width - line, rect.y + line, line, rect.height - 2 * line,
-           KaftShade::INTERACTION_BORDER);
-}
-
-void target(const GfxRenderer& renderer, const Rect& rect, const bool border) {
-  if (rect.width <= 0 || rect.height <= 0) return;
-  if (border) drawBorder(renderer, rect);
   if (targets.page != renderer.inkResetCount()) clearTargets();
   targets.page = renderer.inkResetCount();
   redrawn(renderer, rect);

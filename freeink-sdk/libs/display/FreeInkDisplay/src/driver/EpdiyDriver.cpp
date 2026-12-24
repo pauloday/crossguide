@@ -223,15 +223,6 @@ void pullBlackToGray(const my_tuned_level_t (&levels)[16]) {
 }
 #endif
 
-// The panel rows the last mapped image changed; none: first > last. Only a
-// frame over a glass that matches the front buffer may leave the others out.
-int g_changedFirst = 0;
-int g_changedLast = -1;
-void noteChangedRow(const int row) {
-  if (g_changedFirst > g_changedLast) g_changedFirst = row;
-  g_changedLast = row;
-}
-
 #ifdef MY_WAVEFORM_HAS_TUNED
 // The calibration table without its second stage. That one draws the grays
 // whose pixels were cleared first, and nearly every screen has a few of those
@@ -239,15 +230,25 @@ void noteChangedRow(const int row) {
 // a pixel is pushed straight from the level it has to the new one. That is
 // less exact, so an image with larger gray areas over ink keeps the full table
 // (g_grayOverInk). All other pixels are driven as by the full table.
+//
+// The menu table does the same for the grays that start from paper, which the
+// calibration table pushes to black and back: a menu then comes and goes in
+// about two thirds of that time and without a black step. kFlatGray is exact in
+// it, over ink too: it lies under the selected items.
 constexpr int kDirectMaxPhases = 24;
-alignas(4) uint8_t g_directLuts[kDirectMaxPhases][16][4];
-EpdWaveformPhases g_directPhases = {};
+struct DirectTable {
+  alignas(4) uint8_t luts[kDirectMaxPhases][16][4];
+  EpdWaveformPhases phases;
+};
+DirectTable g_directTable = {};
+DirectTable g_menuTable = {};
+constexpr int kFlatGray = 12;  // KaftShade::SELECTED
 // Pushes from paper to each level, in tenths, on the ramp of kQuickGrayLightPushes.
 constexpr int8_t kDirectDepth[16] = {40, 33, 30, 28, 25, 20, 18, 16, 14, 12, 10, 9, 7, 5, 3, 0};
 constexpr int kNearPaper = 13;  // levels from here on are drawn on like paper
 
-void buildDirectTable() {
-  g_directPhases.phases = 0;
+void buildDirectTable(DirectTable& table, const bool menu) {
+  table.phases.phases = 0;
   const EpdWaveformPhases* tuned = my_waveform_tuned()->mode_data[0]->range_data[0];
   const auto shift = [](const int from) { return 6 - 2 * (from % 4); };
   const auto action = [&](const int phase, const int to, const int from) {
@@ -259,18 +260,19 @@ void buildDirectTable() {
     return n;
   };
   const int clearEnd = length(15, 0);
-  memset(g_directLuts, 0, sizeof(g_directLuts));
+  memset(table.luts, 0, sizeof(table.luts));
   int phases = 0;
   const auto put = [&](const int phase, const int to, const int from, const int what) {
-    g_directLuts[phase][to][from / 4] |= static_cast<uint8_t>(what << shift(from));
+    table.luts[phase][to][from / 4] |= static_cast<uint8_t>(what << shift(from));
     if (what) phases = std::max(phases, phase + 1);
   };
   for (int to = 0; to < 16; ++to) {
     for (int from = 0; from < 16; ++from) {
       const bool gray = to != 0 && to != 15 && to != from;
+      const bool exact = !menu || to == kFlatGray;
       const int source = gray && from >= kNearPaper ? 15 : from;
       const int n = length(to, source);
-      if (!gray || source == 15 || n <= clearEnd) {
+      if (!gray || (exact && (menu || source == 15)) || (!menu && n <= clearEnd)) {
         if (n > kDirectMaxPhases) return;
         for (int f = 0; f < n; ++f) put(f, to, from, action(f, to, source));
         continue;
@@ -282,12 +284,13 @@ void buildDirectTable() {
   }
   constexpr int kHold = 2;  // as MY_TUNED_HOLD
   if (phases + kHold > kDirectMaxPhases) return;
-  g_directPhases.luts = reinterpret_cast<const uint8_t*>(g_directLuts);
-  g_directPhases.phases = phases + kHold;
+  table.phases.luts = reinterpret_cast<const uint8_t*>(table.luts);
+  table.phases.phases = phases + kHold;
 }
 
+template <const DirectTable& table>
 const EpdWaveform* directWaveform() {
-  static const EpdWaveformPhases* const ranges[] = {&g_directPhases};
+  static const EpdWaveformPhases* const ranges[] = {&table.phases};
   static const EpdWaveformMode mode = {
       .type = MODE_GC16, .temp_ranges = 1, .range_data = const_cast<const EpdWaveformPhases**>(ranges)};
   static const EpdWaveformMode* const modes[] = {&mode};
@@ -298,7 +301,6 @@ const EpdWaveform* directWaveform() {
                                        .temp_intervals = &interval};
   return &waveform;
 }
-bool directTableReady() { return g_directPhases.phases > 0; }
 #endif
 
 // How many 8-pixel groups of the last mapped image are mostly gray over old
@@ -322,12 +324,9 @@ bool grayOverInk(const uint32_t next, const uint32_t glass) {
 uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = false) {
   uint8_t* front = epd_hl_get_framebuffer(&g_hl);
   const uint32_t total = epdiyDriver().geometry().bufferSize * 4;
-  const uint32_t rowWords = epdiyDriver().geometry().widthBytes;
   uint32_t changed = 0;
   approx = false;
   g_grayOverInk = 0;
-  g_changedFirst = 0;
-  g_changedLast = -1;
   if (g_tuned) {
     // Level 15 - ink with the nibbles swapped is ~byte with the nibbles
     // swapped, four bytes at a time (upstream's bulk path).
@@ -339,7 +338,6 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
       const uint32_t next = ((word >> 4) & 0x0F0F0F0Fu) | ((word << 4) & 0xF0F0F0F0u);
       const uint32_t diff = frontWords[i] ^ next;
       if (diff) {
-        noteChangedRow(static_cast<int>(i / rowWords));
         g_grayOverInk += grayOverInk(next, frontWords[i]);
         for (uint32_t b = 0; b < 4; ++b) {
           if (!((diff >> (b * 8)) & 0xFF)) continue;
@@ -358,7 +356,6 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
     const uint8_t next = static_cast<uint8_t>(kInkLevel[left] | (kInkLevel[right] << 4));
     if (front[i] != next) {
       changed++;
-      noteChangedRow(static_cast<int>(i / 4 / rowWords));
       approx = approx || (left > 0 && left < 15) || (right > 0 && right < 15);
     }
     front[i] = next;
@@ -440,8 +437,6 @@ uint32_t mapGray16Quick(const uint8_t* levels, const bool inverted, const uint32
   uint32_t* front = reinterpret_cast<uint32_t*>(epd_hl_get_framebuffer(&g_hl));
   const uint32_t rowWords = epdiyDriver().geometry().widthBytes;
   uint32_t changed = 0;
-  g_changedFirst = 0;
-  g_changedLast = -1;
   for (uint32_t at = 0; at < rows * groups; ++at) {
     const uint32_t row = firstRow + at / groups;
     const uint32_t i = row * rowWords + firstGroup + at % groups;
@@ -455,15 +450,11 @@ uint32_t mapGray16Quick(const uint8_t* levels, const bool inverted, const uint32
     for (int shift = 0; shift < 32; shift += 4) {
       next |= static_cast<uint32_t>(quickLevel((glass >> shift) & 0x0F, (want >> shift) & 0x0F)) << shift;
     }
-    if (next != glass) noteChangedRow(static_cast<int>(row));
     for (uint32_t diff = next ^ glass; diff; diff >>= 8) changed += (diff & 0xFF) != 0;
     front[i] = next;
   }
   return changed;
 }
-
-// Rows driven beside the changed ones.
-constexpr int kRowMargin = 4;
 
 // How a frame reaches the glass.
 enum class Draw : uint8_t {
@@ -472,6 +463,7 @@ enum class Draw : uint8_t {
   Gc16Clean,    // every pixel to white with the full table, then every pixel from white
   Tuned,        // calibration table: changed pixels cleared to white, then driven to their level
   TunedDirect,  // the same without the clearing for grays over ink (buildDirectTable), in about half the time
+  TunedMenu,    // as TunedDirect, with the grays from paper pushed straight to their level as well
   TunedClean,   // one black/white clear cycle, then every pixel from white with the calibration table
   TunedCleanFromFront,  // one black/white clear cycle, then every pixel from white, except that a pixel
                         // turning white is cleared from its recorded level
@@ -508,7 +500,7 @@ bool planDraw(const RefreshMode mode, const uint32_t changed, const uint32_t tot
 // Small changes take no DU here: DU snaps grey to black or white until a later
 // whole-panel pass, so light greys go missing in the meantime, and its black is
 // deeper than the table's, which leaves visible patches.
-bool planGray16(const bool fast, const uint32_t changed, Draw& how) {
+bool planGray16(const bool fast, const uint32_t changed, Draw& how, const bool menu = false) {
   // With the calibration table a clean (not fast) image is drawn from a
   // cleared screen, so its levels are the table's own.
   how = g_tuned ? (fast ? Draw::Tuned : Draw::TunedClean) : (fast ? Draw::Gc16Reinforced : Draw::Gc16All);
@@ -532,7 +524,9 @@ bool planGray16(const bool fast, const uint32_t changed, Draw& how) {
     return false;  // already on the glass
   }
 #ifdef MY_WAVEFORM_HAS_TUNED
-  if (how == Draw::Tuned && directTableReady() &&
+  if (how == Draw::Tuned && menu && g_menuTable.phases.phases > 0) {
+    how = Draw::TunedMenu;
+  } else if (how == Draw::Tuned && g_directTable.phases.phases > 0 &&
       g_grayOverInk <= epdiyDriver().geometry().bufferSize / kGrayAreaDivisor) {
     how = Draw::TunedDirect;
   }
@@ -549,6 +543,8 @@ bool drawFront(Draw how, const bool grayApprox = false) {
   if (g_powerLock) xSemaphoreTake(g_powerLock, portMAX_DELAY);
   const int64_t startUs = esp_timer_get_time();
   if (g_powerOffTimer) esp_timer_stop(g_powerOffTimer);
+  // Again where the power-up ahead of the frame (powerUpNow) failed.
+  if (g_powered && !metalioplus::panelPowerGood()) powerOffLocked();
   if (!g_powered) {
     epd_poweron();
     g_powered = true;
@@ -557,7 +553,9 @@ bool drawFront(Draw how, const bool grayApprox = false) {
   if (!metalioplus::panelPowerGood()) {
     LOG_ERR(TAG, "panel power failed; frame not drawn");
     powerOffLocked();
-    g_resyncPending = true;
+    // Nothing was driven: the glass still shows the recorded frame, and the next one starts from that. Only a pass
+    // over every pixel stays owed.
+    if (how == Draw::Gc16All) g_resyncPending = true;
     if (clean) g_firstFrameAllPixels = true;
     g_glassMatchesFront = false;
     if (g_powerLock) xSemaphoreGive(g_powerLock);
@@ -575,31 +573,11 @@ bool drawFront(Draw how, const bool grayApprox = false) {
 #ifdef MY_WAVEFORM_HAS_TUNED
   if ((how == Draw::Tuned || how == Draw::TunedClean || how == Draw::TunedCleanFromFront) && my_waveform_tuned())
     waveform = my_waveform_tuned();
-  if (how == Draw::TunedDirect) waveform = directWaveform();
+  if (how == Draw::TunedDirect) waveform = directWaveform<g_directTable>();
+  if (how == Draw::TunedMenu) waveform = directWaveform<g_menuTable>();
 #endif
   if (how == Draw::Quick) waveform = quickWaveform();
   epd_hl_waveform(&g_hl, waveform);
-  // Rows without a change are neither driven nor scanned. A phase of fewer rows
-  // is paced to that of a whole frame, for which the tables are made.
-  static int wholePhaseUs = 20400;  // measured by every whole frame below
-  const int panelRows = epdiyDriver().geometry().height;
-  const int firstRow = std::max(0, g_changedFirst - kRowMargin);
-  const int rows = std::min(panelRows, g_changedLast + 1 + kRowMargin) - firstRow;
-  const bool someRows = (how == Draw::Tuned || how == Draw::TunedDirect || how == Draw::Quick) &&
-                        g_glassMatchesFront && g_changedFirst <= g_changedLast && rows < panelRows;
-  const auto update = [&](const EpdDrawMode mode) -> enum EpdDrawError {
-    if (someRows) {
-      epd_set_min_phase_us(wholePhaseUs);
-      const enum EpdDrawError err = epd_hl_update_rows(&g_hl, mode, temperature, firstRow, rows);
-      epd_set_min_phase_us(0);
-      return err;
-    }
-    const enum EpdDrawError err = epd_hl_update_screen_full(&g_hl, mode, temperature);
-    int average = 0, shortest = 0, longest = 0;
-    epd_lcd_get_timing(&average, &shortest, &longest);
-    if (err == EPD_DRAW_SUCCESS && average > 0) wholePhaseUs = std::min(average, 25000);
-    return err;
-  };
   // Drive every pixel to white with the full GC16 table, keeping the frame.
   const auto whitePass = [&]() -> enum EpdDrawError {
     const uint32_t n = static_cast<uint32_t>(epd_width()) * epd_height() / 2;
@@ -618,7 +596,8 @@ bool drawFront(Draw how, const bool grayApprox = false) {
     switch (how) {
       case Draw::Tuned:
       case Draw::TunedDirect:
-        return update(MODE_GC16);
+      case Draw::TunedMenu:
+        return epd_hl_update_screen_full(&g_hl, MODE_GC16, temperature);
       case Draw::TunedClean: {
         // The frame from before the boot (the sleep cover) showed through a
         // clear cycle alone (Metalio E-Ink4-Plus, 12/2026), so it gets the
@@ -652,7 +631,7 @@ bool drawFront(Draw how, const bool grayApprox = false) {
         // that did not change: each scanned frame darkens undriven white a
         // little, most along the panel's edges, and the changed-pixels update
         // left that to build up (measured on the Metalio E-Ink4-Plus, 12/2026).
-        return update(MODE_DU);
+        return epd_hl_update_screen_full(&g_hl, MODE_DU, temperature);
       case Draw::Gc16Reinforced:
         // Only the trimmed table has gentle diagonals; retain differential fallback on allocation failure.
         return fast ? epd_hl_update_screen_full(&g_hl, MODE_GC16, temperature)
@@ -677,7 +656,7 @@ bool drawFront(Draw how, const bool grayApprox = false) {
     // it again drives the same pixels from their recorded level to the target.
     LOG_ERR(TAG, "line stream fault; redrawing frame");
     err = run();
-    // Still failing: drive every pixel on the next frame.
+    // Still failing: pixels are left half driven. Drive every one on the next frame.
     if (err != EPD_DRAW_SUCCESS) {
       g_resyncPending = true;
       if (clean) g_firstFrameAllPixels = true;
@@ -688,15 +667,15 @@ bool drawFront(Draw how, const bool grayApprox = false) {
   if (err == EPD_DRAW_FAILED_ALLOC && clean) g_firstFrameAllPixels = true;
   // The rails drop kPowerHoldUs after the last frame (see kPowerHoldUs).
   if (!g_powerOffTimer || esp_timer_start_once(g_powerOffTimer, kPowerHoldUs) != ESP_OK) powerOffLocked();
-  static const char* const kDrawNames[] = {"GC16 reinforced", "GC16 all", "GC16 clean", "tuned", "tuned direct", "tuned clean",
+  static const char* const kDrawNames[] = {"GC16 reinforced", "GC16 all", "GC16 clean", "tuned", "tuned direct", "tuned menu", "tuned clean",
                                            "tuned clean from front", "DU", "quick"};
   const int64_t endUs = esp_timer_get_time();
   const char* waveName = how == Draw::Du || how == Draw::Quick ? "short" : how == Draw::Gc16Reinforced && fast ? "trimmed" : "full";
-  LOG_INF(TAG, "%s frame: %lld ms (power on %lld, waveform %lld) waveform=%s rows=%d skipped=%d+%d result=0x%x",
+  LOG_INF(TAG, "%s frame: %lld ms (power on %lld, waveform %lld) waveform=%s skipped=%d+%d result=0x%x",
           kDrawNames[static_cast<uint8_t>(how)],
           static_cast<long long>((endUs - startUs) / 1000),
           static_cast<long long>((poweredUs - startUs) / 1000), static_cast<long long>((drawnUs - poweredUs) / 1000),
-          waveName, someRows ? rows : panelRows, epd_last_leading_skip(), epd_last_trailing_skip(),
+          waveName, epd_last_leading_skip(), epd_last_trailing_skip(),
           static_cast<unsigned>(err));
   g_glassMatchesFront = err == EPD_DRAW_SUCCESS;
   // A Du frame that snapped grey targets to their nearest tone left the
@@ -1032,7 +1011,8 @@ bool EpdiyDriver::setGray16Levels(EpdBus& bus, const uint8_t (*paths)[3]) {
   for (int ink = 0; ink < 16; ++ink) levels[15 - ink] = {paths[ink][0], paths[ink][1], paths[ink][2]};
   if (my_waveform_tuned_set(levels) == 0) return false;
   pullBlackToGray(levels);
-  buildDirectTable();
+  buildDirectTable(g_directTable, false);
+  buildDirectTable(g_menuTable, true);
   memcpy(g_tunedPaths, paths, sizeof(g_tunedPaths));
   g_tuned = true;
   return true;
@@ -1078,6 +1058,18 @@ bool EpdiyDriver::displayGray16Image(EpdBus& bus, const uint8_t* levels, bool tu
   // gray image the glass already shows exactly or as an accepted approximation.
   const bool shown = drawFront(how, duApprox);
   return shown && (g_glassMatchesFront || duApprox);
+}
+
+bool EpdiyDriver::displayGray16Menu(EpdBus& bus, const uint8_t* levels, bool inverted) {
+  (void)bus;
+  waitPass();
+  if (!g_started || !levels) return false;
+  bool approx = false;
+  const uint32_t changed = mapGray16Image(levels, approx, inverted);
+  g_basePending = false;  // the image replaces any staged grayscale base
+  Draw how;
+  if (!planGray16(/*fast=*/true, changed, how, /*menu=*/true)) return true;
+  return drawFront(how);
 }
 
 bool EpdiyDriver::displayGray16ImageStart(EpdBus& bus, const uint8_t* levels, bool turnOff, bool fast, bool* consumed) {

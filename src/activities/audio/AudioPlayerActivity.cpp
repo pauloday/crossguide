@@ -392,14 +392,12 @@ void AudioPlayerActivity::drawChoices(const audio::NowPlaying& np, const Rect& b
   items[count++] = {Choice::Output, &icon_k_headphones, "", false};
 
   // A row of cells from edge to edge, as the bar of the audio home.
-  const int line = std::max(1, designToLogical(renderer, 1));
-  kaftGrayFill(renderer, band.x, band.y, band.width, line, KaftShade::INTERACTION_BORDER);
   for (Rect& r : hits_.choice) r = Rect{0, 0, 0, 0};
   for (int i = 0; i < count; ++i) {
     const int x = band.width * i / count;
-    const Rect rc{band.x + x, band.y + line, band.width * (i + 1) / count - x, band.height - line};
+    const Rect rc{band.x + x, band.y, band.width * (i + 1) / count - x, band.height};
     kaftCell(renderer, rc, items[i].on);
-    kaftReaderSegmentLabel(renderer, rc, items[i].label, items[i].on, items[i].art);
+    kaftReaderSegmentLabel(renderer, rc, items[i].label, items[i].art);
     hits_.choice[i] = rc;
     hits_.what[i] = items[i].what;
     inputfeedback::target(renderer, hits_.choice[i]);

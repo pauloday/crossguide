@@ -19,7 +19,7 @@ void kaftReaderPaper(const GfxRenderer& r, const Rect& rc);
 // Tile: 24 px icon, label (Medium 14).
 // `enabled` false draws the icon and label in the tertiary gray (a tile that does nothing now).
 void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* icon, const char* label, bool enabled = true);
-// The same content in a cell of a grid (kaftCell). `on` is a switch that is on: paper ink on black.
+// The same content in a cell of a grid (kaftCell). `on` is a switch that is on: a light gray.
 void kaftMenuCell(const GfxRenderer& r, const Rect& rc, const MaskArt* icon, const char* label, bool on = false);
 
 // Sub-sheet header: back chevron button on the left, title (SemiBold 18), divider.
@@ -91,7 +91,7 @@ Rect kaftReaderCompactPagerRect(const GfxRenderer& r, const Rect& header, const 
 void kaftReaderSegment(const GfxRenderer& r, const Rect& rc, const char* label, bool selected, bool first, bool last,
                        const MaskArt* art = nullptr);
 // Its text or icon alone, for a cell that draws its own background.
-void kaftReaderSegmentLabel(const GfxRenderer& r, const Rect& rc, const char* label, bool selected, const MaskArt* art);
+void kaftReaderSegmentLabel(const GfxRenderer& r, const Rect& rc, const char* label, const MaskArt* art);
 
 // Centred secondary text (Medium 15) in `rc`.
 void kaftReaderCaption(const GfxRenderer& r, const Rect& rc, const char* text);

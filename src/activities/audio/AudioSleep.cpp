@@ -61,8 +61,7 @@ std::atomic<bool> fastRefresh{false};
 audioart::Maker covers;
 SleepFace shown;
 bool shownArt = false;
-bool keepsPage = false;  // the screen that was open stays, under a header with the title of the sound
-bool keptFullPage = false;
+bool keepsPage = false;  // the screen that was open stays, over a line with the title of the sound
 
 SleepFace faceOf(const audio::NowPlaying& np) {
   SleepFace f;
@@ -96,15 +95,13 @@ class AudioSleepActivity final : public Activity {
     return np.title;
   }
 
-  bool fillsScreen() const override { return keptFullPage; }
-
   void render(RenderLock&&) override {
     if (keepsPage) {
       audio::NowPlaying np;
       audio::Player::get().snapshot(np);
       shown = faceOf(np);
       shownArt = true;  // no picture to wait for
-      sleeppage::show(renderer, np.title, keptFullPage, sleeppage::State::Asleep);
+      sleeppage::show(renderer, np.title, sleeppage::State::Asleep);
       display.controllerIdle();
       return;
     }
@@ -309,7 +306,6 @@ void enter(const bool fromTimeout) {
     g.orientation = renderer.getOrientation();
   }
   keepsPage = sleeppage::wanted(fromTimeout);
-  keptFullPage = activityManager.fillsScreen();
   activityManager.keepScreens();
   // The screen that was open goes (it saves as on any exit); the now-playing one holds its place.
   activityManager.replaceActivity(std::move(screen));
