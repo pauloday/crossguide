@@ -22,6 +22,7 @@
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
 #include "components/StatusLine.h"
+#include "xray/XRayFile.h"
 
 class EpubReaderActivity final : public ReaderActivity {
 #ifdef BOARD_HAS_PSRAM
@@ -296,6 +297,15 @@ class EpubReaderActivity final : public ReaderActivity {
                           ClipSelectionActivity::Mode mode = ClipSelectionActivity::Mode::Clip);
   int clippingAtPoint(const Page& page, int x, int y) const;
   void openClippings();
+  // The book's X-Ray file: its path (empty: none), and what it holds once it was needed.
+  std::string xrayPath;
+  std::shared_ptr<xray::XRayFile> xrayFile;
+  bool loadXRay();  // false: shows that the file cannot be read
+  xray::Position xrayPosition() const;
+  void openXRay();
+  // The entry, or the entries, a text on the page names. False: none.
+  bool openXRayFor(const std::string& text);
+  void showNote(StrId message);
   // The word again whose definition was open. It is in the vocabulary already.
   void reopenLookup(const std::string& text);
   void applyProgressChange(const ProgressChangeResult& progress);
