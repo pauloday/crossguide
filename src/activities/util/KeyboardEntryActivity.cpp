@@ -15,6 +15,7 @@
 #include "UiFontIds.h"
 #include "activities/ActivityManager.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -158,8 +159,13 @@ const fui::KeyboardKey KAFT_LOWER_R1[] = {KC("q", 'q'), KC("w", 'w'), KC("e", 'e
 const fui::KeyboardKey KAFT_LOWER_R2[] = {KC("a", 'a'), KC("s", 's'), KC("d", 'd'), KC("f", 'f'), KC("g", 'g'),
                                           KC("h", 'h'), KC("j", 'j'), KC("k", 'k'), KC("l", 'l')};
 const fui::KeyboardKey KAFT_LOWER_R3[] = {KCTL(nullptr, fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                          KC("z", 'z'), KC("x", 'x'), KC("c", 'c'), KC("v", 'v'), KC("b", 'b'),
-                                          KC("n", 'n'), KC("m", 'm'),
+                                          KC("z", 'z'),
+                                          KC("x", 'x'),
+                                          KC("c", 'c'),
+                                          KC("v", 'v'),
+                                          KC("b", 'b'),
+                                          KC("n", 'n'),
+                                          KC("m", 'm'),
                                           KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
 const fui::KeyboardKey KAFT_CAPS_R1[] = {KC("Q", 'Q'), KC("W", 'W'), KC("E", 'E'), KC("R", 'R'), KC("T", 'T'),
@@ -167,8 +173,13 @@ const fui::KeyboardKey KAFT_CAPS_R1[] = {KC("Q", 'Q'), KC("W", 'W'), KC("E", 'E'
 const fui::KeyboardKey KAFT_CAPS_R2[] = {KC("A", 'A'), KC("S", 'S'), KC("D", 'D'), KC("F", 'F'), KC("G", 'G'),
                                          KC("H", 'H'), KC("J", 'J'), KC("K", 'K'), KC("L", 'L')};
 const fui::KeyboardKey KAFT_CAPS_R3[] = {KCTL(nullptr, fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                         KC("Z", 'Z'), KC("X", 'X'), KC("C", 'C'), KC("V", 'V'), KC("B", 'B'),
-                                         KC("N", 'N'), KC("M", 'M'),
+                                         KC("Z", 'Z'),
+                                         KC("X", 'X'),
+                                         KC("C", 'C'),
+                                         KC("V", 'V'),
+                                         KC("B", 'B'),
+                                         KC("N", 'N'),
+                                         KC("M", 'M'),
                                          KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
 const fui::KeyboardKey KAFT_SYM1_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'), KC("4", '4'), KC("5", '5'),
@@ -176,8 +187,13 @@ const fui::KeyboardKey KAFT_SYM1_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'
 const fui::KeyboardKey KAFT_SYM1_R2[] = {KC("@", '@'), KC("#", '#'), KC("$", '$'), KC("%", '%'), KC("&", '&'),
                                          KC("*", '*'), KC("-", '-'), KC("+", '+'), KC("=", '=')};
 const fui::KeyboardKey KAFT_SYM1_R3[] = {KCTL("#+=", fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                         KC(".", '.'), KC("_", '_'), KC("/", '/'), KC(":", ':'), KC("!", '!'),
-                                         KC("?", '?'), KC("~", '~'),
+                                         KC(".", '.'),
+                                         KC("_", '_'),
+                                         KC("/", '/'),
+                                         KC(":", ':'),
+                                         KC("!", '!'),
+                                         KC("?", '?'),
+                                         KC("~", '~'),
                                          KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
 const fui::KeyboardKey KAFT_SYM2_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'), KC("4", '4'), KC("5", '5'),
@@ -185,8 +201,13 @@ const fui::KeyboardKey KAFT_SYM2_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'
 const fui::KeyboardKey KAFT_SYM2_R2[] = {KC("(", '('), KC(")", ')'), KC("[", '['), KC("]", ']'), KC("{", '{'),
                                          KC("}", '}'), KC("<", '<'), KC(">", '>'), KC("/", '/')};
 const fui::KeyboardKey KAFT_SYM2_R3[] = {KCTL("#+=", fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                         KC(",", ','), KC("‘", 0x2018), KC("“", 0x201C), KC("`", '`'),
-                                         KC("^", '^'), KC(";", ';'), KC("|", '|'),
+                                         KC(",", ','),
+                                         KC("‘", 0x2018),
+                                         KC("“", 0x201C),
+                                         KC("`", '`'),
+                                         KC("^", '^'),
+                                         KC(";", ';'),
+                                         KC("|", '|'),
                                          KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
 const fui::KeyboardKey KAFT_BOTTOM[] = {KCTL("123", fui::KeyKind::Mode, fui::QWERTY_KEY_MODE, 4),
@@ -218,10 +239,17 @@ struct AccentSet {
   const char* upper;
 };
 const AccentSet KAFT_ACCENTS[] = {
-    {'a', "àáâäæãåā", "ÀÁÂÄÆÃÅĀ"}, {'c', "çćč", "ÇĆČ"},       {'e', "éèêëēęėě", "ÉÈÊËĒĘĖĚ"},
-    {'i', "îïíīįì", "ÎÏÍĪĮÌ"},     {'l', "ł", "Ł"},           {'n', "ñń", "ÑŃ"},
-    {'o', "ôöòóœøōõ", "ÔÖÒÓŒØŌÕ"},  {'s', "ßśš", "ŚŠ"},         {'u', "ûüùúū", "ÛÜÙÚŪ"},
-    {'y', "ÿý", "ŸÝ"},              {'z', "žźż", "ŽŹŻ"},
+    {'a', "àáâäæãåā", "ÀÁÂÄÆÃÅĀ"},
+    {'c', "çćč", "ÇĆČ"},
+    {'e', "éèêëēęėě", "ÉÈÊËĒĘĖĚ"},
+    {'i', "îïíīįì", "ÎÏÍĪĮÌ"},
+    {'l', "ł", "Ł"},
+    {'n', "ñń", "ÑŃ"},
+    {'o', "ôöòóœøōõ", "ÔÖÒÓŒØŌÕ"},
+    {'s', "ßśš", "ŚŠ"},
+    {'u', "ûüùúū", "ÛÜÙÚŪ"},
+    {'y', "ÿý", "ŸÝ"},
+    {'z', "žźż", "ŽŹŻ"},
 };
 
 // Variant text for a letter key, or nullptr. Capital keys get the capital set.
@@ -532,14 +560,9 @@ bool KeyboardEntryActivity::openAccent(const int16_t value) {
     const size_t len = std::min<size_t>(static_cast<size_t>(p - start), sizeof(accentText[0]) - 1);
     memcpy(text, start, len);
     text[len] = '\0';
-    accentKeys[accentCount] = fui::KeyboardKey{text,
-                                               text,
-                                               fui::KeyKind::Normal,
-                                               fui::StateNormal,
-                                               static_cast<int16_t>(ACCENT_VALUE_BASE + accentCount),
-                                               2,
-                                               true,
-                                               nullptr};
+    accentKeys[accentCount] = fui::KeyboardKey{
+        text, text,   fui::KeyKind::Normal, fui::StateNormal, static_cast<int16_t>(ACCENT_VALUE_BASE + accentCount), 2,
+        true, nullptr};
     ++accentCount;
   }
   // Centred on the same 20-column grid as the keyboard above it.
@@ -838,13 +861,13 @@ std::string KeyboardEntryActivity::displayTextForCurrentState() const {
 
 namespace {
 // Figma "Rename file", in design px.
-constexpr int KAFT_FIELD_TOP = 32;     // below the header
-constexpr int KAFT_FIELD_SIDE = 32;    // from the screen edge
+constexpr int KAFT_FIELD_TOP = 32;   // below the header
+constexpr int KAFT_FIELD_SIDE = 32;  // from the screen edge
 constexpr int KAFT_FIELD_HEIGHT = 48;
-constexpr int KAFT_FIELD_INSET = 14;   // box edge to text
-constexpr int KAFT_TEXT_GAP = 8;       // text to clear button or password toggle
+constexpr int KAFT_FIELD_INSET = 14;  // box edge to text
+constexpr int KAFT_TEXT_GAP = 8;      // text to clear button or password toggle
 constexpr int KAFT_CLEAR_BOX = 40;
-constexpr int KAFT_CLEAR_PAD = 4;      // clear button from the box's right and top
+constexpr int KAFT_CLEAR_PAD = 4;  // clear button from the box's right and top
 constexpr int KAFT_CARET_HEIGHT = 28;
 constexpr int KAFT_HINT_BAND = 50;
 
@@ -1045,8 +1068,7 @@ void KeyboardEntryActivity::drawKaftField(std::string& displayText) {
     memcpy(cursorChar, text.data() + cursor, n);
     memcpy(displayCursorChar, displayText.data() + cursor, n);
   }
-  const int cursorCharWidth =
-      std::max(6, cursorBytes > 0 ? renderer.getTextWidth(font, cursorChar, style) : 0);
+  const int cursorCharWidth = std::max(6, cursorBytes > 0 ? renderer.getTextWidth(font, cursorChar, style) : 0);
 
   // Caret x: advance of the text before it (from the right edge for right-to-left lines).
   const int beforeWidth =
@@ -1099,14 +1121,15 @@ void KeyboardEntryActivity::drawKaftField(std::string& displayText) {
     int y = g.box.y + g.box.height + designToLogical(renderer, 16);
     if (isPassword && togglePos) {
       renderer.drawCenteredText(
-          SMALL_FONT_ID, y, passwordVisible ? tr(STR_KB_HINT_TOGGLE_HIDE_PASSWORD) : tr(STR_KB_HINT_TOGGLE_SHOW_PASSWORD),
-          true);
+          SMALL_FONT_ID, y,
+          passwordVisible ? tr(STR_KB_HINT_TOGGLE_HIDE_PASSWORD) : tr(STR_KB_HINT_TOGGLE_SHOW_PASSWORD), true);
       renderer.drawCenteredText(SMALL_FONT_ID, y + hintLh, tr(STR_KB_HINT_RETURN_CURSOR), true);
     } else {
       renderer.drawCenteredText(SMALL_FONT_ID, y, tr(STR_KB_HINT_MOVE_CURSOR), true);
       if (isPassword) {
         renderer.drawCenteredText(SMALL_FONT_ID, y + hintLh,
-                                  passwordVisible ? tr(STR_KB_HINT_HIDE_PASSWORD) : tr(STR_KB_HINT_SHOW_PASSWORD), true);
+                                  passwordVisible ? tr(STR_KB_HINT_HIDE_PASSWORD) : tr(STR_KB_HINT_SHOW_PASSWORD),
+                                  true);
       }
     }
   }
@@ -1276,7 +1299,11 @@ void KeyboardEntryActivity::typeOnLanding(const int x, const int y) {
     const fui::Rect& r = hits[i].rect;
     if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) key = &hits[i];
   }
-  if (!key || fui::hasState(key->state, fui::StateDisabled) || !actsOnLanding(key->value)) return;
+  if (!key || fui::hasState(key->state, fui::StateDisabled)) return;
+  if (!actsOnLanding(key->value)) {
+    inputfeedback::show(renderer, Rect{key->rect.x, key->rect.y, key->rect.width, key->rect.height});
+    return;
+  }
 
   const int16_t value = keyInCurrentLayout(key->value);
   const size_t lengthBefore = text.length();
@@ -1777,7 +1804,8 @@ void KeyboardEntryActivity::render(RenderLock&&) {
           int kernOffset = 0;
           if (cursorCharBytes > 0) {
             std::string beforeAndCursor = beforeCursor + displayCursorChar;
-            throughCursorWidth = renderer.getTextAdvanceX(UI_12_FONT_ID, beforeAndCursor.c_str(), EpdFontFamily::REGULAR);
+            throughCursorWidth =
+                renderer.getTextAdvanceX(UI_12_FONT_ID, beforeAndCursor.c_str(), EpdFontFamily::REGULAR);
             int charAdvance = renderer.getTextAdvanceX(UI_12_FONT_ID, displayCursorChar, EpdFontFamily::REGULAR);
             kernOffset = throughCursorWidth - beforeWidth - charAdvance;
           }
@@ -2034,9 +2062,8 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     props.inputMask = static_cast<uint16_t>(fui::InputTouch | fui::InputLongPress);
     props.selectedIndex = (cursorMode || mappedInput.hasTouch()) ? -1 : static_cast<int16_t>(selectedLogicalIndex());
     // The 12-column Arabic rows need the smaller font for wide isolated letters.
-    props.labelText.font = layoutId == fui::KeyboardLayoutId::ArabicAr && !symbols
-                               ? fui::GfxRendererTarget::FONT_SMALL
-                               : fui::GfxRendererTarget::FONT_BODY;
+    props.labelText.font = layoutId == fui::KeyboardLayoutId::ArabicAr && !symbols ? fui::GfxRendererTarget::FONT_SMALL
+                                                                                   : fui::GfxRendererTarget::FONT_BODY;
     props.altText.font = fui::GfxRendererTarget::FONT_SMALL;
     props.gap = props.rowGap = static_cast<int16_t>(keyboardGap(metrics));
     if (urlPanel) props.uniformKeyWidth = false;  // Shortcut rows stretch independently.

@@ -134,14 +134,31 @@ TEST(FeedbackState, NoSequenceLeavesTheScreenStuck) {
     };
     for (int i = 0, rest = code; i < LENGTH; ++i, rest /= STEPS) {
       switch (rest % STEPS) {
-        case 0: state.beginPass(true); break;
-        case 1: state.beginPass(false); break;
-        case 2: last = press(state); gray = true; break;
-        case 3: if (state.finish(last)) asked = true; break;
-        case 4: job = state.hold(); break;
-        case 5: if (state.complete(job)) asked = true; break;
-        case 6: draw(); break;
-        case 7: if (state.endPass()) asked = true; break;
+        case 0:
+          state.beginPass(true);
+          break;
+        case 1:
+          state.beginPass(false);
+          break;
+        case 2:
+          last = press(state);
+          gray = true;
+          break;
+        case 3:
+          if (state.finish(last)) asked = true;
+          break;
+        case 4:
+          job = state.hold();
+          break;
+        case 5:
+          if (state.complete(job)) asked = true;
+          break;
+        case 6:
+          draw();
+          break;
+        case 7:
+          if (state.endPass()) asked = true;
+          break;
       }
     }
     if (state.held()) asked |= state.complete(state.current());

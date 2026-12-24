@@ -19,6 +19,7 @@
 #include "MappedInputManager.h"
 #include "UiFontIds.h"
 #include "audio/ListenRules.h"
+#include "components/InputFeedback.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
 #include "components/themes/kaft/KaftReaderMenu.h"
@@ -341,6 +342,7 @@ void AudioPlayerActivity::drawTransport(const audio::NowPlaying& np, const int y
   for (int i = 0; i < count; ++i) {
     const Rect hit{left + i * cell, y, cell, height};
     hits_.button[slots[i].button] = hit;
+    inputfeedback::target(renderer, hit);
     const bool main = slots[i].button == PLAY;
     if (main) {
       const int size = d(PLAY_SIZE);
@@ -403,6 +405,7 @@ void AudioPlayerActivity::drawChoices(const audio::NowPlaying& np, const Rect& b
     // Taps reach the band's edges.
     hits_.choice[i] = Rect{rc.x, band.y, rc.width + gap, band.height};
     hits_.what[i] = items[i].what;
+    inputfeedback::target(renderer, hits_.choice[i]);
   }
 }
 
@@ -497,6 +500,8 @@ void AudioPlayerActivity::render(RenderLock&&) {
   char volume[32];
   snprintf(volume, sizeof(volume), tr(STR_AUDIO_VOLUME_PERCENT_FORMAT), np.volume);
   kaftReaderSliderRects(renderer, slider, hits_.minus, hits_.track, hits_.plus);
+  inputfeedback::target(renderer, hits_.minus);
+  inputfeedback::target(renderer, hits_.plus);
   kaftReaderSlider(renderer, slider, "", volume, np.volume * 10, false);
   drawChoices(np, band);
 

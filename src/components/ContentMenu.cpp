@@ -202,7 +202,7 @@ ContentMenu::Choice ContentMenu::handleInput(Activity& host, MappedInputManager&
   }
   if (id == 0) {
     if (routed.routed) {
-      choice.handled = false;
+      choice.handled = routed.invalidated;
       return choice;
     }
     const bool next = input.wasReleased(B::NavNext);

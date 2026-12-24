@@ -2,9 +2,8 @@ cmake_minimum_required(VERSION 3.22)
 project(crossguide_simulator C CXX)
 
 # Builds the firmware and the desktop simulator's stand-in hardware as one
-# Android library. Mirrors [env:simulator_metalio_eink4_plus] in
-# platformio.simulator.ini: when flags or excluded files change there, change
-# them here too.
+# Android library. Repeats the feature flags of platformio.ini: when
+# they change there, change them here too.
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS ON)

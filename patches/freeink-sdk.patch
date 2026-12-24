@@ -1,56 +1,13 @@
-diff --git a/docs/metalio-eink4-plus-support.md b/docs/metalio-eink4-plus-support.md
-index 11fd0bfb..346da0bc 100644
---- a/docs/metalio-eink4-plus-support.md
-+++ b/docs/metalio-eink4-plus-support.md
-@@ -35,8 +35,17 @@ Serial/JTAG, so no PHY handoff is needed: while the drive is up, GPIO36 (the
- ANA_SW analog switch) is driven low to route the USB-C port to the OTG PHY, and
- high again afterwards, as the vendor does.
- 
--Not supported yet: the BH1098G Bluetooth audio module (speaker and microphone),
--the 4G modem and the camera connector. The charger is left as the hardware
-+The microphone sits behind the BH1098G Bluetooth audio module and records
-+through the Microphone library (16 kHz mono). Its pins and mode commands follow
-+the vendor source. The module takes 1.7 s or more to select its mode, once after
-+a start; `Microphone::prepare()` does that ahead of time.
-+
-+The speaker (NS4150 amplifier, enabled by expander P0.4) hangs on the same module
-+and I2S bus. AudioManager does not drive it on this board: `MetalioAudio.h` opens
-+the bus (`openAudio()`) and switches the amplifier (`setAudioAmplifier()`), 16 kHz
-+stereo in 32-bit slots. It has not been tried on a device.
-+
-+Not supported yet: the 4G modem and the camera connector. The charger is left as the hardware
- configures it.
- 
- ## Pins
-@@ -114,6 +123,7 @@ libs/display/epdiy`.
- | Fast | DU: changed pixels driven to black or white, and white that stays white topped up on every frame (each scanned frame darkens undriven white a little, most along the panel's edges); a change over a quarter of the screen runs GC16 on the changed pixels, because DU leaves a ghost |
- | Grayscale overlay | Two extra grey levels (EPDiy levels 3 and 5) written into the front buffer, drawn with GC16 on the changed pixels |
- | 16-level image | `displayGray16Image()`: GC16 (or the calibration table) on every pixel, or on the changed pixels when `fast`; never DU, whatever the size of the change |
-+| Typing | `displayGray16Quick()`: 10 phases; changed pixels driven to black or white, greys that did not change left alone. The next 16-level image draws the real greys. Not yet checked on glass |
- 
- Windowed 16-level refreshes (`displayGray16ImageWindowAsync()`) scan only the
- window's rows and never escalate to GC16 by change fraction. With a
-@@ -133,8 +143,9 @@ frame can skip panel power when the glass already shows the exact target. The TP
- rails are held for 1 s after every frame, so passes in quick succession (typing,
- list scrolling) skip the ~85 ms power-up, and a mutex keeps a frame in progress
- from being cut off when the hold lapses (measured 261 ms cold DU pass, 174-188 ms
--with the rails held, and typing on it validated on glass with no ghosting
--reported by the device owner). Consumers should request Half when leaving
-+with the rails held, and typing on that DU pass validated on glass with no
-+ghosting reported by the device owner). `powerUpSoon()` raises the rails in the
-+background when a finger lands. Consumers should request Half when leaving
- grey content (a book page): a changed-pixels update left a ghost of the book in
- Home's grey areas. CrossPoint also requests this clean pass when returning
- to Home from Settings. After a DU approximation, clearing to white and then
 diff --git a/libs/display/FreeInkDisplay/include/FreeInkDisplay.h b/libs/display/FreeInkDisplay/include/FreeInkDisplay.h
-index dcd1ab3a..a3c075a6 100644
+index dcd1ab3a..eb3dc507 100644
 --- a/libs/display/FreeInkDisplay/include/FreeInkDisplay.h
 +++ b/libs/display/FreeInkDisplay/include/FreeInkDisplay.h
-@@ -118,6 +118,12 @@ class FreeInkDisplay {
+@@ -118,6 +118,13 @@ class FreeInkDisplay {
    // consume the image before returning need no framebuffer-intact window, so
    // the caller may rebuild the image buffer immediately.
    bool displayGray16ImageAsync(const uint8_t* levels, bool turnOffScreen = true, bool fast = false);
-+  // For typing: changed pixels go straight to black or white in a few frames;
++  // For typing and presses: changed pixels go straight to black, white or, from
++  // white, the gray of a pressed control (ink 5) in a few frames;
 +  // the next displayGray16Image() draws their real levels. False when the
 +  // panel cannot do it now; nothing was drawn.
 +  bool displayGray16Quick(const uint8_t* levels);
@@ -59,7 +16,7 @@ index dcd1ab3a..a3c075a6 100644
    // Calibration hooks: three numbers per level (0 = white .. 15 = darkest),
    // 16 rows, whose meaning is the panel driver's. setGray16Levels(nullptr)
    // returns to the built-in levels; getGray16Levels() reads the ones in use,
-@@ -338,6 +344,8 @@ class FreeInkDisplay {
+@@ -338,6 +345,8 @@ class FreeInkDisplay {
    // The glass shows this B/W frame, e.g. an image left on the panel before a
    // reboot (see PanelDriver::setGlassFrame).
    void setGlassFrame(const uint8_t* bwBuffer);
@@ -112,7 +69,7 @@ index f125bdb5..17a1ed79 100644
  
  void FreeInkDisplay::beginDisplayWork() {
 diff --git a/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.cpp b/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.cpp
-index ff1bdd3b..f918f8a6 100644
+index ff1bdd3b..67e54b66 100644
 --- a/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.cpp
 +++ b/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.cpp
 @@ -66,7 +66,8 @@ RefreshMode g_baseMode = RefreshMode::Fast;
@@ -125,7 +82,7 @@ index ff1bdd3b..f918f8a6 100644
  constexpr uint64_t kPowerHoldUs = 1000 * 1000;
  bool g_powered = false;
  esp_timer_handle_t g_powerOffTimer = nullptr;
-@@ -263,6 +264,74 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
+@@ -263,6 +264,95 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
    return changed;
  }
  
@@ -134,6 +91,14 @@ index ff1bdd3b..f918f8a6 100644
 +// a ghost of what was there. No flat gray of a keyboard screen has this level.
 +constexpr uint8_t kQuickWhite = 13;
 +constexpr int kQuickPhases = 10;
++// The one gray a quick frame can draw: the shade of a pressed control, on paper
++// (ink 5) and in night mode on black (ink 10). Drawn as the calibration table
++// draws it, when those pushes fit in the quick frame's phases.
++constexpr uint8_t kQuickLight = 10;
++constexpr uint8_t kQuickDark = 5;
++bool g_quickLightFits = false;
++bool g_quickDarkFits = false;
++bool g_quickBuilt = false;  // cleared when the calibration table changes
 +uint8_t g_quickLuts[kQuickPhases][16][4];
 +const EpdWaveform* quickWaveform() {
 +  static const EpdWaveformPhases phases = {
@@ -147,9 +112,9 @@ index ff1bdd3b..f918f8a6 100644
 +                                       .num_temp_ranges = 1,
 +                                       .mode_data = const_cast<const EpdWaveformMode**>(modes),
 +                                       .temp_intervals = &interval};
-+  static bool built = false;
-+  if (!built) {
-+    built = true;
++  if (!g_quickBuilt) {
++    g_quickBuilt = true;
++    memset(g_quickLuts, 0, sizeof(g_quickLuts));
 +    const auto push = [](int phase, int to, int from, uint8_t action) {
 +      g_quickLuts[phase][to][from / 4] |= static_cast<uint8_t>(action << (6 - 2 * (from % 4)));
 +    };
@@ -162,14 +127,27 @@ index ff1bdd3b..f918f8a6 100644
 +      for (int f = 0; f < 8 && from != kQuickWhite; ++f) push(f, kQuickWhite, from, kWhitePush);
 +    }
 +    for (int f = 0; f < 2; ++f) push(f, 15, 15, kWhitePush);  // white that stays, as MY_SHORT_DU_WHITE_TOP_UP
++    const uint8_t* light = g_tunedPaths[15 - kQuickLight];
++    const uint8_t* dark = g_tunedPaths[15 - kQuickDark];
++    g_quickLightFits = light[0] > 0 && light[0] + light[1] <= kQuickPhases;
++    if (g_quickLightFits) {
++      for (const int from : {static_cast<int>(kQuickWhite), 15}) {
++        for (int f = 0; f < light[0] + light[1]; ++f) push(f, kQuickLight, from, f < light[0] ? kBlackPush : kWhitePush);
++      }
++    }
++    // Black needs only the gray's pull (see pullBlackToGray).
++    g_quickDarkFits = dark[1] > 0 && dark[1] <= kQuickPhases && dark[0] >= g_tunedPaths[15][0];
++    for (int f = 0; g_quickDarkFits && f < dark[1]; ++f) push(f, kQuickDark, 0, kWhitePush);
 +  }
 +  return &waveform;
 +}
 +
 +// The level a pixel holds after a quick frame, from the one on the glass and
 +// the one asked for.
-+constexpr uint8_t quickLevel(const uint8_t glass, const uint8_t want) {
++uint8_t quickLevel(const uint8_t glass, const uint8_t want) {
 +  if (want == glass) return glass;
++  if (want == kQuickLight && g_quickLightFits && (glass == 15 || glass == kQuickWhite)) return want;
++  if (want == kQuickDark && g_quickDarkFits && glass == 0) return want;
 +  if (want < 8) return 0;
 +  return glass == 15 || glass == kQuickWhite ? glass : kQuickWhite;
 +}
@@ -200,15 +178,15 @@ index ff1bdd3b..f918f8a6 100644
  // How a frame reaches the glass.
  enum class Draw : uint8_t {
    Gc16Reinforced,  // trimmed transitions with gentle black/white same-color reinforcement
-@@ -274,6 +343,7 @@ enum class Draw : uint8_t {
+@@ -274,6 +364,7 @@ enum class Draw : uint8_t {
                          // turning white is cleared from its recorded level
    Du,           // changed pixels driven straight to black/white, unchanged black and white topped up: a few
                  // frames, grey lands as its nearest tone
-+  Quick,        // a typing frame (mapGray16Quick): changed pixels straight to black or white, grays left alone
++  Quick,        // a typing or press frame (mapGray16Quick): changed pixels straight to black, white or the press gray
  };
  
  // Which pass a B/W request wants. `changed` counts 8-pixel groups of `total`;
-@@ -366,6 +436,7 @@ bool drawFront(Draw how, const bool grayApprox = false) {
+@@ -366,6 +457,7 @@ bool drawFront(Draw how, const bool grayApprox = false) {
    if ((how == Draw::Tuned || how == Draw::TunedClean || how == Draw::TunedCleanFromFront) && my_waveform_tuned())
      waveform = my_waveform_tuned();
  #endif
@@ -216,7 +194,7 @@ index ff1bdd3b..f918f8a6 100644
    epd_hl_waveform(&g_hl, waveform);
    // Drive every pixel to white with the full GC16 table, keeping the frame.
    const auto whitePass = [&]() -> enum EpdDrawError {
-@@ -412,6 +483,7 @@ bool drawFront(Draw how, const bool grayApprox = false) {
+@@ -412,6 +504,7 @@ bool drawFront(Draw how, const bool grayApprox = false) {
          }
          return epd_hl_update_screen_full(&g_hl, MODE_GC16, temperature);
        }
@@ -224,7 +202,7 @@ index ff1bdd3b..f918f8a6 100644
        case Draw::Du:
          // Every pixel, so the short table's same-color top-ups reach the ones
          // that did not change: each scanned frame darkens undriven white a
-@@ -454,9 +526,9 @@ bool drawFront(Draw how, const bool grayApprox = false) {
+@@ -454,9 +547,9 @@ bool drawFront(Draw how, const bool grayApprox = false) {
    // The rails drop kPowerHoldUs after the last frame (see kPowerHoldUs).
    if (!g_powerOffTimer || esp_timer_start_once(g_powerOffTimer, kPowerHoldUs) != ESP_OK) powerOffLocked();
    static const char* const kDrawNames[] = {"GC16 reinforced", "GC16 all", "GC16 clean", "tuned", "tuned clean",
@@ -236,7 +214,7 @@ index ff1bdd3b..f918f8a6 100644
    LOG_INF(TAG, "%s frame: %lld ms (power on %lld, waveform %lld) waveform=%s skipped=%d+%d result=0x%x",
            kDrawNames[static_cast<uint8_t>(how)],
            static_cast<long long>((endUs - startUs) / 1000),
-@@ -492,11 +564,33 @@ SemaphoreHandle_t g_passDone = nullptr;
+@@ -492,11 +585,33 @@ SemaphoreHandle_t g_passDone = nullptr;
  bool g_passInFlight = false;
  Draw g_queuedDraw = Draw::Gc16All;
  bool g_queuedGrayApprox = false;
@@ -273,7 +251,7 @@ index ff1bdd3b..f918f8a6 100644
    }
  }
  
-@@ -533,7 +627,7 @@ bool queuePass(Draw how, bool grayApprox) {
+@@ -533,7 +648,7 @@ bool queuePass(Draw how, bool grayApprox) {
    g_queuedDraw = how;
    g_queuedGrayApprox = grayApprox;
    g_passInFlight = true;
@@ -282,7 +260,7 @@ index ff1bdd3b..f918f8a6 100644
    return true;
  }
  
-@@ -615,15 +709,35 @@ void EpdiyDriver::skipInitialResync() {
+@@ -615,15 +730,35 @@ void EpdiyDriver::skipInitialResync() {
    g_resyncPending = false;
  }
  
@@ -322,7 +300,15 @@ index ff1bdd3b..f918f8a6 100644
  }
  
  void EpdiyDriver::deepSleep(EpdBus& bus) {
-@@ -828,6 +942,24 @@ bool EpdiyDriver::displayGray16ImageStart(EpdBus& bus, const uint8_t* levels, bo
+@@ -753,6 +888,7 @@ bool EpdiyDriver::setGray16Levels(EpdBus& bus, const uint8_t (*paths)[3]) {
+   if (my_waveform_tuned_set(levels) == 0) return false;
+   pullBlackToGray(levels);
+   memcpy(g_tunedPaths, paths, sizeof(g_tunedPaths));
++  g_quickBuilt = false;
+   g_tuned = true;
+   return true;
+ #else
+@@ -828,6 +964,25 @@ bool EpdiyDriver::displayGray16ImageStart(EpdBus& bus, const uint8_t* levels, bo
    return false;
  }
  
@@ -336,6 +322,7 @@ index ff1bdd3b..f918f8a6 100644
 +      g_basePending) {
 +    return false;
 +  }
++  quickWaveform();  // which grays it can draw
 +  if (mapGray16Quick(levels, inverted) == 0) return true;  // already on the glass
 +  return drawFront(Draw::Quick);
 +}
@@ -348,14 +335,15 @@ index ff1bdd3b..f918f8a6 100644
    static EpdiyDriver instance;
    return instance;
 diff --git a/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.h b/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.h
-index db664323..427354d0 100644
+index db664323..2954ad5b 100644
 --- a/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.h
 +++ b/libs/display/FreeInkDisplay/src/driver/EpdiyDriver.h
-@@ -66,6 +66,11 @@ class EpdiyDriver : public PanelDriver {
+@@ -66,6 +66,12 @@ class EpdiyDriver : public PanelDriver {
    bool supportsGray16Image() const override { return true; }
    bool displayGray16Image(EpdBus& bus, const uint8_t* levels, bool turnOff, bool fast = false, bool inverted = false) override;
    bool displayGray16ImageStart(EpdBus& bus, const uint8_t* levels, bool turnOff, bool fast, bool* consumed) override;
-+  // Ten phases, straight to black or white. Grays that do not change
++  // Ten phases, straight to black, white or the press gray (ink 5 on white,
++  // ink 10 on black when the table's pushes fit). Grays that do not change
 +  // are not driven. Needs the calibration table and a glass that matches the
 +  // last image.
 +  bool displayGray16Quick(EpdBus& bus, const uint8_t* levels, bool inverted) override;
@@ -363,7 +351,7 @@ index db664323..427354d0 100644
    // Calibration. paths[l] = {frames toward black from white, frames back
    // toward white after them, frames toward white that clear the level};
    // paths[0] (white) holds the top-up for unchanged pixels instead: its first
-@@ -83,8 +88,9 @@ class EpdiyDriver : public PanelDriver {
+@@ -83,8 +89,9 @@ class EpdiyDriver : public PanelDriver {
    // The next frame drives every pixel with GC16 (as Half).
    void requestResync(uint8_t settlePasses) override;
    void skipInitialResync() override;
@@ -375,15 +363,16 @@ index db664323..427354d0 100644
  
  PanelDriver& epdiyDriver();
 diff --git a/libs/display/FreeInkDisplay/src/driver/PanelDriver.h b/libs/display/FreeInkDisplay/src/driver/PanelDriver.h
-index 32e1b69a..dab3e863 100644
+index 32e1b69a..d2a00605 100644
 --- a/libs/display/FreeInkDisplay/src/driver/PanelDriver.h
 +++ b/libs/display/FreeInkDisplay/src/driver/PanelDriver.h
-@@ -177,6 +177,20 @@ class PanelDriver {
+@@ -177,6 +177,21 @@ class PanelDriver {
      return false;  // completed inline, not deferred
    }
  
-+  // Shows `levels` in a few frames for something being typed: every changed
-+  // pixel goes straight to black or white, whichever is nearer its level. The
++  // Shows `levels` in a few frames for something typed or pressed: every changed
++  // pixel goes straight to black or white, whichever is nearer its level, or to
++  // the gray of a pressed control where the panel can draw it in that time. The
 +  // next displayGray16Image() draws the real levels. False = not supported or
 +  // not possible now; nothing was drawn and the caller sends a normal image.
 +  FREEINK_PLUS_VIRTUAL bool displayGray16Quick(EpdBus& bus, const uint8_t* levels, bool inverted) {
@@ -399,7 +388,7 @@ index 32e1b69a..dab3e863 100644
    // Calibration: choose how each level of a 16-level image is driven.
    // paths[l] holds three numbers for level l (0 = white .. 15 = darkest);
    // what they mean is the driver's (see each driver). nullptr goes back to the
-@@ -319,6 +333,13 @@ class PanelDriver {
+@@ -319,6 +334,13 @@ class PanelDriver {
      (void)bus;
      (void)bw;
    }
@@ -413,228 +402,6 @@ index 32e1b69a..dab3e863 100644
    // Content-polarity hint: true while the facade is rendering inverted (dark
    // background) frames. Differential drivers idle unchanged pixels, so on a
    // dark background the residue of every white->black transition parks in the
-diff --git a/libs/display/FreeInkDisplay/test/host/run_epdiy_policy.py b/libs/display/FreeInkDisplay/test/host/run_epdiy_policy.py
-index d5bc3b8e..3d00f02f 100644
---- a/libs/display/FreeInkDisplay/test/host/run_epdiy_policy.py
-+++ b/libs/display/FreeInkDisplay/test/host/run_epdiy_policy.py
-@@ -8,6 +8,12 @@ source=(root/'src/driver/EpdiyDriver.cpp').read_text()
- # The namespace block from kInkLevel to its close: level tables, the gray16
- # mapping, the shared planners, drawFront and the deferred-pass machinery.
- ns=source[source.index('constexpr uint8_t kInkLevel'):source.index('}  // namespace')]
-+# The table builder needs EPDiy's own types; the tables are checked below through g_quickLuts.
-+def cut(text,start,end):
-+ a=text.index(start);return text[:a]+text[text.index(end,a):]
-+ns=cut(ns,'#ifdef MY_WAVEFORM_HAS_TUNED\n// The calibration table clears','// Map a 16-level image')
-+w=ns.index('  static const EpdWaveformPhases phases')
-+ns=ns[:w]+'  static const EpdWaveform waveform=0;\n'+ns[ns.index('  static bool built = false;',w):]
- a=source.index('void EpdiyDriver::display(')
- b=source.index('void EpdiyDriver::copyGrayscaleLsb(',a)
- g=source.index('bool EpdiyDriver::displayGray16Image(')
-@@ -20,6 +26,7 @@ code=r'''
- #include <string>
- #include <cstdlib>
- #define MALLOC_CAP_SPIRAM 0
-+#define MALLOC_CAP_8BIT 0
- static bool failAlloc;
- static void* heap_caps_malloc(size_t n,int){return failAlloc?nullptr:malloc(n);}
- static void heap_caps_free(void* p){free(p);}
-@@ -95,9 +102,12 @@ static BaseType_t xSemaphoreTake(SemaphoreHandle_t h,int){if(h==(void*)1)return
-  --semTokens;return 1;}
- static void xSemaphoreGive(SemaphoreHandle_t h){if(h==(void*)1)return;if(semTokens<1)++semTokens;}
- static void completeQueuedPass(){xSemaphoreGive((void*)2);}
--static void xTaskNotifyGive(TaskHandle_t){}
--static int ulTaskNotifyTake(int,int){return 0;}
-+static uint32_t notified;
-+enum {eSetBits};
-+static void xTaskNotify(TaskHandle_t,uint32_t bits,int){notified|=bits;}
-+static int xTaskNotifyWait(uint32_t,uint32_t,uint32_t*,int){return 0;}
- static BaseType_t xTaskCreatePinnedToCore(void(*)(void*),const char*,int,void*,UBaseType_t,TaskHandle_t* out,UBaseType_t){if(taskCreateOk)*out=(void*)1;return taskCreateOk;}
-+#define xTaskCreatePinnedToCoreWithCaps(f,n,s,a,p,o,c,caps) xTaskCreatePinnedToCore(f,n,s,a,p,o,c)
- static SemaphoreHandle_t g_powerLock=(void*)1;  // mutex: take always succeeds on the host
- struct Geometry {uint32_t bufferSize;};
- struct EpdiyDriver {
-@@ -108,6 +118,8 @@ struct EpdiyDriver {
-  void displayFinish(EpdBus&,const uint8_t*);
-  bool displayGray16Image(EpdBus&,const uint8_t*,bool,bool,bool=false);
-  bool displayGray16ImageStart(EpdBus&,const uint8_t*,bool,bool,bool*);
-+ bool displayGray16Quick(EpdBus&,const uint8_t*,bool);
-+ void powerUpSoon();
- };
- static EpdiyDriver& epdiyDriver(){static EpdiyDriver d;return d;}
- '''+ns+source[a:b]+gray+r'''
-@@ -237,6 +249,46 @@ int main() {
-  completeQueuedPass();
-  const uint8_t readOnly[64]={0x21};
-  assert(driver.displayGray16Image(bus,readOnly,true,false,true) && frontFb[0]==0x12);
-+ // Typing frames. Changed pixels land on black or on the white that the next
-+ // image clears once more; grays that stay are left alone.
-+ taskCreateOk=0;g_passTask=0;g_passInFlight=false;g_glassMatchesFront=true;g_builtinInk=g_grayApprox=false;
-+ const auto quick=[&](const uint8_t* levels){calls.clear();return driver.displayGray16Quick(bus,levels,false);};
-+ uint8_t typed[64]={0x1F,0x11};  // ink 1 beside black, then a gray pair; the rest white
-+ assert(driver.displayGray16Image(bus,typed,true,true));
-+ assert(quick(typed) && calls=="");
-+ typed[0]=0x10;  // black goes white, its gray neighbour stays
-+ typed[2]=0x5A;  // white goes to a light and a dark gray: white (stays 15) and black
-+ typed[3]=0x0F;  // white, and white turning black
-+ assert(quick(typed) && calls=="D" && lastMode==MODE_DU);
-+ assert(frontFb[0]==0xDE && frontFb[1]==0xEE && frontFb[2]==0x0F && frontFb[3]==0x0F && frontFb[4]==0xFF);
-+ memcpy(backFb,frontFb,sizeof(backFb));
-+ assert(quick(typed) && calls=="");  // nothing left that such a frame can show
-+ typed[3]=0x00;assert(quick(typed) && calls=="D" && frontFb[3]==0xDF);
-+ // The next image sees every such pixel as changed and draws its real level.
-+ calls.clear();assert(driver.displayGray16Image(bus,typed,true,true) && calls=="F" && selected==&tunedWave);
-+ assert(frontFb[0]==0xFE && frontFb[2]==0x5A && frontFb[3]==0xFF);
-+ // The table: ten pushes to black, eight to white, two on white that stays, none on anything else that stays.
-+ const auto pushes=[](int to,int from,int action){int n=0;for(auto& phase:g_quickLuts)n+=((phase[to][from/4]>>(6-2*(from%4)))&3)==action;return n;};
-+ for(int from=0;from<16;++from){
-+  assert(pushes(0,from,1)==(from?10:0) && pushes(0,from,2)==0);
-+  assert(pushes(13,from,2)==(from==13?0:8) && pushes(13,from,1)==0);
-+  if(from!=0 && from!=13) assert(pushes(from,from,1)==0 && pushes(from,from,2)==(from==15?2:0));
-+ }
-+ // Not over a glass that owes another pass first.
-+ typed[5]=0xFF;
-+ for(bool* owes : {&g_builtinInk,&g_grayApprox,&g_firstFrameAllPixels,&g_resyncPending,&g_basePending}){
-+  *owes=true;assert(!quick(typed) && calls=="");*owes=false;
-+ }
-+ g_glassMatchesFront=false;assert(!quick(typed) && calls=="");g_glassMatchesFront=true;
-+ g_tuned=false;assert(!quick(typed) && calls=="");g_tuned=true;
-+ // A failed one is reported, and the image that follows is drawn.
-+ drawError=FAILED;assert(!quick(typed) && !g_glassMatchesFront);drawError=EPD_DRAW_SUCCESS;
-+ calls.clear();assert(driver.displayGray16Image(bus,typed,true,true) && calls=="F" && g_glassMatchesFront);
-+ // Power ahead of a frame: asked of the worker, and the frame then rides it.
-+ notified=0;driver.powerUpSoon();assert(!notified);
-+ g_passTask=(void*)1;driver.powerUpSoon();assert(notified==kNotifyPowerUp);g_passTask=0;
-+ powerOffLocked();calls.clear();powerUpNow();powerUpNow();assert(calls=="+" && g_powered);
-+ typed[6]=0xFF;assert(driver.displayGray16Quick(bus,typed,false) && calls=="+D");
-  g_tuned=false;
-  assert(driver.displayGray16Image(bus,readOnly,true,false,true) && frontFb[0]==(kInkLevel[13] | (kInkLevel[14]<<4)));
-  puts("EPDiy refresh policy: DU small changes, deferred start/finish, gray16 snap convergence, thresholds and cleanup passed");
-diff --git a/libs/hardware/AudioManager/test/host/run_metalio.sh b/libs/hardware/AudioManager/test/host/run_metalio.sh
-index 31552b2f..5df49375 100644
---- a/libs/hardware/AudioManager/test/host/run_metalio.sh
-+++ b/libs/hardware/AudioManager/test/host/run_metalio.sh
-@@ -19,3 +19,9 @@ for flags in '-DFREEINK_DEVICE_METALIO_EINK4=1 -DFREEINK_CAP_AUDIO=0 -DFREEINK_C
-     ../../src/AudioManager.cpp ../../../Microphone/src/Microphone.cpp -o "$BUILD_DIR/absent"
-   "$BUILD_DIR/absent"
- done
-+c++ -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-private-field \
-+  -DFREEINK_DEVICE_METALIO_EINK4_PLUS=1 -DARDUINO_USB_CDC_ON_BOOT=1 \
-+  -Istubs -I../../../InputManager/test/host/metalio_stubs -I../../../BoardConfig/include \
-+  -I../../../Microphone/include test_metalioplus_mic.cpp \
-+  ../../../Microphone/src/Microphone.cpp -o "$BUILD_DIR/plus"
-+"$BUILD_DIR/plus"
-diff --git a/libs/hardware/AudioManager/test/host/stubs/HardwareSerial.h b/libs/hardware/AudioManager/test/host/stubs/HardwareSerial.h
-index a4531089..b7baf29a 100644
---- a/libs/hardware/AudioManager/test/host/stubs/HardwareSerial.h
-+++ b/libs/hardware/AudioManager/test/host/stubs/HardwareSerial.h
-@@ -6,14 +6,31 @@
- inline std::string uartCommands;
- inline int uartBegins = 0, uartEnds = 0;
- inline bool uartFail = false;
-+inline std::string uartReply;
-+inline int uartIgnores = 0;  // mode commands that get no answer
- class HardwareSerial {
-  public:
-   explicit HardwareSerial(int n) { if (n != 2) __builtin_abort(); }
-   void begin(int baud, int, int rx, int tx) {
-+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
-+    if (baud != 115200 || rx != 38 || tx != 39) __builtin_abort();
-+#else
-     if (baud != 115200 || rx != 47 || tx != 48) __builtin_abort();
-+#endif
-     ++uartBegins;
-   }
--  size_t print(const char* text) { uartCommands += text; return uartFail ? 0 : strlen(text); }
-+  size_t print(const char* text) {
-+    uartCommands += text;
-+    if (!uartFail && strncmp(text, "AT+MODE", 7) == 0 && uartIgnores-- <= 0) uartReply += "OK\r\nSET MODE 1\r\n";
-+    return uartFail ? 0 : strlen(text);
-+  }
-+  int available() { return static_cast<int>(uartReply.size()); }
-+  int read() {
-+    if (uartReply.empty()) return -1;
-+    const char c = uartReply[0];
-+    uartReply.erase(0, 1);
-+    return c;
-+  }
-   void flush() {}
-   void end() { ++uartEnds; }
- };
-diff --git a/libs/hardware/AudioManager/test/host/stubs/driver/i2s_std.h b/libs/hardware/AudioManager/test/host/stubs/driver/i2s_std.h
-index 5b2a411b..40dce8d5 100644
---- a/libs/hardware/AudioManager/test/host/stubs/driver/i2s_std.h
-+++ b/libs/hardware/AudioManager/test/host/stubs/driver/i2s_std.h
-@@ -30,8 +30,13 @@ inline int i2s_new_channel(const i2s_chan_config_t* c, i2s_chan_handle_t* tx, i2
- }
- inline int i2s_channel_init_std_mode(i2s_chan_handle_t h, const i2s_std_config_t* c) {
-   assert(c->clk_cfg.sample_rate_hz == 16000 && c->slot_cfg.width == 32 && c->slot_cfg.mode == 2);
-+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
-+  assert(c->gpio_cfg.mclk == -1 && c->gpio_cfg.bclk == 42 && c->gpio_cfg.ws == 43 &&
-+         c->gpio_cfg.dout == 44 && c->gpio_cfg.din == 45);
-+#else
-   assert(c->gpio_cfg.mclk == -1 && c->gpio_cfg.bclk == 6 && c->gpio_cfg.ws == 43 &&
-          c->gpio_cfg.dout == 7 && c->gpio_cfg.din == 17);
-+#endif
-   if (++initCalls == failInitAt) return ESP_FAIL;
-   h->initialized = true; return ESP_OK;
- }
-diff --git a/libs/hardware/AudioManager/test/host/test_metalioplus_mic.cpp b/libs/hardware/AudioManager/test/host/test_metalioplus_mic.cpp
-new file mode 100644
-index 00000000..9574e93d
---- /dev/null
-+++ b/libs/hardware/AudioManager/test/host/test_metalioplus_mic.cpp
-@@ -0,0 +1,51 @@
-+#include <MetalioAudio.h>
-+#include <Microphone.h>
-+
-+#include <cassert>
-+#include <cstdio>
-+
-+// The Plus records through the same module as the E-Ink4, on other pins, and waits for the mode reply.
-+int main() {
-+  static_assert(FREEINK_CAP_MIC && !FREEINK_CAP_AUDIO);
-+  assert(BoardConfig::hasMic());
-+  Microphone mic;
-+  assert(!mic.begin(48000));
-+  assert(uartCommands.empty());
-+
-+  // Answered at the first try. Transmit runs too: it carries the clocks for receive.
-+  assert(mic.begin());
-+  assert(uartCommands == "AT+RX=2\r\nAT+MODE=1\r\n");
-+  assert(txFake.enabled && rxFake.enabled);
-+  incomingSlots = {4096 * 5, 0, -4096 * 7, 0};
-+  int16_t pcm[4] = {};
-+  assert(mic.read(pcm, 4, 10) == 2 && pcm[0] == 5 && pcm[1] == -7);
-+  mic.end();
-+  assert(txFake.deleted && rxFake.deleted);
-+
-+  // One command goes unanswered: sent again.
-+  uartCommands.clear();
-+  uartReply.clear();
-+  uartIgnores = 1;
-+  assert(mic.begin());
-+  assert(uartCommands == "AT+RX=2\r\nAT+MODE=1\r\nAT+RX=2\r\nAT+MODE=1\r\n");
-+  mic.end();
-+
-+  // Never answered: capture still starts, and the reads tell.
-+  uartReply.clear();
-+  uartIgnores = 100;
-+  assert(mic.begin());
-+  incomingSlots.clear();
-+  assert(mic.read(pcm, 4, 10) == 0);
-+  mic.end();
-+  uartIgnores = 0;
-+
-+  uartFail = true;
-+  assert(!mic.begin());
-+  uartFail = false;
-+  failEnable = true;
-+  assert(!mic.begin() && txFake.deleted && rxFake.deleted);
-+  failEnable = false;
-+  assert(mic.begin());
-+  mic.end();
-+  puts("Metalio Plus microphone pins, mode reply, clocks and cleanup passed");
-+}
 diff --git a/libs/hardware/BoardConfig/include/BoardConfig.h b/libs/hardware/BoardConfig/include/BoardConfig.h
 index 7b7dd7d0..c6086663 100644
 --- a/libs/hardware/BoardConfig/include/BoardConfig.h
@@ -1060,92 +827,6 @@ index 4cf2d23f..e6e0c6bc 100644
  #endif
    const auto screenPoint = [&]() -> TouchPoint {
      const uint16_t x = t.swapXY ? rawY : rawX;
-diff --git a/libs/hardware/InputManager/test/host/test_buffered_touch.cpp b/libs/hardware/InputManager/test/host/test_buffered_touch.cpp
-index 5b6f3954..6a01aaad 100644
---- a/libs/hardware/InputManager/test/host/test_buffered_touch.cpp
-+++ b/libs/hardware/InputManager/test/host/test_buffered_touch.cpp
-@@ -49,6 +49,7 @@ int main() {
-   assert(fakeHeapAllocations.empty());
-   // Drive the real producer deterministically, without running a desktop scheduler.
-   input.touchQueue=xQueueCreate(InputManager::TOUCH_QUEUE_LENGTH, sizeof(InputManager::BufferedTouchSample));
-+  fakeNow += 400;  // the Plus's controller is read only once it has settled
-   // Idle/error-only reports must not wake the main loop every sampler tick.
-   capture(input,false);
-   assert(!input.touchContactPending());
-@@ -503,6 +504,61 @@ int main() {
-   assert(!input.isPowerButtonPhysicallyPressed());
- #endif
- 
-+#if FREEINK_DEVICE_METALIO_EINK4_PLUS
-+  // Typing: each finger counts once as it lands, also while another is down.
-+  input.discardBufferedTouch();
-+  idle(input);
-+  float cx, cy, dx, dy;
-+  assert(!input.takeTouchContact(cx, cy));
-+  const auto both = [&](unsigned count, unsigned event1, unsigned x1, unsigned id1, unsigned x2, unsigned id2) {
-+    Wire.touch = {uint8_t(count), uint8_t((event1 << 6) | (x1 >> 8)), uint8_t(x1), uint8_t((id1 << 4) | 1), 0x20, 0, 0,
-+                  uint8_t((2 << 6) | (x2 >> 8)), uint8_t(x2), uint8_t((id2 << 4) | 1), 0x20};
-+    fakeNow += 10;
-+    input.captureTouchSample();
-+    tick(input);
-+  };
-+  both(1, 0, 100, 0, 0, 0);
-+  assert(!input.takeTouchContact(cx, cy));  // one report may be a phantom
-+  both(1, 2, 101, 0, 0, 0);
-+  assert(input.wasTouchPressed() || input.isTouchPressed());
-+  assert(input.takeTouchContact(cx, cy) && !input.takeTouchContact(dx, dy));
-+  both(2, 2, 101, 0, 400, 1);  // the second thumb lands before the first lifts
-+  both(2, 2, 101, 0, 401, 1);
-+  assert(input.takeTouchContact(dx, dy) && !input.takeTouchContact(x, y));
-+  assert(dx != cx || dy != cy);
-+  both(2, 1, 101, 0, 401, 1);  // the first record is a lift, the second still down
-+  both(1, 2, 401, 1, 0, 0);
-+  both(2, 2, 401, 1, 250, 0);  // and the first thumb again
-+  both(2, 2, 401, 1, 250, 0);
-+  assert(input.takeTouchContact(x, y) && !input.takeTouchContact(x2, y2));
-+  idle(input);
-+  assert(!input.takeTouchContact(x, y));
-+  // A finger already moving at its second report is a swipe.
-+  both(1, 0, 100, 0, 0, 0);
-+  both(1, 2, 160, 0, 0, 0);
-+  both(1, 2, 220, 0, 0, 0);
-+  assert(!input.takeTouchContact(x, y));
-+  idle(input);
-+  // A finger that came in from the bezel keys is not one that landed.
-+  capture(input, true, 100, 1600); tick(input);
-+  capture(input, true, 100, 1000); tick(input);
-+  capture(input, true, 100, 1000); tick(input);
-+  assert(!input.takeTouchContact(x, y));
-+  idle(input);
-+  // A screen change drops what was not taken, and the finger that is still down.
-+  capture(input, true); tick(input);
-+  capture(input, true); tick(input);
-+  input.discardBufferedTouch();
-+  assert(!input.takeTouchContact(x, y));
-+  capture(input, true); tick(input);
-+  capture(input, true); tick(input);
-+  assert(!input.takeTouchContact(x, y));
-+  idle(input);
-+  tap(input);
-+  for (int i = 0; i < 4; ++i) tick(input);
-+  assert(input.takeTouchContact(x, y) && !input.takeTouchContact(x, y));
-+#endif
-+
-   input.endBufferedTouch();
-   assert(!input.touchQueue && !input.touchWorkerRunning);
-   // Exercise real producer start/stop and cleanup with a desktop task; no concurrent fixture writes.
-diff --git a/libs/hardware/InputManager/test/host/test_metalioplus_touch.cpp b/libs/hardware/InputManager/test/host/test_metalioplus_touch.cpp
-index 27f593e0..f2cdd15e 100644
---- a/libs/hardware/InputManager/test/host/test_metalioplus_touch.cpp
-+++ b/libs/hardware/InputManager/test/host/test_metalioplus_touch.cpp
-@@ -16,6 +16,7 @@ int main() {
-   InputManager input;
-   input.begin();
-   assert(input.hasTouch() && input.supportsMultiTouch());
-+  fakeNow += 400;  // the controller is read only once it has settled
-   assert(!input.touchContactPending());
- 
-   // Wake idle polling on the interrupt, before the first contact sample.
 diff --git a/libs/hardware/Microphone/include/Microphone.h b/libs/hardware/Microphone/include/Microphone.h
 index a78834fb..e845c7c1 100644
 --- a/libs/hardware/Microphone/include/Microphone.h
@@ -1229,3 +910,42 @@ index a086df95..ea8ff533 100644
  int Microphone::read(int16_t*, size_t, uint32_t) { return -1; }
  void Microphone::end() {}
  }  // namespace freeink
+diff --git a/libs/ui/FreeInkUI/include/FreeInkApp.h b/libs/ui/FreeInkUI/include/FreeInkApp.h
+index 1c31e736..bea32f42 100644
+--- a/libs/ui/FreeInkUI/include/FreeInkApp.h
++++ b/libs/ui/FreeInkUI/include/FreeInkApp.h
+@@ -998,6 +998,14 @@ public:
+     return interactions_.hitPublished(x, y, action, out);
+   }
+ 
++  bool hitPublished(int16_t x, int16_t y, Interaction &out,
++                    bool longPress = false) const {
++    return interactions_.hitPublished(x, y, out, longPress);
++  }
++
++  size_t publishedInteractionCount() const { return interactions_.publishedCount(); }
++  const Interaction *publishedInteractions() const { return interactions_.publishedData(); }
++
+   // Drop a pending tap flash. Call from handlers that navigate to a different
+   // screen: the tapped element no longer exists there, and an element on the
+   // NEW screen with the same action/value would inherit the gray instead
+diff --git a/libs/ui/FreeInkUI/include/FreeInkUICore.h b/libs/ui/FreeInkUI/include/FreeInkUICore.h
+index 7518e20d..55c88c35 100644
+--- a/libs/ui/FreeInkUI/include/FreeInkUICore.h
++++ b/libs/ui/FreeInkUI/include/FreeInkUICore.h
+@@ -1144,6 +1144,15 @@ public:
+     return false;
+   }
+ 
++  bool hitPublished(int16_t x, int16_t y, Interaction &out,
++                    bool longPress = false) const {
++    const uint8_t slot = published_.load(std::memory_order_acquire);
++    const int16_t index = findTouch(slot, x, y, longPress ? InputLongPress : InputTouch);
++    if (index < 0) return false;
++    out = interactions_[slot][index];
++    return true;
++  }
++
+   // Opts a render pass into cross-task double buffering: subsequent
+   // clear()/addInteraction()/route()/etc. build into whichever generation is
+   // NOT currently published, so a concurrent routePublished()/publishedData()

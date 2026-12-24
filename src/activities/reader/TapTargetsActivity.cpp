@@ -9,6 +9,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -31,7 +32,7 @@ constexpr int FOCUS_OFFSET = 4;
 constexpr int ICON = 24;
 constexpr int MENU_ROW_PADDING = 16;
 constexpr int CARD_CAPTION_GAP = 8;  // card to caption, Figma gap
-constexpr int CAPTION_LINES = 2;  // long names wrap onto a second line
+constexpr int CAPTION_LINES = 2;     // long names wrap onto a second line
 constexpr int CAPTION_MAX = 48;
 
 struct Box {
@@ -157,9 +158,7 @@ void cardBoxes(const GfxRenderer& renderer, Box out[CARD_COUNT]) {
   }
 }
 
-bool contains(const Box& b, const int x, const int y) {
-  return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
-}
+bool contains(const Box& b, const int x, const int y) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
 
 // One design px is two panel px (designToLogical). Strokes and radii are drawn
 // in panel px: through logical units the 2 px border rounds to 5 panel px.
@@ -258,8 +257,8 @@ void drawCard(const GfxRenderer& renderer, const Box card, const int layout, con
   for (int i = 0; i < parts.lineCount; ++i) drawDivider(renderer, parts.lines[i], ink);
   for (int i = 0; i < parts.zoneCount; ++i) {
     const Box& z = parts.zones[i].box;
-    drawMaskArt(renderer, iconFor(parts.zones[i].zone), KAFT_ICON_SRC, z.x + (z.w - icon) / 2,
-                z.y + (z.h - icon) / 2, icon, ink);
+    drawMaskArt(renderer, iconFor(parts.zones[i].zone), KAFT_ICON_SRC, z.x + (z.w - icon) / 2, z.y + (z.h - icon) / 2,
+                icon, ink);
   }
 }
 }  // namespace
@@ -334,6 +333,7 @@ void TapTargetsActivity::render(RenderLock&&) {
     // The focus ring only shows once the buttons move away from the selected card.
     drawCard(renderer, cards[i], i, i == SETTINGS.tapTargets, i == focus && focus != SETTINGS.tapTargets);
     drawCaption(renderer, cards[i], captionFor(i));
+    inputfeedback::target(renderer, Rect(cards[i].x, cards[i].y, cards[i].w, cards[i].h));
   }
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));

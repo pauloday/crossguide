@@ -15,6 +15,7 @@
 #include "MappedInputManager.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/settings/SettingsActivity.h"
+#include "components/InputFeedback.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 #include "network/WifiSwitch.h"
@@ -69,6 +70,18 @@ void QuickSettings::draw() const {
   state.tileOn[BaseTheme::CC_TILE_INVERTED] = SETTINGS.screenInverted != 0;
   state.tileOn[BaseTheme::CC_TILE_BLUETOOTH] = SETTINGS.ble.enabled != 0;
   GUI.drawControlCenter(renderer_, what, layout, state);
+  for (int i = 0; i < SLIDERS; ++i) {
+    const bool locked = i == WARMTH && state.autoWarmth;
+    if (!locked) {
+      inputfeedback::target(renderer_, layout.minus[i], /*border=*/true);
+      inputfeedback::drawBorder(renderer_, layout.track[i]);
+      inputfeedback::target(renderer_, layout.plus[i], /*border=*/true);
+    }
+    inputfeedback::target(renderer_, layout.toggle[i], /*border=*/true);
+  }
+  for (int i = 0; i < what.tileCount; ++i) {
+    if (what.tileTap[i]) inputfeedback::target(renderer_, layout.tile[i], /*border=*/true);
+  }
 }
 
 void QuickSettings::set(const int slider, const int percent) {
@@ -129,30 +142,42 @@ QuickSettings::Result QuickSettings::tapped(const int x, const int y) {
   BaseTheme::ControlCenterLayout layout;
   GUI.layoutControlCenter(renderer_, what, layout);
   if (y >= layout.bottom) return Result::None;
+  const auto done = [](const inputfeedback::Token token, const Result result) {
+    if (QuickSettings::opensScreen(result)) {
+      inputfeedback::hold();
+    } else {
+      inputfeedback::finish(token);
+    }
+    return result;
+  };
   const int level[SLIDERS] = {Frontlight.brightness(), Frontlight.warmth()};
   for (int i = 0; i < SLIDERS; ++i) {
     const bool locked = i == WARMTH && warmthFollowsSchedule();
     if (contains(layout.toggle[i], x, y)) {
+      const inputfeedback::Token feedback = inputfeedback::show(renderer_, layout.toggle[i]);
       haptic_feedback::touchAction();
       if (locked) {
         save();
-        return Result::Warmth;
+        return done(feedback, Result::Warmth);
       }
       if (i == BRIGHTNESS) {
         toggleLight();
       } else {
         set(WARMTH, level[WARMTH] > 0 ? 0 : lastWarmth);
       }
-      return Result::Redraw;
+      return done(feedback, Result::Redraw);
     }
     const int step = contains(layout.minus[i], x, y) ? -1 : contains(layout.plus[i], x, y) ? 1 : 0;
     if (step == 0 || locked) continue;
+    const inputfeedback::Token feedback = inputfeedback::show(renderer_, step < 0 ? layout.minus[i] : layout.plus[i]);
     haptic_feedback::touchAction();
     set(i, level[i] + step);
-    return Result::Redraw;
+    return done(feedback, Result::Redraw);
   }
   for (int i = 0; i < what.tileCount; ++i) {
-    if (what.tileTap[i] && contains(layout.tile[i], x, y)) return runTile(i);
+    if (!what.tileTap[i] || !contains(layout.tile[i], x, y)) continue;
+    const inputfeedback::Token feedback = inputfeedback::show(renderer_, layout.tile[i]);
+    return done(feedback, runTile(i));
   }
   return Result::None;
 }
@@ -209,6 +234,7 @@ void QuickSettings::openScreen(Activity& host, const Result which, GfxRenderer& 
   }
   if (!screen) {
     LOG_ERR("QSET", "OOM: screen");
+    inputfeedback::completeCurrent();
     return;
   }
   host.noteStep({screenstate::Step::Kind::Quick, static_cast<int32_t>(which), {}});
@@ -217,4 +243,5 @@ void QuickSettings::openScreen(Activity& host, const Result which, GfxRenderer& 
     if (which == Result::Networks && result.isCancelled) wifiswitch::turnOff();
     if (closed) closed();
   });
+  inputfeedback::completeCurrent();
 }

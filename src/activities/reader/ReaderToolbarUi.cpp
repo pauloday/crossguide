@@ -21,11 +21,12 @@ constexpr fui::ActionId ACTION_ITEM = 2;     // value = item index * 4 + part (s
 constexpr fui::ActionId ACTION_KEY = 3;      // value = item index * 16 + key (grid order, see kaftReaderKeypad)
 
 constexpr int STATUS_STRIP_H = 48;  // icon strip of a full-screen sheet
-constexpr int TITLE_MIN = 120;  // less than this and the title is left out
+constexpr int TITLE_MIN = 120;      // less than this and the title is left out
 constexpr int PAD = 16;
 constexpr int GAP = 8;
 constexpr int BUTTON_H = 48;
-constexpr int SEGMENT_PAD = 16;  // segmented control block: 16 all round (Figma 261:55399); a divider below in a full-screen list
+constexpr int SEGMENT_PAD =
+    16;  // segmented control block: 16 all round (Figma 261:55399); a divider below in a full-screen list
 constexpr int SEGMENT_H = 40;
 constexpr int SEGMENT_GAP = 2;
 constexpr int CAPTION_GAP = 16;
@@ -62,7 +63,10 @@ void ReaderToolbarUi::begin() {
   app.setScreen(&ReaderToolbarUi::screenFn, this);
 }
 
-void ReaderToolbarUi::render() { renderUi(); }
+void ReaderToolbarUi::render() {
+  inputfeedback::clearTargets();
+  renderUi();
+}
 
 // Held frames are routed so a drag on a Slider track keeps reporting its position.
 ReaderToolbarUi::Routed ReaderToolbarUi::route(const MappedInputManager& input) {
@@ -78,6 +82,7 @@ ReaderToolbarUi::Routed ReaderToolbarUi::route(const MappedInputManager& input) 
   }
   const auto touch = routeTouch(input, false, true);
   out.routed = touch.routed;
+  out.invalidated = touch.routed && app.invalidated();
   out.id = pendingId_;
   out.permille = pendingPermille_;
   out.released = touch.snap.touchReleased;
@@ -235,10 +240,10 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   while (body < sheet_.count && sheet_.items[body].kind == Kind::Header) ++body;
   const bool empty = body == sheet_.count;  // the strip alone
   const bool listOnly = !sub && (empty || isRowKind(sheet_.items[body].kind));
-  int y = full ? statusStripH(r)
-               : sub ? subSheetTop(r, overPage) - subH
-               : listOnly ? 0  // rows have their own padding
-                          : px(r, 16) + (overPage ? rule : 0);
+  int y = full       ? statusStripH(r)
+          : sub      ? subSheetTop(r, overPage) - subH
+          : listOnly ? 0  // rows have their own padding
+                     : px(r, 16) + (overPage ? rule : 0);
   const int subY = y;
   y += subH;
   int trailing = 0;
@@ -382,11 +387,11 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
     }
   }
   const int foot = !sheet_.titleFoot.title.empty() ? kaftTitleFootHeight(sheet_.titleFoot)
-                   : sheet_.foot.empty()          ? 0
-                                                  : kaftFootLineHeight();
+                   : sheet_.foot.empty()           ? 0
+                                                   : kaftFootLineHeight();
   const int total = empty ? 0 : y - trailing + endPad + std::max({bottomInset, sheet_.bottomReserve, foot});
-  const ::Rect dock =
-      full ? ::Rect(0, 0, W, std::max(0, r.getScreenHeight() - sheet_.bottomReserve)) : UITheme::getBottomDock(r, total);
+  const ::Rect dock = full ? ::Rect(0, 0, W, std::max(0, r.getScreenHeight() - sheet_.bottomReserve))
+                           : UITheme::getBottomDock(r, total);
   const int sheetTop = dock.y;
 
   int dimTop = overPage ? 0 : kaftStripHeaderHeight(r);
@@ -434,7 +439,8 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   if (overPage) kaftReaderRule(r, ::Rect(0, sheetTop, W, rule));
   if (sub) {
     const ::Rect header(l, sheetTop + subY, rowW, subH);
-    kaftReaderSubHeader(r, header, sheet_.title.c_str(), sheet_.titleValue.empty() ? nullptr : sheet_.titleValue.c_str());
+    kaftReaderSubHeader(r, header, sheet_.title.c_str(),
+                        sheet_.titleValue.empty() ? nullptr : sheet_.titleValue.c_str());
     const ::Rect back = kaftReaderBackRect(r, header);
     // Back chevron target: the first Back item (there is one per sub-sheet).
     for (int i = 0; i < sheet_.count; ++i) {
@@ -546,7 +552,8 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
     } else {
       screen.frame().hit(it.rect, ACTION_ITEM, i * 4, fui::InputTouch);
       if (it.kind == Kind::Header && it.place == navstrip::Place::Settings && battery.width > 0) {
-        screen.frame().hit(box(battery.x, battery.y, battery.width, battery.height), ACTION_ITEM, i * 4, fui::InputTouch);
+        screen.frame().hit(box(battery.x, battery.y, battery.width, battery.height), ACTION_ITEM, i * 4,
+                           fui::InputTouch);
       }
     }
   }

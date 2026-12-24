@@ -392,9 +392,13 @@ void AudioHomeActivity::drawFooter() {
 
 // Before the rows it floats over.
 bool AudioHomeActivity::handleCustomInput() {
-  if (!popup.isActive() && addButton_.tapped(mappedInput)) {
-    showAddSheet();
-    return true;
+  if (!popup.isActive()) {
+    const inputfeedback::Token feedback = addButton_.tapped(renderer, mappedInput);
+    if (feedback != 0) {
+      showAddSheet();
+      inputfeedback::complete(feedback);
+      return true;
+    }
   }
   return AudioRowsActivity::handleCustomInput();
 }

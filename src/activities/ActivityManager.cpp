@@ -19,12 +19,13 @@
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
 #include "audio/AudioHomeActivity.h"
-#include "audio/NotesActivity.h"
 #include "audio/AudioService.h"
+#include "audio/NotesActivity.h"
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/InputFeedback.h"
 #include "components/OptionPopup.h"
 #include "components/StripTapTarget.h"
 #include "components/UITheme.h"
@@ -94,7 +95,7 @@ void ActivityManager::renderTaskLoop() {
     // Acquire the lock before reading currentActivity to avoid a TOCTOU race
     // where the main task deletes the activity between the null-check and render().
     RenderLock lock;
-    if (currentActivity) {
+    if (currentActivity && !inputfeedback::framesWait()) {
       HalPowerManager::Lock powerLock;  // Ensure we don't go into low-power mode while rendering
       // Night mode is a global output polarity applied to every activity.
       // The sleep screen forces normal polarity itself (SleepActivity).
@@ -107,6 +108,7 @@ void ActivityManager::renderTaskLoop() {
       // Frames this render shows go out as 16-level images.
       const bool grayFrame = currentActivity->wantsGrayFrame() && renderer.beginGrayFrame();
 #endif
+      inputfeedback::restorePage(renderer);
       NavTabBar::beginFrame();
       navstrip::setHere(place());
       currentActivity->render(std::move(lock));
@@ -129,6 +131,9 @@ void ActivityManager::renderTaskLoop() {
 }
 
 void ActivityManager::loop() {
+  int touchX = 0;
+  int touchY = 0;
+  const inputfeedback::Pass feedbackPass(mappedInput.isScreenTouchHeld(touchX, touchY));
 #if CROSSPOINT_VECTOR_FONTS
   if (sdFontSystem.uiTtfFailed()) {
     RenderLock lock(RenderLock::Mode::Try);
@@ -160,6 +165,8 @@ void ActivityManager::loop() {
     requestUpdate();
   }
 #endif
+
+  if (currentActivity && mappedInput.hasTouch()) inputfeedback::pressTarget(renderer, mappedInput);
 
   // Radio shutdown can defer a screen change after the outgoing activity has released its resources.
   if (currentActivity && pendingAction == PendingAction::None) {
@@ -195,10 +202,9 @@ void ActivityManager::loop() {
     // (no status bar there to tap). Touch boards only, like the swipe itself.
     bool statusBarTap = false;
     if (mappedInput.hasTouch() && !GUI.hasLibraryHeader() &&
-        (currentActivity->name == "Home" ||
-                                   currentActivity->name == "FileBrowser" ||
-                                   currentActivity->name == "Settings" || currentActivity->name == "SettingsList" ||
-                                   currentActivity->name == "NetworkModeSelection")) {
+        (currentActivity->name == "Home" || currentActivity->name == "FileBrowser" ||
+         currentActivity->name == "Settings" || currentActivity->name == "SettingsList" ||
+         currentActivity->name == "NetworkModeSelection")) {
       int tx = 0;
       int ty = 0;
       // The header back button shares this band; its taps stay Back.
@@ -248,6 +254,11 @@ void ActivityManager::loop() {
     if (pendingAction != PendingAction::ReplaceForSleep &&
         !bleturner::beforeScreenChange(0, pendingActivity && pendingActivity->isReaderActivity())) {
       return;
+    }
+    inputfeedback::reset();
+    {
+      RenderLock lock;
+      inputfeedback::clearTargets();
     }
     if (pendingAction == PendingAction::Pop) {
       RenderLock lock;
@@ -957,6 +968,8 @@ void ActivityManager::requestUpdateAndWait() {
   if (!renderTaskHandle) {
     return;
   }
+  // The caller blocks after this frame, so it must be drawn even while a finger is down.
+  inputfeedback::reset();
 
   // Atomic section to perform checks
   taskENTER_CRITICAL(&activityManagerSpinlock);

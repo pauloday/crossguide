@@ -26,7 +26,6 @@ clone() {
 # A changed patch means a fresh copy.
 [ simulator/.ready -nt "$here/patches/simulator.patch" ] || rm -f simulator/.ready
 
-# The first two match the pins in platformio.simulator.ini.
 clone simulator https://github.com/maxvoltar/crosspoint-simulator.git a4f72d898bb9165c4bb1b6d3e8c8274db41d6048
 clone AnimatedGIF https://github.com/bitbank2/AnimatedGIF.git d01888f0255fd0781fc2b8600b9111b14c999584
 clone ArduinoJson https://github.com/bblanchon/ArduinoJson.git v7.4.2
@@ -65,7 +64,7 @@ version=$(python3 - <<'PY'
 import configparser
 ini = configparser.ConfigParser()
 ini.read("platformio.ini", encoding="utf-8")
-print(ini["crossguide"]["version"])
+print(ini["project"]["version"])
 PY
 )-$(git rev-parse --short HEAD)
 ccache=()

@@ -69,6 +69,13 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
 void OtaUpdateActivity::onEnter() {
   Activity::onEnter();
 
+  if (!OtaUpdater::updatesConfigured()) {
+    LOG_INF("OTA", "Updates disabled");
+    state = NO_UPDATE;
+    requestUpdate();
+    return;
+  }
+
   // Turn on WiFi immediately
   LOG_DBG("OTA", "Turning on WiFi...");
   WiFi.mode(WIFI_STA);

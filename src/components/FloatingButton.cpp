@@ -35,23 +35,24 @@ void FloatingButton::draw(const GfxRenderer& renderer, const Rect& area, const M
     const int square = d(STOP);
     const int inset = (size - square) / 2;
     renderer.fillRoundedRect(box.x + inset, box.y + inset, square, square, d(2), Color::White);
-    hit_ = box;
-    return;
+  } else {
+    drawMaskArt(renderer, *icon, KAFT_ICON_SRC, box.x + (size - side) / 2, box.y + (size - side) / 2, side, false);
   }
-  drawMaskArt(renderer, *icon, KAFT_ICON_SRC, box.x + (size - side) / 2, box.y + (size - side) / 2, side, false);
+  inputfeedback::target(renderer, box, /*border=*/true);
   hit_ = box;
 }
 
-bool FloatingButton::tapped(const MappedInputManager& input) const {
+inputfeedback::Token FloatingButton::tapped(const GfxRenderer& renderer, const MappedInputManager& input) const {
   int x = 0;
   int y = 0;
-  if (!input.wasScreenTapped(x, y)) return false;
+  if (!input.wasScreenTapped(x, y)) return 0;
   Rect hit;
   {
     RenderLock lock;
     hit = hit_;
   }
-  if (hit.width <= 0 || x < hit.x || x >= hit.x + hit.width || y < hit.y || y >= hit.y + hit.height) return false;
+  if (hit.width <= 0 || x < hit.x || x >= hit.x + hit.width || y < hit.y || y >= hit.y + hit.height) return 0;
+  const inputfeedback::Token token = inputfeedback::show(renderer, hit);
   haptic_feedback::touchAction();
-  return true;
+  return token;
 }

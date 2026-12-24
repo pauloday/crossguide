@@ -44,5 +44,4 @@ python3 scripts/debugging_monitor.py
 
 ## Common troubleshooting references
 
-- [Kaft guide: when something goes wrong](../../USER_GUIDE.md#when-something-goes-wrong)
-- [Webserver troubleshooting](../troubleshooting.md)
+- [Usage](../usage.md)

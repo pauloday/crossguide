@@ -777,9 +777,11 @@ bool FileBrowserActivity::handleStripTap() {
 
 bool FileBrowserActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
-  if (addButton.tapped(mappedInput)) {
+  const inputfeedback::Token addFeedback = addButton.tapped(renderer, mappedInput);
+  if (addFeedback != 0) {
     app.clearTapFlash();
     activityManager.goToFileTransfer();
+    inputfeedback::complete(addFeedback);
     return true;
   }
   if (handleStripTap()) return true;

@@ -3,9 +3,7 @@ name: Crossguide build check
 # Build the Crossguide firmware on every push to main, so a change that breaks the
 # build shows up right away. It builds only the device Crossguide ships for. The
 # firmware is kept as a workflow artifact for a few days.
-#
-# ci.yml is CrossPoint's own check; it stays as upstream wrote it so CrossPoint
-# updates merge cleanly.
+# ci.yml checks pull requests.
 
 on:
   push:
@@ -27,10 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
-          # The dev version string counts commits.
-          fetch-depth: 0
 
       - uses: actions/setup-python@v6
         with:
@@ -55,7 +49,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: crossguide-pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
+          key: crossguide-pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
           restore-keys: crossguide-pio-${{ runner.os }}-
 
       - name: Pin pioarduino core inside the platform penv

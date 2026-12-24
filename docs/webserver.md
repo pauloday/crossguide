@@ -170,7 +170,6 @@ Endpoint details are documented in [webserver-endpoints.md](./webserver-endpoint
 
 ## Related Documentation
 
-- [Crossguide guide](../USER_GUIDE.md)
+- [Usage](usage.md)
 - [Webserver Endpoints](./webserver-endpoints.md)
 - [SD Card Fonts](./sd-card-fonts.md)
-- [Troubleshooting](./troubleshooting.md)

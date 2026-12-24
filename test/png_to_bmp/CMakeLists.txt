@@ -25,10 +25,10 @@ foreach(target IN ITEMS PngToBmpTest PngToBmpScalarTest)
     target_sources(${target} PRIVATE
       ${REPO_ROOT}/lib/ImageOps/src/Indexed.cpp
       ${REPO_ROOT}/lib/ImageOps/src/Rgb24.cpp)
-    target_compile_definitions(${target} PRIVATE CROSSPOINT_ACCELERATED_IMAGES=1)
+    target_compile_definitions(${target} PRIVATE CROSSPOINT_ACCELERATED_IMAGES=1 CROSSPOINT_GRAY_UI=0)
     gtest_discover_tests(${target})
   else()
-    target_compile_definitions(${target} PRIVATE CROSSPOINT_ACCELERATED_IMAGES=0)
+    target_compile_definitions(${target} PRIVATE CROSSPOINT_ACCELERATED_IMAGES=0 CROSSPOINT_GRAY_UI=0)
     gtest_discover_tests(${target} TEST_PREFIX "Scalar.")
   endif()
 endforeach()

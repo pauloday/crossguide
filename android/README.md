@@ -54,5 +54,5 @@ Needs JDK 17 or newer, Gradle 8.13 or newer, Python 3, git, zip and the Android 
   at 0x8000, `boot_app0.bin` at 0xe000 and `firmware.bin` at 0x10000.
 - `-Pabi=x86_64` after the output name builds for the Android emulator on a computer.
 
-`app/CMakeLists.txt` repeats the flags of `[env:simulator_metalio_eink4_plus]` in `platformio.simulator.ini`; change both
+`app/CMakeLists.txt` repeats the feature flags of `platformio.ini`; change both
 together. `patches/simulator.patch` holds the Android changes to the simulator.

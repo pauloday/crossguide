@@ -1,11 +1,11 @@
 name: Crossguide release
 
-# Build the Crossguide firmware for each device and attach it to a release when the
-# release is published. The release tag must equal [crossguide] version in
-# platformio.ini (for example 0.1.0, no "v"): each device's updater looks for
-# crossguide-<tag>-<board>.bin, where <board> is its board tag
-# (src/network/OtaUpdater.cpp, src/network/FirmwareBoardTag.cpp). The board
-# tags equal the PlatformIO env names below.
+# Build the Crossguide firmware and attach it to a release when the release is
+# published. The release tag must equal [project] version in platformio.ini (for
+# example 0.1.0, no "v"). The updater, when [project] release_url is set, looks for
+# <asset_prefix>-<tag>-<board>.bin, where <board> is the board tag
+# (src/network/OtaUpdater.cpp, src/network/FirmwareBoardTag.cpp), which equals the
+# PlatformIO env name below.
 #
 # Run it by hand (Actions > Crossguide release > Run workflow) to test the build;
 # that run keeps the firmware as a workflow artifact and touches no release.
@@ -23,18 +23,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    strategy:
-      # One device failing must not hold back the other's file.
-      fail-fast: false
-      matrix:
-        pio_env: [metalio_eink4_plus, x4pro]
     env:
-      PIO_ENV: ${{ matrix.pio_env }}
+      PIO_ENV: metalio_eink4_plus
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.release.tag_name || github.ref }}
-          submodules: recursive
           # The license file lists the source commit.
           fetch-depth: 0
 
@@ -44,14 +38,14 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          version="$(sed -n '/^\[crossguide\]/,/^\[/s/^version = //p' platformio.ini | head -n1)"
-          test -n "$version"
+          version="$(sed -n '/^\[project\]/,/^\[/s/^version = //p' platformio.ini | head -n1)"
+          prefix="$(sed -n '/^\[project\]/,/^\[/s/^asset_prefix = //p' platformio.ini | head -n1)"
+          test -n "$version" && test -n "$prefix"
           if [ -n "$RELEASE_TAG" ] && [ "$RELEASE_TAG" != "$version" ]; then
-            echo "::error::Release tag $RELEASE_TAG does not match [crossguide] version $version in platformio.ini."
+            echo "::error::Release tag $RELEASE_TAG does not match [project] version $version in platformio.ini."
             exit 1
           fi
-          echo "asset=crossguide-${version}-${PIO_ENV}.bin" >> "$GITHUB_OUTPUT"
-          # Each device builds on its own platform, so its notices differ.
+          echo "asset=${prefix}-${version}-${PIO_ENV}.bin" >> "$GITHUB_OUTPUT"
           echo "license=LICENSE-${PIO_ENV}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v6
@@ -81,8 +75,6 @@ jobs:
           ~/.platformio/penv/bin/pio --version
 
       - name: Build Crossguide
-        env:
-          CROSSGUIDE_RELEASE: '1'
         run: pio run -e "$PIO_ENV"
 
       - name: Prepare assets

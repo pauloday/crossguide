@@ -1,8 +1,6 @@
 name: CI (build)
 
 on:
-  push:
-    branches: [develop]
   pull_request:
 
 permissions:
@@ -13,8 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v6
         with:
@@ -37,8 +33,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
 
       - uses: actions/setup-python@v6
         with:
@@ -52,7 +46,7 @@ jobs:
 
       - name: Install PlatformIO Core
         run: |
-          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.2.0.zip
           # platform-espressif32's builder/main.py imports these unconditionally; its own
           # penv bootstrap (builder/penv_setup.py) is supposed to install them automatically
           # but isn't picking them up reliably in this runner image, so pin them explicitly.
@@ -65,7 +59,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-v2-${{ runner.os }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
+          key: pio-v2-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
           restore-keys: pio-v2-${{ runner.os }}-
 
       - name: Install cppcheck runtime dependency
@@ -92,37 +86,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Short board-specific names keep pull-request artifacts easy to identify.
-        # The release workflow applies the published crosspoint-<version>-<device>.bin names.
         include:
-          - env: default
-            asset: firmware.bin
-          - env: sticky
-            asset: firmware-sticky.bin
-          - env: x4pro
-            asset: firmware-x4pro.bin
-          - env: x4c
-            asset: firmware-x4c.bin
-          - env: papermono
-            asset: firmware-papermono.bin
-          - env: metalio_eink4
-            asset: firmware-metalio_eink4.bin
-          - env: eego_a4
-            asset: firmware-eego_a4.bin
-          - env: picco
-            asset: firmware-picco.bin
           - env: metalio_eink4_plus
             asset: firmware-metalio_eink4_plus.bin
-          - env: onepage
-            asset: firmware-onepage.bin
-          - env: ws397
-            asset: firmware-ws397.bin
     env:
-      PIO_CORE_VERSION: ${{ matrix.env == 'metalio_eink4_plus' && '6.2.0' || '6.1.19' }}
+      PIO_CORE_VERSION: '6.2.0'
     steps:
       - uses: actions/checkout@v6
         with:
-          submodules: recursive
           fetch-depth: 2
       - uses: actions/setup-python@v6
         with:
@@ -149,20 +120,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-v3-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
+          key: pio-v3-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
           restore-keys: pio-v3-${{ runner.os }}-${{ matrix.env }}-
 
       - name: Pin pioarduino core inside the platform penv
         run: |
           set -euo pipefail
-          # Envs with custom_sdkconfig (default, sticky) run a nested `pio run` from
-          # ~/.platformio/penv. The platform bootstraps that penv with an open-ended
-          # "pioarduino>=6.1.19", which now resolves to 6.2.0. That core wants
-          # tool-scons 4.11.1 while platform 55.03.311 pins 4.8.1; the two keep
-          # reinstalling over each other and the running SCons loses its package
-          # mid-build ("No module named 'SCons.Tool.FortranCommon'"). Keep the penv
-          # core on the same version as the outer core installed above.
-          # See https://github.com/pioarduino/platform-espressif32/issues/529
+          # The platform installs its own copy of the core; keep it on the version installed above.
           pio pkg install -e ${{ matrix.env }}
           uv pip install --python ~/.platformio/penv/bin/python "pioarduino==${PIO_CORE_VERSION}"
           ~/.platformio/penv/bin/pio --version
@@ -210,13 +174,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
 
       - name: Test firmware comment and measurements
         run: |
           python3 -m unittest discover -s test -p test_firmware_stats.py
           node --test test/firmware_comment.test.js
+
+      - name: Test the panel driver
+        run: python3 test/freeink_sdk/run_epdiy_policy.py
 
       - name: Install build tools
         run: |

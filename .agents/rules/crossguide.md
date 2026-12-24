@@ -2,8 +2,8 @@
 
 Crossguide is a fork of CrossPoint Reader with a user interface designed from
 scratch. CrossPoint reads books and drives the hardware; Crossguide replaces what
-people see and touch. It is made for the Metalio E-Ink 4 Plus; the Xteink X4
-Pro is an experimental second device (see `X4PRO-NOTES.md`).
+people see and touch. It is made for the Metalio E-Ink 4 Plus, the
+only device this repository builds for.
 
 This file is for any agent working on Crossguide or on a fork of it. Where it
 conflicts with the CrossPoint guidance in the root `AGENTS.md`, this file wins.
@@ -86,15 +86,11 @@ reason next to the code or in `THEME-NOTES.md`.
   and costs battery. Draw each change once; do not clear and redraw, and do
   not refresh for state the reader cannot see.
 - Crossguide targets the Metalio E-Ink 4 Plus (ESP32-S31, touch, 16 grays,
-  PSRAM). Features may assume these. The X4 Pro (experimental) has 4 grays and
-  a smaller screen; it gets fixes when they are cheap but does not block a
-  release. Crossguide does not support CrossPoint's other devices, but other board
-  builds must still compile: `UITheme` falls back to
-  the plain `BaseTheme` without PSRAM.
+  PSRAM). Features may assume these.
 - Internal RAM is still small even with PSRAM. Put large buffers (fonts,
   covers, caches) in PSRAM and budget internal heap separately; see
   [hardware-resources.md](hardware-resources.md).
-- Flash is about 79% full. New assets and fonts must earn their bytes.
+- Flash is about 97% full. New assets and fonts must earn their bytes.
 
 ### Code map
 
@@ -115,22 +111,22 @@ change. Read the entry for the area you are changing. In short:
   [translation workflow](generated-files-cache.md#translation-workflow).
 - Fonts: `src/SdCardFontSystem.cpp` loads Allo and card fonts through
   FreeType (`lib/EpdFont/TtfEpdFont.cpp`).
-- FreeInk SDK: the `freeink-sdk` submodule points at a fork of the SDK that this
-  repository cannot push to. Changes on top of it are in
-  `patches/freeink-sdk.patch`, which `scripts/patch_freeink_sdk.py` applies before
-  each build. After changing SDK code, write the patch again: `git -C freeink-sdk
-  add -N . && git -C freeink-sdk diff > patches/freeink-sdk.patch`.
-- Version: Crossguide's own number is `[crossguide] version` in `platformio.ini`;
-  `[crosspoint] version` stays the upstream number.
+- FreeInk SDK: `freeink-sdk/` is a copy of a fork of the SDK with this project's
+  changes in it. The same changes are in `patches/freeink-sdk.patch`; write it
+  again after changing SDK code (`docs/submodules.md`).
+- Press feedback: `src/components/InputFeedback.h` paints the control under the
+  finger gray. Controls outside FreeInkUI register their rect with
+  `inputfeedback::target` when they are drawn; see `docs/ui-feedback.md`.
+- Version: `[project] version` in `platformio.ini`.
 
 ### How to verify
 
 - Build: `pio run -e metalio_eink4_plus` (needs PlatformIO 6.2+ on Python
   3.13).
-- Desktop preview:
-  `pio run -e simulator_metalio_eink4_plus -t run_simulator`. It shows layout
-  and gray frames (an even 16-level ramp), but not refresh speed or touch
-  feel.
+- Preview without the device: the Android app in `android/` (layout and gray
+  frames, not refresh speed or touch feel).
+- Host tests: `cmake -S test -B build/test -G Ninja && cmake --build build/test
+  && ctest --test-dir build/test`.
 - Flash a connected device: `pio run -e metalio_eink4_plus -t upload`. Only
   flash when the human asks you to.
 - Hardware testing is the human's job. A build that compiles is not a
@@ -138,19 +134,11 @@ change. Read the entry for the area you are changing. In short:
 - Firmware changes still go through the
   [firmware handoff](../skills/firmware-handoff/SKILL.md).
 
-### Staying mergeable with CrossPoint
+### Taking changes from CrossPoint
 
-Crossguide takes in CrossPoint changes from time to time
-(see "Pull updates from the main project" in `THEME-NOTES.md`). Keep that
-cheap:
-
-- Put Crossguide code in Crossguide files (`themes/kaft/`, theme hooks) instead of
-  editing shared CrossPoint files where you can.
-- When shared code must change, keep the change small and behind a theme hook
-  or `UITheme::isKaft()`, so other themes and boards behave as before.
-- Do not reformat or reorganize CrossPoint files you are not changing.
-- Fixes that help every CrossPoint user belong upstream; mention them to the
-  human.
+The repository no longer merges with CrossPoint: other boards and the original
+tree are gone. Carry a useful CrossPoint change over by hand. Fixes that help
+every CrossPoint user belong upstream; mention them to the human.
 
 ### Keep the docs current
 

@@ -15,6 +15,7 @@
 
 #include "CrossPointSettings.h"
 #include "KaftTheme.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/StatusLine.h"
 #include "components/StripTapTarget.h"
@@ -25,19 +26,19 @@
 #include "fontIds.h"
 
 namespace {
-constexpr int PAD = 11;        // 8 Figma px, around the bar
-constexpr int ROW = 24;        // 18
-constexpr int ROW_BAR_GAP = 5; // 4, text row to progress bar
-constexpr int ICON_BOX = 24;   // 18, an icon's artboard (its glyph is smaller)
-constexpr int ITEM_GAP = 11;   // 8
-constexpr int BOLT_GAP = 3;    // 2, bolt to the percentage
-constexpr int SLASH_GAP = 3;   // 2, around the "/" of the page count
+constexpr int PAD = 11;         // 8 Figma px, around the bar
+constexpr int ROW = 24;         // 18
+constexpr int ROW_BAR_GAP = 5;  // 4, text row to progress bar
+constexpr int ICON_BOX = 24;    // 18, an icon's artboard (its glyph is smaller)
+constexpr int ITEM_GAP = 11;    // 8
+constexpr int BOLT_GAP = 3;     // 2, bolt to the percentage
+constexpr int SLASH_GAP = 3;    // 2, around the "/" of the page count
 // Under a text (kaftTitleFoot).
 constexpr int FOOT_LINE_GAP = 5;  // 4
 constexpr int FOOT_BAR_GAP = 8;   // 6
 constexpr int FOOT_BAR = 1;       // thickness, as progressBarHeightPx: 3 Figma px
-constexpr int MARK_PX = 2;     // chapter mark: 2 panel px (1 design px)
-constexpr int HEADER_PAD = 21;  // 16, from the side edges
+constexpr int MARK_PX = 2;        // chapter mark: 2 panel px (1 design px)
+constexpr int HEADER_PAD = 21;    // 16, from the side edges
 // The icon strip above a title row: 8 Figma px and the 40 px boxes. A header band starts at HEADER_STATUS_TOP, so its
 // strip is what is left of the 48 below that.
 constexpr int HEADER_BAR = 64;
@@ -45,8 +46,8 @@ constexpr int HEADER_STRIP = HEADER_BAR - BaseTheme::HEADER_STATUS_TOP;
 constexpr int FONT = UI_10_FONT_ID;
 constexpr auto BOLD = EpdFontFamily::BOLD;
 constexpr int SLASH_LEVEL = KaftShade::TERTIARY;  // text/tertiary
-constexpr int TRACK_LEVEL = KaftShade::TRACK;  // fill/track
-constexpr int FILL_LEVEL = KaftShade::STRONG;    // fill/strong
+constexpr int TRACK_LEVEL = KaftShade::TRACK;     // fill/track
+constexpr int FILL_LEVEL = KaftShade::STRONG;     // fill/strong
 
 // Thin, Medium, Thick (progressBarHeightPx 2, 4, 6) are 4, 6, 8 Figma px.
 int barThickness(const int barPx) { return ((barPx + 2) * 4 + 1) / 3; }
@@ -282,9 +283,8 @@ void kaftBookmarkCorner(const GfxRenderer& renderer) {
 }
 
 void KaftTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
-                              const int pageCount, std::string title, const int paddingBottom, const int,
-                              const bool, const bool, const bool pageCountEstimated,
-                              const StatusBarExtras* extras) const {
+                              const int pageCount, std::string title, const int paddingBottom, const int, const bool,
+                              const bool, const bool pageCountEstimated, const StatusBarExtras* extras) const {
   const auto sb = SETTINGS.statusBarSpec();
   const bool clockOn = sb.showsClock() && halClock.isAvailable();
   const bool bar = sb.showsProgressBar();
@@ -485,9 +485,11 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const int left, const int right,
     if (!navstrip::available(place)) continue;
     row.place[i] = Rect(x, y, box, box);
     kaftStripIcon(r, row.place[i], navstrip::icon(place), place == here);
+    inputfeedback::target(r, row.place[i], /*border=*/true);
     x += box;
   }
   row.battery = Rect(left, y, std::min(std::max(groupEnd - left, box), placesLeft - left), box);
+  inputfeedback::target(r, row.battery);
   row.freeLeft = groupEnd;
   row.freeRight = placesLeft;
 

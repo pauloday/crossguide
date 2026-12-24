@@ -3,8 +3,8 @@
 ### Build Commands
 
 Use the [existing environment](environment.md#build-in-an-existing-environment).
-Run the selected `pio run -e <environment>` target; `pio run` selects `default`.
-Host suites use `pio run -t unit-tests` or their existing CMake/CTest commands.
+`pio run` builds `metalio_eink4_plus`, the only environment. Host suites use CMake/CTest
+(`cmake -S test -B build/test -G Ninja`).
 
 ### Compact build output
 

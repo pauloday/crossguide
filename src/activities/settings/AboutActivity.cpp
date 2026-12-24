@@ -13,6 +13,7 @@
 #include <cstdio>
 
 #include "MappedInputManager.h"
+#include "ProjectConfig.h"
 #include "activities/RenderLock.h"
 #include "components/ThemedRowList.h"
 #include "components/StatusLine.h"
@@ -47,11 +48,11 @@ enum MenuItem {
 };
 static_assert(ITEM_ENUM_COUNT == AboutActivity::ITEM_COUNT, "About rows and ITEM_COUNT differ");
 
-// Deliberately hardcoded English, exempt from the tr() rule: support reads
-// these screenshots across every device language, so the labels must be
+// Hardware labels are deliberately hardcoded English, exempt from the tr() rule:
+// support reads these screenshots across every device language, so they must be
 // identical on every unit.
 const char* const menuNames[AboutActivity::ITEM_COUNT] = {
-    "Crossguide",
+    nullptr,
     "Device",
     "Firmware",
     "Chip",
@@ -144,12 +145,12 @@ const char* AboutActivity::headerTitle() const { return "About"; }
 void AboutActivity::onEnter() {
   UiListActivity::onEnter();
   for (int i = 0; i < ITEM_COUNT; i++) {
-    rowItems_[i].label = menuNames[i];
+    rowItems_[i].label = i == ITEM_PROJECT ? tr(STR_PROJECT) : menuNames[i];
     rowItems_[i].actionValue = static_cast<int16_t>(i);
   }
 
   // First row (Figma "About, page 1"): name, site and one line about the project.
-  rowValues_[ITEM_PROJECT] = "pauloday/crossguide";
+  rowValues_[ITEM_PROJECT] = PROJECT_REPOSITORY[0] == '\0' ? PROJECT_NAME : PROJECT_REPOSITORY;
   rowItems_[ITEM_PROJECT].subtitle = tr(STR_ABOUT_PROJECT_DESC);
 
   char buf[32];

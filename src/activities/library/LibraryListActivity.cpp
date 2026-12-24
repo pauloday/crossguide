@@ -940,9 +940,11 @@ bool LibraryListActivity::rowTextFor(const int entry, std::string& title, std::s
 bool LibraryListActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
   if (kaftShelves()) {
-    if (addButton.tapped(mappedInput)) {
+    const inputfeedback::Token addFeedback = addButton.tapped(renderer, mappedInput);
+    if (addFeedback != 0) {
       app.clearTapFlash();
       activityManager.goToFileTransfer();
+      inputfeedback::complete(addFeedback);
       return true;
     }
     if (handleKaftInput()) return true;

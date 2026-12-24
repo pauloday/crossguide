@@ -225,9 +225,11 @@ void WikiActivity::drawFooter() {
 }
 
 bool WikiActivity::handleCustomInput() {
-  if (searchButton_.tapped(mappedInput)) {
+  const inputfeedback::Token searchFeedback = searchButton_.tapped(renderer, mappedInput);
+  if (searchFeedback != 0) {
     app.clearTapFlash();
     typeSearch();
+    inputfeedback::complete(searchFeedback);
     return true;
   }
   if (view_ != View::Archives && !mappedInput.hasTouch() &&

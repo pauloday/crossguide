@@ -10,6 +10,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "UiFontIds.h"
+#include "components/InputFeedback.h"
 #include "components/KaftShade.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
@@ -211,6 +212,7 @@ void ScreenOffsetActivity::render(RenderLock&&) {
   for (const Button& b : l.buttons) {
     drawMaskArt(renderer, iconFor(b.arrow), KAFT_ICON_SRC, b.box.x + (b.box.width - icon) / 2,
                 b.box.y + (b.box.height - icon) / 2, icon, true);
+    inputfeedback::target(renderer, b.box, /*border=*/true);
   }
 
   const int move = D(renderer, MOVE_ICON);
@@ -227,6 +229,7 @@ void ScreenOffsetActivity::render(RenderLock&&) {
         lines[i].c_str(), true, EpdFontFamily::REGULAR);
   }
 
+  inputfeedback::target(renderer, l.done);
   renderer.fillRoundedRect(l.done.x, l.done.y, l.done.width, l.done.height, D(renderer, RADIUS), Color::Black);
   const int doneW = renderer.getTextWidth(UI_SMALL_FONT_ID, tr(STR_DONE), BOLD);
   renderer.drawText(UI_SMALL_FONT_ID, l.done.x + (l.done.width - doneW) / 2,

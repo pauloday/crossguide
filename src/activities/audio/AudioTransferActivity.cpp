@@ -12,6 +12,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "components/InputFeedback.h"
 #include "components/StatusMessage.h"
 #include "components/UITheme.h"
 
@@ -98,6 +99,7 @@ void AudioTransferActivity::pump() {
   if (cancel_ || now - pumpedAt_ < PUMP_EVERY_MS) return;
   pumpedAt_ = now;
   mappedInput.update(true);
+  inputfeedback::pressTarget(renderer, mappedInput);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) cancel_ = true;
   if (mappedInput.wasHomeGesture()) cancel_ = goHome_ = true;
   int x = 0;

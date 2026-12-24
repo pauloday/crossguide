@@ -1,4 +1,3 @@
-.pio
 .idea
 .DS_Store
 .vscode
@@ -6,7 +5,6 @@
 .codex
 .artifacts
 .impeccable
-open-x4-sdk
 fs_
 lib/EpdFont/fontsrc
 lib/I18n/I18nKeys.h
@@ -16,12 +14,9 @@ src/activities/map/MapModeMaskDefaults.h
 src/activities/map/MapStyleDefaults.h
 *.generated.h
 .vs
-build
 **/__pycache__/
 /compile_commands.json
-/.cache
 .history/
-/.venv
 *.local*
 *.cpfont
 lib/EpdFont/scripts/downloaded_fonts/
@@ -31,10 +26,14 @@ lib/EpdFont/scripts/output/
 # locks, settings.local, scout CLEANUP.md).
 .claude/*
 /managed_components
-/.dummy
-/CMakeLists.txt
-/dependencies.lock
-/sdkconfig.*
-sdkconfig.sticky
-sdkconfig.x4pro
-flake.*
+.pio/
+.cache/
+.venv/
+build/
+.dependencies.lock
+dependencies.lock
+.dummy
+sdkconfig
+sdkconfig.*
+__pycache__/
+*.py[cod]

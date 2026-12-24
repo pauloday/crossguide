@@ -1,7 +1,6 @@
 # Theme notes
 
-Working notes for Crossguide, built on Kaft (https://github.com/maxvoltar/kaft-crosspoint), a CrossPoint fork for the Metalio E-Ink 4 Plus (and,
-as an experiment, the Xteink X4 Pro, see [X4PRO-NOTES.md](X4PRO-NOTES.md)) with
+Working notes for Crossguide, built on Kaft (https://github.com/maxvoltar/kaft-crosspoint), a CrossPoint fork for the Metalio E-Ink 4 Plus, with
 its own theme (`KaftTheme` in the code, which started as a copy of Lyra). Not for upstream.
 [README.md](README.md) is the introduction; this file is for whoever works on
 the code.
@@ -21,11 +20,10 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   old `uiTheme == KAFT` checks. Crossguide is built on `BaseTheme`, so that stays.
   An old settings file with a `uiTheme` key loads fine: the key is ignored and
   dropped on the next save.
-- `platformio.simulator.ini` holds the desktop preview setup.
-- `android/` builds the same preview as an Android app (`android/README.md`):
+- `android/` builds a preview as an Android app (`android/README.md`):
   the firmware sources with the simulator's stand-in hardware, the cover keys
   as a bar of buttons, and a file picker that fills the app's SD card folder.
-  Its CMake file repeats the flags of `platformio.simulator.ini`; change both.
+  Its CMake file repeats the flags of `platformio.ini`; change both.
   It can also flash a reader on the phone's USB-C port (`FlashActivity.java`).
 - Experiment: book pages with text smoothing on are drawn as one gray frame,
   as the menus are (`renderContents` in
@@ -122,15 +120,9 @@ UI, .ttf fonts and touch. Only .ttf/.otf fonts are used.
   it. The owner dropped a wake by five clicks (22 Dec 2026): it needs a light sleep that
   keeps the chip on. Holding the power button for 300 ms sleeps
   (`PowerButtonInput::LONG_PRESS_MS`; 400 on other boards).
-- Version: Crossguide has its own number, `[crossguide] version` in `platformio.ini`
-  (`[crosspoint] version` stays the upstream version). `scripts/git_branch.py`
-  turns it into the string the device shows: `0.1.0` for a release build
-  (`KAFT_RELEASE=1`, set by `.github/workflows/kaft-release.yml`), otherwise
-  `0.1.0-dev.<commit count>-<commit>` with a `+` for uncommitted changes. The
-  updater reads this repository's releases and looks for
-  `crossguide-<tag>-<board tag>.bin` (`src/network/OtaUpdater.cpp`):
-  `metalio_eink4_plus` or `x4pro`. Release tags are the bare version. The
-  README has the release steps.
+- Version: `[project] version` in `platformio.ini`. The updater is off while `[project] release_url` is empty. With a
+  URL it looks for `<asset_prefix>-<tag>-<board>.bin` in the newest release; `.github/workflows/crossguide-release.yml`
+  names its files that way.
 - Artwork comes from Figma exports kept in `assets/kaft/` (node ids in the
   header of the script). One command rebuilds `src/images/ScreenArt.h`,
   `src/components/icons/tabIcons.h`, `statusBarIcons.h`,
@@ -924,7 +916,7 @@ other themes keep the "Select firmware file" title and the path line). Other the
 ### No XTC (owner's call)
 
 Crossguide does not open or list `.xtc` / `.xtch` books. The Crossguide envs (`x4pro`, `metalio_eink4_plus`, the
-simulator) set `-DKAFT_NO_XTC=1` in `platformio.ini` / `platformio.simulator.ini`; other envs are
+simulator) set `-DKAFT_NO_XTC=1` in `platformio.ini`; other envs are
 unchanged. With it `FsHelpers::hasXtcExtension` is an inline constexpr false (`lib/FsHelpers/FsHelpers.h`),
 so every XTC branch (reader dispatch in `ReaderActivity`, file browser and library listing, cover and
 thumb making, sleep-screen cover, book progress, cache clearing, library builder) is dead code the
@@ -1072,115 +1064,26 @@ patterns B and E).
   still holds the recorded gray levels, so a painted strip keeps the rest of
   the screen's grays.
 
-### Xteink X4 Pro
-
-One codebase for both boards; see `X4PRO-NOTES.md` for the full write-up.
-
-- Same physical size: each board's `uiScale` follows its pixel density
-  (`BoardProfile::uiScale` and `pixelsPerInch` in the SDK's `BoardConfig.h`;
-  4 Plus 1.5 at 297 PPI, X4 Pro 1.1 at 219 PPI). Crossguide sizes are logical units
-  at the 4 Plus's scale: `designToLogical()` is design px x 4/3 on every
-  board (`KAFT_REFERENCE_UI_SCALE` in `src/components/MaskIcon.h`).
-- Gray tokens per panel: Crossguide's UI colours are named tokens (`KaftShade` in
-  `src/components/KaftShade.h`, after Figma's UI tokens). On a 16-gray panel
-  each token has the design's finer level (placeholder 1, divider 3, track 4,
-  tertiary 6, secondary 10, strong 13); on a four-tone panel the nearest of
-  Figma's "4 shades" (0, 5, 10, 15). List row icons are icon/secondary, and
-  icon/primary on a highlighted row; the missing-cover icons are
-  icon/secondary (`drawRowIcon`, `kaftBookCover`). `CROSSPOINT_GRAY_UI_4TONE` (in
-  `lib/hal/HalDisplay.h`, X4 Pro) picks the set at build time. Figma's "Gray"
-  collection has both sets as modes, "16 grays (Metalio)" and "4 grays (X4
-  Pro)"; the UI tokens alias it. The "4 grays" mode shows the tokens' X4 Pro
-  values. The panel itself rounds any other level (text edges, covers, veils)
-  as 0-2 white, 3-7 light, 8-12 dark, 13-15 black (`displayGray4Frame`), so
-  levels 1 and 2 show as white on the X4 Pro. Night frames in Figma set
-  "4 shades" to its warm Dark mode.
-- Grays: the X4 Pro has four tones. Gray UI frames are on for it; each level
-  (text edges included) goes to the nearest tone, flat (`displayGray4Frame` in
-  `lib/GfxRenderer/GfxRenderer.cpp`). A new screen or a change in more than
-  25% of panel rows (`kDirectChangedRowsPercent`, per-row checksums in
-  `smallGray4Change`) uses the panel's Direct gray waveform: clean, one full
-  flash. A smaller change uses the overlay path (differential B/W base, then
-  a gray pass) with no flash; after a Direct frame the SDK driver continues
-  from its B/W base (`resumeAfterDirectGray`). Scroll steps are marked
-  (`markScrollFrame`) and take the overlay path once a frame is recorded; one
-  Direct frame follows about 1.2 s after the last step (`scrollSettleDue`).
-  Covers are dithered between the four
-  tones (`recordBitmapGray`); UI never is. Book pages keep CrossPoint's own
-  anti-aliased path, except while the reader menu sheet is open: then the page
-  is drawn into the sheet's gray frame, so a setting change does not flash.
-- Header: the bezel covers the top 9 panel rows, so the X4 Pro's
-  `headerOffsetY` is 7 (SDK `BoardConfig.h`).
-- Touch: the pressed state waits 400 ms on the X4 Pro (`MappedInputManager.h`).
-- Font size sheet: real points, `readerSizeSteps` / `readerSizeLabel` in
-  `src/ReaderFontSizes.cpp`. The stored size stays in the 150 DPI unit.
-
 ## Tools this needs
 
 - PlatformIO Core 6.2 or newer (the commands below expect it at
   `~/.local/bin/pio`). Install it with
   `pipx install --python python3.13 platformio`: the build fails on Python 3.15.
-- SDL2 for the preview: `brew install sdl2`.
 
-## Pull updates from the main project
+## SDK changes and CrossPoint updates
 
-The branch `main` sits on top of `upstream/feat-metalio-eink4plus`, the
-4 Plus support from pull request #4277.
+The repository holds only this device's sources: other boards, their build settings and CrossPoint's own release
+workflows are gone (they are in the git history). A CrossPoint change is carried over by hand, file by file.
 
-```bash
-git fetch upstream
-git pull --rebase upstream feat-metalio-eink4plus
-git submodule update --init --recursive
-```
-
-The `freeink-sdk` submodule points at Kaft's fork, `maxvoltar/freeink-sdk`,
-branch `kaft`, which carries SDK fixes on top of upstream. Later SDK changes (microphone, speaker, faster
-recording, typing and sleep screens) are in `patches/freeink-sdk.patch`: `scripts/patch_freeink_sdk.py` applies it
-before each build. When the submodule moves, drop what the new commit already has from the patch.
-
-Once #4277 is merged, move the base to `develop`:
-
-```bash
-git fetch upstream
-git rebase --onto upstream/develop upstream/feat-metalio-eink4plus main
-git submodule update --init --recursive
-```
-
-This needs `upstream/feat-metalio-eink4plus` to still point at the commit the
-theme was built on (`899f10e7` at the start). If that branch was rewritten or
-deleted, use `899f10e7` (or the newest upstream commit under the theme commits,
-shown by `git log`) in its place.
-
-After every update from the main project, change the date, version and commit
-in the README table "How current it is with CrossPoint". `git log` shows the
-newest upstream commit under the Crossguide commits.
-
-After that, update with `git pull --rebase upstream develop`. If a rebase
-stops on a conflict, the likely files are `src/components/UITheme.cpp`,
-`src/SettingsList.h`, `src/SettingsList.cpp`, `src/activities/ActivityManager.cpp`, and
-`platformio.ini` (one line: `extra_configs`). Upstream changes to the deleted
-themes (`src/components/themes/lyra/`, `src/components/themes/roundedraff/`,
-`src/components/CoverGridHomeUi.*`) show up as "deleted by us" conflicts:
-keep them deleted (`git rm` the file) unless the change also touches shared
-code, which then needs carrying over by hand. The settings cleanup deleted
-more files, which conflict the same way: `src/activities/home/HomeActivity.*`,
-`src/activities/settings/TextSettingsActivity.*`,
-`src/activities/settings/TextSettingsPreview.*`,
-`src/activities/settings/FontDownloadActivity.*`,
-`src/activities/settings/ButtonRemapActivity.*`, and (Settings redesign)
-`src/activities/settings/LanguageSelectActivity.*` and
-`src/activities/settings/TimezonePickerActivity.*`. Upstream edits to these
-need carrying over by hand only if they touch shared code.
+`freeink-sdk/` is a copy of `maxvoltar/freeink-sdk`, branch `kaft`; `docs/submodules.md` has the revisions. This
+project's changes to it (microphone, speaker, faster recording, typing and press frames, sleep screens) are already in
+the copy and also in `patches/freeink-sdk.patch`, which `scripts/patch_freeink_sdk.py` skips when it is applied.
+After an SDK edit, write the patch again; `docs/submodules.md` says how.
 
 ## Back up to GitHub
 
 The GitHub copy is https://github.com/pauloday/crossguide (remote
-`origin`, branch `main`). After new commits, run `git push`. After pulling
-updates from the main project, the history has been rewritten, so run:
-
-```bash
-git push --force-with-lease
-```
+`origin`, branch `main`).
 
 ## Build the firmware
 
@@ -1195,7 +1098,7 @@ bootloader and partition table; do not give it `bootloader.bin` or
 
 GitHub builds the same firmware on every push to `main` ("Crossguide build check",
 `.github/workflows/crossguide-ci.yml`) and keeps it as a workflow artifact for 7
-days. CrossPoint's own `ci.yml` is left as upstream wrote it.
+days. `ci.yml` checks pull requests: formatting, the firmware build and the host tests.
 
 ## Firmware size
 
@@ -1218,7 +1121,7 @@ days. CrossPoint's own `ci.yml` is left as upstream wrote it.
 
 ## Screen offset (edge insets)
 
-Simulator only: `-DCROSSPOINT_SIM_ZERO_INSETS` (in `platformio.simulator.ini`) makes the default insets 0 on every side, so screenshots match Figma 1:1. A saved offset still overrides it. Device builds are unchanged.
+Simulator only: `-DCROSSPOINT_SIM_ZERO_INSETS` (in `android/app/CMakeLists.txt`) makes the default insets 0 on every side, so screenshots match Figma 1:1. A saved offset still overrides it. Device builds are unchanged.
 
 The case of a device can hide a few panel pixels on each edge, and the panel
 may sit off-centre in it. Crossguide keeps those four numbers (top, right, bottom,
@@ -1251,27 +1154,3 @@ their own unit.
 - Not following the insets yet: the reader status bar (measured from the glass
   edge on purpose, `KaftStatusBar.cpp`), the Crossguide header (fixed `topPadding`),
   and `NavTabBar` (unused on Crossguide).
-
-## Run the desktop preview
-
-```bash
-CROSSPOINT_SIM_WINDOW_SCALE=0.75 ~/.local/bin/pio run -e simulator_metalio_eink4_plus -t run_simulator
-```
-
-- The window shows the 4 Plus screen (684 x 1216). `CROSSPOINT_SIM_WINDOW_SCALE`
-  sets its size: 0.75 fits a laptop screen, 1 is full size.
-- Click to tap. Esc is Back, Return is Confirm, H is the Home key.
-- Books go in `fs_/books/`. `fs_/` is the pretend memory card; delete
-  `fs_/.crosspoint/` to reset settings and caches.
-- Gray screens show in gray, as on the device: 16 even levels, so the glass
-  looks a little different. Refresh speed and touch feel do not show.
-- Screenshots are exact panel pixels (684 x 1216, the right way up) at any
-  window size, as BMP files:
-  `CROSSPOINT_SIM_INPUT_SCRIPT='3000:SHOT:./shots/home.bmp;3500:QUIT'`
-  before the command above. Make the folder first.
-- The simulator is Crossguide's copy,
-  https://github.com/maxvoltar/crosspoint-simulator (branch `kaft-gray16`):
-  CrossPoint's simulator plus 16-level gray frames, panel-pixel screenshots
-  and a JPEG scale fix. It is pinned to a commit in
-  `platformio.simulator.ini`. When CrossPoint's simulator moves on, merge it
-  into that branch, push, and move the pin.

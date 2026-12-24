@@ -4,6 +4,8 @@
 
 #include <atomic>
 
+#include "InputFeedback.h"
+
 class GfxRenderer;
 class MappedInputManager;
 
@@ -51,6 +53,7 @@ class UiAppHost {
   struct TouchRoute {
     freeink::ui::ActionEvent event{};
     freeink::ui::InputSnapshot snap{};
+    inputfeedback::Token feedback = 0;
     bool routed = false;
     explicit operator bool() const { return static_cast<bool>(event); }
   };
@@ -73,6 +76,10 @@ class UiAppHost {
   UiApp app;
 
  private:
+  freeink::ui::ActionEvent route(const freeink::ui::InputSnapshot& snap, inputfeedback::Token* feedback);
+
+  const GfxRenderer& renderer_;
+
   // Opened by the render task after publication and closed on lifecycle/state
   // resets; read by the loop task (route*).
   std::atomic<bool> uiReady{false};
