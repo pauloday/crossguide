@@ -12,7 +12,7 @@ class GfxRenderer;
 namespace KaftMetrics {
 // Every tappable button or control is at least 40 design px tall (80 physical
 // px, 53 logical): the same size as D(40) in MaskIcon.h on a 1.5x panel.
-constexpr int MIN_TOUCH_HEIGHT = 54;
+constexpr int MIN_TOUCH_HEIGHT = 55;
 constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  .batteryHeight = 12,
                                  // Shared anchor for every header band, including the cover-grid

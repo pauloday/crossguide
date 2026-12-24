@@ -48,18 +48,15 @@ jobs:
           PLATFORMIO_BUILD_CACHE_DIR: .cache/pio-build
 
       - name: TEMPORARY check against a clean build
-        env:
-          SOURCE_DATE_EPOCH: '1700000000'
         run: |
-          D=.pio/build/metalio_eink4_plus
-          cp $D/firmware.bin /tmp/cached.bin; cp $D/firmware.elf /tmp/cached.elf
-          rm -rf .pio/build
+          mv .pio/build /tmp/cached
           pio run -e metalio_eink4_plus | grep -cE 'Compiling' | sed 's/^/CHECK clean compiled /'
-          cp $D/firmware.bin /tmp/clean.bin
-          ls -l /tmp/cached.bin /tmp/clean.bin | sed 's/^/CHECK /'
-          (cmp -l /tmp/cached.bin /tmp/clean.bin || true) | wc -l | sed 's/^/CHECK differing bytes /'
-          (cmp -l /tmp/cached.bin /tmp/clean.bin || true) | head -80 | awk '{printf "CHECK %d %s %s\n",$1,$2,$3}'
-          for f in cached clean; do strings /tmp/$f.bin | grep -E '^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) .[0-9] 20|^[0-2][0-9]:[0-5][0-9]:[0-5][0-9]$' | sed "s/^/CHECK $f /"; done
+          (cd .pio/build && find . -name '*.o' | sort) > /tmp/a; (cd /tmp/cached && find . -name '*.o' | sort) > /tmp/b
+          echo "CHECK objects clean $(wc -l < /tmp/a) cached $(wc -l < /tmp/b)"; diff /tmp/a /tmp/b | sed 's/^/CHECK list /'
+          while read -r f; do cmp -s ".pio/build/$f" "/tmp/cached/$f" || echo "CHECK differs $f"; done < /tmp/a
+          ls -l /tmp/cached/*/firmware.bin .pio/build/*/firmware.bin | sed 's/^/CHECK /'
+          echo "CHECK bytes $(cmp -l /tmp/cached/*/firmware.bin .pio/build/*/firmware.bin | wc -l)"
+          cmp -l /tmp/cached/*/firmware.bin .pio/build/*/firmware.bin | head -90 | awk '{printf "CHECK %d %s %s\n",$1,$2,$3}' || true
 
       # Keep what this build used. The linked firmware (over 20 MB) is left out, so it is linked again every time.
       - name: Trim compiled files cache
