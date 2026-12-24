@@ -1,7 +1,7 @@
 #pragma once
 
 #include "activities/Activity.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "network/OtaUpdater.h"
 
 class OtaUpdateActivity : public Activity {

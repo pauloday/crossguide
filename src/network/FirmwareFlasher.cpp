@@ -94,7 +94,7 @@ uint16_t runningPartitionChipId() {
 namespace {
 // Stream `length` bytes from `file` starting at the current read offset, feeding them through
 // both the XOR-checksum and SHA256 accumulators. Used by validateImageFile so the whole image
-// is verified end-to-end without holding it in RAM (ESP32-C3 only has ~380 KB).
+// is verified end-to-end without holding it in RAM.
 Result feedHashAndChecksum(HalFile& file, size_t length, uint8_t* xorAccum, mbedtls_sha256_context* sha, uint8_t* buf,
                            board_tag::Scanner* tagScanner) {
   size_t remaining = length;

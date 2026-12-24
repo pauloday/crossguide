@@ -32,16 +32,17 @@ Requirements:
 
 - Python 3.13
 - PlatformIO Core 6.2.0 or newer
-- Git, used by PlatformIO and the dependency patch scripts
+- Git, for the submodules, PlatformIO and the dependency patch scripts
 
 ```bash
+git submodule update --init --recursive
 python3.13 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements.txt
 pio run -e metalio_eink4_plus
 ```
 
-The application image is written to `.pio/build/metalio_eink4_plus/firmware.bin`. The build generates the translation, map-style, and mode-mask headers and applies the included patches to the vendored SDK and downloaded dependencies. Build products stay under this directory's `.pio/` and `.cache/`.
+The application image is written to `.pio/build/metalio_eink4_plus/firmware.bin`. The build generates the translation, map-style, and mode-mask headers and applies the included patches to the SDK submodule and downloaded dependencies. Build products stay under this directory's `.pio/` and `.cache/`.
 
 To flash a connected and awakened device:
 
@@ -73,11 +74,11 @@ Updates are disabled by default. Set `release_url` only when a compatible releas
 
 - `src/`: application and device firmware
 - `lib/`: application libraries
-- `freeink-sdk/`: temporarily vendored SDK sources, including EPDiy
+- `freeink-sdk/`: submodule with the FreeInk SDK, which holds EPDiy and Lucide as submodules
 - `assets/`, `data/`: icons, screen art, and map style inputs
 - `scripts/`: generators and reproducible dependency patches
 - `setup/`: scripts that make files for the card, run on a computer
 - `patches/`: SDK source patches applied during the build
-- `docs/`: usage, data formats, hardware, and module pins
+- `docs/`: usage, data formats, hardware, and submodules
 
-The vendored module revisions and their planned submodule conversion are recorded in [docs/submodules.md](docs/submodules.md). Third-party credits and licenses are in [ATTRIBUTION.md](ATTRIBUTION.md) and [licenses/](licenses/README.md).
+[Submodules](docs/submodules.md) has the pinned revisions and how to change the SDK. Third-party credits and licenses are in [ATTRIBUTION.md](ATTRIBUTION.md) and [licenses/](licenses/README.md).
