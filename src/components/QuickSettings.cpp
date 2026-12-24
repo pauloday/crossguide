@@ -36,7 +36,7 @@ bool contains(const Rect& r, const int x, const int y) {
 bool warmthFollowsSchedule() { return autowarmth::target() >= 0; }
 }  // namespace
 
-BaseTheme::ControlCenterSpec QuickSettings::spec() {
+BaseTheme::ControlCenterSpec QuickSettings::parts() {
   BaseTheme::ControlCenterSpec spec;
   spec.brightness = Frontlight.present();
   spec.warmth = spec.brightness && Frontlight.hasColorTemperature();
@@ -50,9 +50,23 @@ BaseTheme::ControlCenterSpec QuickSettings::spec() {
   return spec;
 }
 
+BaseTheme::ControlCenterSpec QuickSettings::spec() const {
+  BaseTheme::ControlCenterSpec spec = parts();
+  spec.top = top_;
+  return spec;
+}
+
 int QuickSettings::bottom(const GfxRenderer& renderer) {
   BaseTheme::ControlCenterLayout layout;
-  GUI.layoutControlCenter(renderer, spec(), layout);
+  GUI.layoutControlCenter(renderer, parts(), layout);
+  return layout.bottom;
+}
+
+int QuickSettings::height(const GfxRenderer& renderer) {
+  BaseTheme::ControlCenterLayout layout;
+  auto spec = parts();
+  spec.top = 0;
+  GUI.layoutControlCenter(renderer, spec, layout);
   return layout.bottom;
 }
 

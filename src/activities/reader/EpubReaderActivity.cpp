@@ -2895,7 +2895,7 @@ int EpubReaderActivity::menuStatusBarHeight() {
   return lane ? std::max(height, height + LANE_CLEARANCE - offset) : height;
 }
 
-void EpubReaderActivity::drawStatusBar(const char* note) const {
+void EpubReaderActivity::drawStatusBar(const char* note, const int bottom) const {
   const int currentPage = section ? section->currentPage + 1 : 1;
   const float pageCount = section ? section->estimatedTotalPages() : 1;
   const float sectionChapterProg = (pageCount > 0) ? (static_cast<float>(currentPage) / pageCount) : 0;
@@ -2940,7 +2940,13 @@ void EpubReaderActivity::drawStatusBar(const char* note) const {
     extras.bookPage = bookPage;
     extras.bookPageCount = bookPages;
   }
-  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true,
+  int padding = 0;
+  if (bottom > 0) {
+    int top = 0, right = 0, inset = 0, left = 0;
+    renderer.getOrientedViewableTRBL(&top, &right, &inset, &left);
+    padding = renderer.getScreenHeight() - inset - bottom;  // the theme counts from the inset
+  }
+  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, padding, textYOffset, true,
                     !kaft && currentPageBookmarked, section ? section->isBuilding() : false, &extras);
 }
 
@@ -3821,7 +3827,7 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
 
   switch (current) {
     case Overlay::Toolbar:
-      sheet.bottomReserve = menuStatusBarHeight();
+      sheet.bottomReserve = menuStatusBarHeight();  // at the top of this one
       tile(ID_NAVIGATION, StrId::STR_NAVIGATION, &icon_k_list);
       tile(ID_TYPOGRAPHY, StrId::STR_FONT, &icon_k_type);
       tile(ID_SPACING, StrId::STR_SPACING_AND_LAYOUT, &icon_k_device);
@@ -4457,7 +4463,10 @@ void EpubReaderActivity::renderOverlay() {
   // A sheet that got shorter (Spacing page flip) must not leave the cursor past its last item.
   if (sheet.cursor >= sheet.count) sheet.cursor = sheet.count - 1;
   toolbarUi->render();
-  if (sheet.bottomReserve > 0) drawStatusBar(nullptr);
+  // The menu has it at the top, a full-screen panel at the bottom.
+  if (sheet.bottomReserve > 0) {
+    drawStatusBar(nullptr, sheet.fullScreen ? 0 : ReaderToolbarUi::topInset(renderer) + sheet.bottomReserve);
+  }
 }
 
 // Paints the sheet over the clean page: the page is restored first, so the dim

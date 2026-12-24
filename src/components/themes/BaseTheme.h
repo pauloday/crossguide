@@ -389,6 +389,7 @@ class BaseTheme {
     CC_TILES
   };
   struct ControlCenterSpec {
+    int top = -1;             // where it starts, -1 = under the icon strip
     bool brightness = false;  // brightness row
     bool warmth = false;      // warmth row, below brightness
     bool lamp = false;        // lamp button after the brightness row

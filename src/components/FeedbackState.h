@@ -9,7 +9,6 @@
 // - One press is shown at a time. A newer press takes its place, and the older token then ends nothing.
 // - A press ends at the end of the loop pass in which the finger is gone: whatever the tap started has run by then. Its
 //   owner holds it for work that goes on after that pass, and completes it with the work.
-// - While the finger that made the press is down, the control has a border as well. It goes when the finger lifts.
 // - While the finger is down, frames wait. A frame that had to wait is always drawn afterwards.
 // - Ending a press asks for a frame only when the gray is still on the screen.
 //
@@ -22,7 +21,6 @@ class FeedbackState {
   Token begin() {
     uint32_t token = (sequence_.fetch_add(1, std::memory_order_relaxed) + 1) & TOKEN_MASK;
     if (token == 0) token = (sequence_.fetch_add(1, std::memory_order_relaxed) + 1) & TOKEN_MASK;
-    fingerOn_.store(contact_.load(std::memory_order_acquire), std::memory_order_release);
     state_.store(token, std::memory_order_release);
     return token;
   }
@@ -55,22 +53,11 @@ class FeedbackState {
   // For a new screen, which is drawn anyway.
   void reset() {
     state_.store(0, std::memory_order_release);
-    fingerOn_.store(false, std::memory_order_release);
     waited_.store(false, std::memory_order_release);
     painted_.store(false, std::memory_order_release);
   }
 
-  // Whether a finger is on the glass. True: it left the press that is shown, which loses its border.
-  bool contact(const bool touching) {
-    contact_.store(touching, std::memory_order_release);
-    return !touching && fingerOn_.exchange(false, std::memory_order_acq_rel) && current() != 0;
-  }
-  bool fingerOn() const { return fingerOn_.load(std::memory_order_acquire); }
-
-  bool beginPass(const bool touching) {  // returns what contact() does
-    touching_.store(touching, std::memory_order_release);
-    return contact(touching);
-  }
+  void beginPass(const bool touching) { touching_.store(touching, std::memory_order_release); }
   // True when the screen needs a frame.
   bool endPass() {
     bool redraw = false;
@@ -104,9 +91,7 @@ class FeedbackState {
 
   std::atomic<uint32_t> state_{0};
   std::atomic<uint32_t> sequence_{0};
-  std::atomic<bool> touching_{false};   // when this pass began
-  std::atomic<bool> contact_{false};    // now, also in a loop that blocks a pass
-  std::atomic<bool> fingerOn_{false};   // the finger that made the current press is still down
+  std::atomic<bool> touching_{false};
   std::atomic<bool> waited_{false};
   std::atomic<bool> painted_{false};
 };

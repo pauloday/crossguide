@@ -2,7 +2,7 @@
 
 ## Moving around
 
-The firmware reopens the book, map, article, or audio screen that was last active. A tap opens the current screen's menu; the icon strip leads to tools, files, recording, maps, wiki, audio, and the library.
+The firmware reopens the book, map, article, or audio screen that was last active. A tap opens the current screen's menu; the icon strip at its bottom leads to tools, files, recording, maps, wiki, audio, and the library.
 
 Touch input is acknowledged before slower e-ink refreshes finish. The control under the finger turns grey at once. A map drag shows a circle where it started and a line that follows the finger. Full refreshes still take longer than the initial feedback. [UI feedback](ui-feedback.md) has the details.
 

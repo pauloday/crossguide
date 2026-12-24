@@ -8,8 +8,7 @@ class GfxRenderer;
 class MappedInputManager;
 struct Rect;
 
-// The gray shown on a control from the moment the finger lands until what the tap started is finished, and the border it
-// has while the finger is down. FeedbackState.h
+// The gray shown on a control from the moment the finger lands until what the tap started is finished. FeedbackState.h
 // has the rules, docs/ui-feedback.md the ways to use it.
 namespace inputfeedback {
 // Loop task. Paints the press at once; the same rect again keeps its token.
@@ -41,9 +40,6 @@ bool working();
 bool framesWait();
 // Takes the pressed gray off the framebuffer before a frame is drawn.
 void restorePage(const GfxRenderer& renderer);
-// Render task, without the render lock: the finger has left the control but its action goes on. Takes the border off and
-// keeps the gray.
-void dropBorder(const GfxRenderer& renderer);
 // A frame has drawn the control at `rect`: puts the gray back on it while its press lasts.
 void redrawn(const GfxRenderer& renderer, const Rect& rect);
 void drawBorder(const GfxRenderer& renderer, const Rect& rect);

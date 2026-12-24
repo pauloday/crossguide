@@ -492,7 +492,8 @@ void WikiArticleActivity::drawPage() {
     links_.clear();
     LOG_ERR("WIKI", "Cannot read page %d", page_);
   }
-  kaftTitleFoot(renderer, foot());
+  const KaftTitleFoot shown = foot();
+  kaftTitleFoot(renderer, renderer.getScreenHeight() - kaftTitleFootHeight(shown), shown);
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), links_.empty() ? "" : tr(STR_WIKI_LINKS), "<", ">");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);

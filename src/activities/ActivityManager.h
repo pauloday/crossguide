@@ -77,9 +77,6 @@ class ActivityManager {
   // Whether to trigger a render after the current loop()
   // This variable must only be set by the main loop, to avoid race conditions
   std::atomic<bool> requestedUpdate{false};
-  // Tells a wake of the render task for a frame from one by pressLifted().
-  std::atomic<bool> frameAsked{false};
-  void askForFrame();
 
   // Counts screen changes, so the Bluetooth page turner can tell one visit of a book from the next.
   // Written by the main loop under RenderLock; the render task captures it under that lock.
@@ -180,9 +177,6 @@ class ActivityManager {
   // Trigger a render and block until it completes.
   // Must NOT be called from the render task or while holding a RenderLock.
   void requestUpdateAndWait();
-
-  // The finger left a pressed control: the render task takes the border off it if the action goes on. No new frame.
-  void pressLifted();
 };
 
 extern ActivityManager activityManager;  // singleton, to be defined in main.cpp

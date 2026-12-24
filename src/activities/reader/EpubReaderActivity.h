@@ -317,7 +317,8 @@ class EpubReaderActivity final : public ReaderActivity {
   // What a page shows besides its text. Crossguide: the bookmark corner and a note; other themes: the status bar.
   void renderStatusBar() const;
   // The status bar itself; on Crossguide at the foot of the menu.
-  void drawStatusBar(const char* note) const;
+  // `bottom`: logical y of its lower edge, 0 = the bottom of the screen.
+  void drawStatusBar(const char* note, int bottom = 0) const;
   static int menuStatusBarHeight();
   bool loadSpineEnds() const;
   void loadChapterMarks() const;

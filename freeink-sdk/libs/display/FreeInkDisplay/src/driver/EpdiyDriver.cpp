@@ -270,22 +270,19 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
 // a ghost of what was there. No flat gray of a keyboard screen has this level.
 constexpr uint8_t kQuickWhite = 13;
 constexpr int kQuickPhases = 10;
-// The one gray a quick frame can draw: the middle gray of a pressed control
-// (ink 7), and the same in night mode (ink 8). The calibration table draws it
-// with eight black pushes and two back, which shows the control turning black
-// first. Here a pixel is only ever driven toward the gray, by a push or two.
-// The counts are estimated from the measured ramp (kGrayUiLevels in
-// GfxRenderer.cpp), not measured.
-constexpr uint8_t kQuickGray = 8;
-constexpr uint8_t kQuickGrayInverted = 7;
-constexpr bool isQuickGray(const uint8_t level) { return level == kQuickGray || level == kQuickGrayInverted; }
-// Pushes toward black (positive) or white (negative) from what the glass shows.
-constexpr int quickGrayPushes(const uint8_t glass) {
-  if (glass >= 12) return 2;
-  if (glass > kQuickGray) return 1;
-  if (glass >= kQuickGrayInverted) return 0;
-  return glass >= 5 ? -1 : -2;
-}
+// The two grays a quick frame can draw: those of a pressed control, white (ink
+// 5) or black (ink 10). Night mode swaps them. The calibration table draws them with black
+// pushes and some back, which shows the control turning black first. Here a
+// pixel is only ever driven toward the gray, by a push or a few. The counts are
+// estimated from the measured ramp (kGrayUiLevels in GfxRenderer.cpp), not
+// measured.
+constexpr uint8_t kQuickGrayLight = 10;
+constexpr uint8_t kQuickGrayDark = 5;
+constexpr bool isQuickGray(const uint8_t level) { return level == kQuickGrayLight || level == kQuickGrayDark; }
+// Pushes toward black (positive) or white (negative), from the level on the
+// glass (0 black .. 15 white).
+constexpr int8_t kQuickGrayLightPushes[16] = {-3, -2, -2, -2, -2, -1, -1, -1, -1, 0, 0, 0, 1, 1, 1, 1};
+constexpr int8_t kQuickGrayDarkPushes[16] = {-2, -1, -1, -1, -1, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2};
 bool g_quickBuilt = false;
 uint8_t g_quickLuts[kQuickPhases][16][4];
 const EpdWaveform* quickWaveform() {
@@ -315,9 +312,9 @@ const EpdWaveform* quickWaveform() {
       for (int f = 0; f < 8 && from != kQuickWhite; ++f) push(f, kQuickWhite, from, kWhitePush);
     }
     for (int f = 0; f < 2; ++f) push(f, 15, 15, kWhitePush);  // white that stays, as MY_SHORT_DU_WHITE_TOP_UP
-    for (const uint8_t to : {kQuickGray, kQuickGrayInverted}) {
+    for (const uint8_t to : {kQuickGrayLight, kQuickGrayDark}) {
       for (int from = 0; from < 16; ++from) {
-        const int pushes = quickGrayPushes(from);
+        const int pushes = to == kQuickGrayLight ? kQuickGrayLightPushes[from] : kQuickGrayDarkPushes[from];
         for (int f = 0; f < std::abs(pushes); ++f) push(f, to, from, pushes > 0 ? kBlackPush : kWhitePush);
       }
     }

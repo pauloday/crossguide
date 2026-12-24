@@ -139,7 +139,7 @@ void KaftTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCe
   const int width = renderer.getScreenWidth();
   const int h = D(renderer, 48);
 
-  int y = kaftStripHeaderHeight(renderer);  // directly under the top row
+  int y = spec.top >= 0 ? spec.top : kaftStripHeaderHeight(renderer);
   const bool landscape = renderer.getScreenWidth() > renderer.getScreenHeight();  // the two sliders side by side
   const int rowWidth = landscape && spec.brightness && spec.warmth ? width / 2 : width;
   const int button = D(renderer, rowWidth < width ? 44 : 56);  // side by side, the tracks need the room

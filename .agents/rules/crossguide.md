@@ -38,8 +38,8 @@ control does not help someone read, it should not be there.**
   see on the page (the Font, Spacing & layout and Advanced settings sheets, and
   the pickers that change how the page looks) shows the live book with
   no header. Every other sheet (the main menu, navigation, actions, page
-  turning, dictionary) shows the icon strip and the book. No sheet dims the
-  page behind it.
+  turning, dictionary) lies at the top, with the page below it and the quick
+  settings and icon strip at the bottom. No sheet dims the page behind it.
 - **Real type.** Text uses TrueType: the built-in Allo typeface or any `.ttf`
   or `.otf` on the memory card, including variable fonts. Do not add bitmap
   fonts or `.cpfont` paths for Crossguide features.
@@ -107,7 +107,7 @@ reason next to the code.
   changes in it. The same changes are in `patches/freeink-sdk.patch`; write it
   again after changing SDK code (`docs/submodules.md`).
 - Press feedback: `src/components/InputFeedback.h` paints a tapped control gray
-  until its action is finished, with a border while the finger is down. Controls outside FreeInkUI register their rect with
+  until its action is finished. Controls outside FreeInkUI register their rect with
   `inputfeedback::target` when they are drawn; see `docs/ui-feedback.md`.
 - Version: `[project] version` in `platformio.ini`.
 

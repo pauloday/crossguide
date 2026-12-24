@@ -14,11 +14,9 @@ colors were changed after a device test and have to be looked at again.
 
 ### Interaction feedback
 
-- The gray means "the input was received and is being worked on", not "the finger is down". A control turns half gray
-  (level 7) in its exact touch area when the finger lands, in one quick frame, and stays gray until its action is
-  finished. Text and icons stay black, or white on a black control.
-- While the finger is on the control it also has a border in the opposite color: black on a white control, white inside a
-  black one. The border goes when the finger lifts, the gray when the action is finished (`dropBorder()`).
+- The gray means "the input was received and is being worked on", not "the finger is down". A control turns gray in its
+  exact touch area when the finger lands, in one quick frame, and stays gray until its action is finished. A white
+  control turns light gray (level 5) with its text and icon in black, a black one dark gray (level 10) with them in white.
   `inputfeedback::show()` in `src/components/InputFeedback.cpp` does it.
 - FreeInkUI controls get this from `UiAppHost`. Everything else registers its rect with `inputfeedback::target()` while
   it draws, after drawing the control: the icon strip, header buttons, segments and breadcrumbs, the library, wide list buttons, the keyboard's
@@ -29,12 +27,15 @@ colors were changed after a device test and have to be looked at again.
   (`kaftCell()`) that share thin gray lines (level 8). So are the bars of tabs at the bottom of the library, audio, wiki
   and player screens and in the book details. A cell that is on or selected is black. The first cell of the
   strip holds the wrench and the battery.
+- The menu over a book, map or wiki article has from top to bottom: title and progress, its tiles, the page, the light
+  sliders, the quick settings tiles and the icon strip. Its sub-sheets lie at the top too. The text settings sheets, which
+  need the page above them, stay at the bottom without the strip.
 - List rows have no box. Icons alone beside a title keep a thin border, but not the back arrow. Sheets do not dim the page behind them; a line
   along their edge sets them apart.
 - A quick frame could draw only black and white, so a gray press on white paper did not show on the panel.
   `EpdiyDriver.cpp` now draws the press gray in it as well. The calibration table reaches that gray through black, which
-  showed as a black flash, so the quick frame has its own way: one or two pushes from whatever is on the glass straight
-  toward the gray. Their number (`quickGrayPushes()`) is an estimate that only the device can confirm.
+  showed as a black flash, so the quick frame has its own way: one to three pushes from whatever is on the glass straight
+  toward the gray. Their number (`kQuickGrayLightPushes`, `kQuickGrayDarkPushes`) is an estimate that only the device can confirm.
 - A map drag draws a circle where the finger landed and a line from its edge along the finger's path. On release the line becomes a straight arrow from the circle to the finger, with the circle around its end too, which stays until the moved map is drawn. On the moved map the circle stays around the end for a moment, over the place that was grabbed. Letting go inside the circle leaves the map where it was. This is `MapDragMark`, separate from the global feedback token.
 
 ### The rules of a press
@@ -68,7 +69,7 @@ colors were changed after a device test and have to be looked at again.
 | Check | Result |
 | --- | --- |
 | Firmware build | Passed before the map drag change was merged: app image 6,400,288 of 6,553,600 bytes, RAM 120,576 of 327,680. `Build firmware` on GitHub builds every pull request. |
-| Press rules | 14 host tests, including every sequence of seven input steps: none leaves gray or loses a frame. |
+| Press rules | 11 host tests, including every sequence of seven input steps: none leaves gray or loses a frame. |
 | Panel driver | The SDK's EPDiy policy test passed, with added cases for the press gray from every level. |
 | SDK patch | Applies forward to the pinned sources and in reverse to `freeink-sdk/`. |
 

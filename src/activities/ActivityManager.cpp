@@ -95,15 +95,10 @@ void ActivityManager::renderTaskLoop() {
     // A tap whose action is about to finish takes one frame; a longer action shows its progress.
     bool waited = false;
     for (int i = 0; i < 30 && inputfeedback::working() && !waitingTaskHandle; ++i) {
-      if (i >= 6) inputfeedback::dropBorder(renderer);  // not a short one: its frame will not take the border off
       vTaskDelay(pdMS_TO_TICKS(10));
       waited = true;
     }
     if (waited) ulTaskNotifyTake(pdTRUE, 0);  // the frame below is the one the pass has asked for since
-    if (!frameAsked.exchange(false) && !waitingTaskHandle) {  // only pressLifted()
-      inputfeedback::dropBorder(renderer);
-      continue;
-    }
     // Acquire the lock before reading currentActivity to avoid a TOCTOU race
     // where the main task deletes the activity between the null-check and render().
     RenderLock lock;
@@ -163,7 +158,9 @@ void ActivityManager::loop() {
     // An exclusive-storage activity must restart rather than navigate away:
     // processing a pending action here could re-enable filesystem users while
     // the USB host still owns the raw SD card.
-    if (requestedUpdate.exchange(false)) askForFrame();
+    if (requestedUpdate.exchange(false) && renderTaskHandle) {
+      xTaskNotify(renderTaskHandle, 1, eIncrement);
+    }
     return;
   }
 
@@ -359,7 +356,9 @@ void ActivityManager::loop() {
   if (requestedUpdate.exchange(false)) {
     // Using direct notification to signal the render task to update
     // Increment counter so multiple rapid calls won't be lost
-    askForFrame();
+    if (renderTaskHandle) {
+      xTaskNotify(renderTaskHandle, 1, eIncrement);
+    }
   }
 }
 
@@ -961,20 +960,12 @@ bool ActivityManager::restoreScreens(const bool allowFastInitialRefresh) {
   return true;
 }
 
-void ActivityManager::askForFrame() {
-  if (!renderTaskHandle) return;
-  frameAsked = true;  // before the wake: the render task may see it early, never late
-  xTaskNotify(renderTaskHandle, 1, eIncrement);
-}
-
-void ActivityManager::pressLifted() {
-  if (renderTaskHandle) xTaskNotify(renderTaskHandle, 1, eIncrement);
-}
-
 void ActivityManager::requestUpdate(bool immediate) {
   // restoreScreens() draws when a screen is whole: a frame in between would run beside the next screen's onEnter().
   if (immediate && !restoring) {
-    askForFrame();
+    if (renderTaskHandle) {
+      xTaskNotify(renderTaskHandle, 1, eIncrement);
+    }
   } else {
     // Deferring the update until current loop is finished
     // This is to avoid multiple updates being requested in the same loop
@@ -1006,7 +997,7 @@ void ActivityManager::requestUpdateAndWait() {
   // Cannot call while holding RenderLock or it will cause a deadlock
   assert(!holdingRenderLock && "Cannot call requestUpdateAndWait() while holding RenderLock");
 
-  askForFrame();
+  xTaskNotify(renderTaskHandle, 1, eIncrement);
   ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 }
 

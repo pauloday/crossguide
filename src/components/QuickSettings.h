@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 
 #include "activities/Activity.h"
@@ -9,8 +10,8 @@
 class GfxRenderer;
 class MappedInputManager;
 
-// The light sliders and the quick tiles (Wi-Fi, invert, Bluetooth) under the icon strip. Part of every menu over a
-// book, map or wiki article, and what a swipe down from the top edge shows over the other screens.
+// The light sliders and the quick tiles (Wi-Fi, invert, Bluetooth) beside the icon strip. Part of every menu over a
+// book, map or wiki article, which has them above the strip at the bottom of the screen, and what a swipe down from the top edge shows over the other screens.
 class QuickSettings {
  public:
   enum class Result : uint8_t {
@@ -24,9 +25,11 @@ class QuickSettings {
   explicit QuickSettings(GfxRenderer& renderer) : renderer_(renderer) {}
   ~QuickSettings();
 
-  // Logical y where it ends. It starts under the icon strip.
+  // Logical y where it ends when it starts under the icon strip.
   static int bottom(const GfxRenderer& renderer);
-  // Render task.
+  static int height(const GfxRenderer& renderer);
+  // Render task. Where the next draw() puts it, in place of under the icon strip.
+  void setTop(const int top) { top_ = top; }
   void draw() const;
   // Loop task, once per frame while it is on screen.
   Result handleInput(const MappedInputManager& input);
@@ -44,12 +47,14 @@ class QuickSettings {
  private:
   enum Slider { BRIGHTNESS, WARMTH, SLIDERS };
 
-  static BaseTheme::ControlCenterSpec spec();
+  static BaseTheme::ControlCenterSpec parts();
+  BaseTheme::ControlCenterSpec spec() const;
   void set(int slider, int percent);
   Result tapped(int x, int y);
   Result runTile(int tile);
 
   GfxRenderer& renderer_;
+  std::atomic<int> top_{-1};
   int dragging_ = -1;                 // a Slider
   inputfeedback::Token joining_ = 0;  // the press of the Wi-Fi tile while the network is being joined
   bool brightnessChanged_ = false;

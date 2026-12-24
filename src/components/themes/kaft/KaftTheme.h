@@ -101,14 +101,14 @@ struct KaftStripRow {
 };
 int kaftStripRowTop(const GfxRenderer& r);
 int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top, with the line below it
-// `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.
-KaftStripRow kaftStripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true);
+// The strip starts at `top`. `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.
+KaftStripRow kaftStripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true, int top = 0);
 // Where status line messages go on the screen being drawn (KaftStatusBar.cpp).
 void kaftSetStatusSlots(const Rect& beside, const Rect& over);
-// One line of text at the foot of a menu, where the book's menu has its status bar.
+// One line of text at `top`, where the book's menu has its status bar.
 int kaftFootLineHeight();
 // Centred, or at the left with `right` at the other end.
-void kaftFootLine(const GfxRenderer& r, const char* text, const char* right);
+void kaftFootLine(const GfxRenderer& r, int top, const char* text, const char* right);
 // The title of a text, `right` at the other end, over a progress bar. `sub` is an indented line between them.
 struct KaftTitleFoot {
   std::string title;
@@ -118,7 +118,7 @@ struct KaftTitleFoot {
   int percent = -1;  // -1: not known, the bar stays empty
 };
 int kaftTitleFootHeight(const KaftTitleFoot& foot);
-void kaftTitleFoot(const GfxRenderer& r, const KaftTitleFoot& foot);
+void kaftTitleFoot(const GfxRenderer& r, int top, const KaftTitleFoot& foot);
 // Height of a tile, design px: with space around it, and as a cell of a grid.
 constexpr int KAFT_TILE_HEIGHT = 64;
 constexpr int KAFT_CELL_HEIGHT = 72;

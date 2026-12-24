@@ -13,24 +13,24 @@
 class GfxRenderer;
 class MappedInputManager;
 
-// Kaft reader menu sheet, painted over the page that is already on screen:
+// Kaft reader menu, painted over the page that is already on screen. From the top:
 //
-//  - a header band (the icon strip with battery and Wi-Fi; the book title where it fits), and the quick settings
-//    under it where the sheet leaves room for them (not over the longer sheets of a landscape screen);
-//  - the page between header and sheet, dimmed by the 30% overlay;
-//  - a bottom sheet: the main menu (2x3 tiles) or a sub-sheet (back header,
-//    tile row, list rows, toggles, radio rows, pager, segmented control,
-//    full-width button).
+//  - the title and progress (Sheet::titleFoot, `foot`, or the book's status bar in `bottomReserve`);
+//  - the sheet: the main menu (2x3 tiles) or a sub-sheet (back header, tile row, list rows, toggles, radio rows,
+//    pager, segmented control, full-width button);
+//  - the page between, where a tap closes the menu;
+//  - at the bottom of the screen the quick settings, where the sheet leaves room for them (not under the longer sheets
+//    of a landscape screen), and the icon strip with the battery.
 //
-// A text settings sheet (Sheet::overPage) has no header band: the
-// page stays fully visible above a sheet with a rule along its top.
+// A text settings sheet (Sheet::overPage) has no strip and lies at the bottom:
+// the page stays fully visible above a sheet with a rule along its top.
 //
 // EpubReaderActivity owns the state: it fills the sheet model each render and
 // interprets the action ids routed back. This class owns the layout, the touch
 // targets FreeInkUI registers for it, and the button cursor.
 class ReaderToolbarUi : public UiAppHost {
  public:
-  // Id routed back when the page above the sheet is tapped.
+  // Id routed back when the page beside the sheet is tapped.
   static constexpr int kDismiss = -1;
 
   enum class Kind : uint8_t {
@@ -77,13 +77,13 @@ class ReaderToolbarUi : public UiAppHost {
     std::string headerTitle;  // book title, beside the strip when there is room (landscape)
     navstrip::Place here = navstrip::Place::Books;  // the strip's place that is open
     bool sub = false;      // sub-sheet: back header with `title`
-    bool overPage = false; // no header band: the page stays visible above the sheet
+    bool overPage = false; // no strip, at the bottom: the page stays visible above the sheet
     // Opaque panel instead of a sheet: status row, back header and rows from the top of the
     // screen down to `bottomReserve` px above the bottom edge, where the page's own status bar
     // stays visible as a live preview. No dismiss area, no dim, no header band (needs `sub`).
     bool fullScreen = false;
-    int bottomReserve = 0;  // any other sheet: paper left at its foot for the status bar
-    std::string foot;       // one line of text below the items, where the book's menu has its status bar
+    int bottomReserve = 0;  // any other sheet: paper for the status bar, at the top or under an `overPage` sheet
+    std::string foot;       // one line of text, where the book's menu has its status bar
     std::string footRight;  // at the other end of that line
     KaftTitleFoot titleFoot;  // in place of `foot`: a title, the section and a progress bar
     int backId = 0;        // routed when the back chevron is tapped
@@ -164,11 +164,13 @@ class ReaderToolbarUi : public UiAppHost {
   static constexpr int kMaxSheetPercent = 60;
   static constexpr int kMaxSheetPercentLandscape = 80;
   static int rowBudget(const GfxRenderer& renderer, bool withPager);
-  // Row space of a sub-sheet under the header band (main menu style): the same cap,
-  // and never more than the screen below the band.
+  // Row space of a sub-sheet above the strip (main menu style): the same cap,
+  // and never more than the screen above the band.
   static int bandRowBudget(const GfxRenderer& renderer, bool withPager);
   // Top of a sub-sheet's first item: top padding plus the top rule and the back header.
   static int subSheetTop(const GfxRenderer& renderer);
+  // Where a sheet at the top starts.
+  static int topInset(const GfxRenderer& r);
   // One row of tiles.
   static int tileRowHeight(const GfxRenderer& r);
   static int rowHeight(const GfxRenderer& renderer, const Item& item);

@@ -175,11 +175,19 @@ int ReaderToolbarUi::rowBudget(const GfxRenderer& r, const bool withPager) {
 int ReaderToolbarUi::bandRowBudget(const GfxRenderer& r, const bool withPager) {
   int t = 0, rt = 0, b = 0, l = 0;
   r.getOrientedViewableTRBL(&t, &rt, &b, &l);
-  // A landscape screen has no room for the quick settings above a list.
-  const int band = r.getScreenWidth() > r.getScreenHeight() ? kaftStripHeaderHeight(r) : QuickSettings::bottom(r);
-  const int belowBand =
-      r.getScreenHeight() - band - subSheetTop(r) - std::max(0, b) - pagerRowHeight(r, withPager);
-  return std::min(belowBand, rowBudget(r, withPager));
+  // A landscape screen has no room for the quick settings under a list.
+  const int line = std::max(1, px(r, 1));
+  const int band = kaftStripHeaderHeight(r) + line +
+                   (r.getScreenWidth() > r.getScreenHeight() ? 0 : QuickSettings::height(r));
+  const int aboveBand = r.getScreenHeight() - std::max(0, b) - band - topInset(r) - subSheetTop(r) - line -
+                        pagerRowHeight(r, withPager);
+  return std::min(aboveBand, rowBudget(r, withPager));
+}
+
+int ReaderToolbarUi::topInset(const GfxRenderer& r) {
+  int t = 0, rt = 0, b = 0, l = 0;
+  r.getOrientedViewableTRBL(&t, &rt, &b, &l);
+  return std::max<int>(std::max(0, t), BoardConfig::ACTIVE.headerOffsetY);
 }
 
 int ReaderToolbarUi::subSheetTop(const GfxRenderer& r) {
@@ -232,7 +240,7 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   // Bezel clearance at the bottom: the sheet's paper runs to the glass edge, its
   // content stops this far above it.
   const int bottomInset = std::max(0, b);
-  const int rule = std::max(1, px(r, 1));  // the sheet's top border
+  const int rule = std::max(1, px(r, 1));  // along the edges of a sheet
 
   // Pass 1: heights relative to the sheet top. `trailing` is the gap the last
   // item added below itself; `endPad` replaces it at the sheet's foot.
@@ -241,10 +249,16 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   const bool empty = body == sheet_.count;  // the strip alone
   // Rows have their own padding and tiles fill theirs.
   const bool flush = !sub && (empty || isRowKind(sheet_.items[body].kind) || sheet_.items[body].kind == Kind::Tile);
-  int y = full       ? statusStripH(r)
-          : sub      ? subSheetTop(r) - subH
-          : flush    ? rule
-                     : px(r, 16) + rule;
+  // The menu itself lies at the top, with the title and progress first; the strip and quick settings are at the bottom.
+  const bool atTop = !overPage && !full;
+  const int foot = std::max(sheet_.bottomReserve, !sheet_.titleFoot.title.empty() ? kaftTitleFootHeight(sheet_.titleFoot)
+                                                  : sheet_.foot.empty()           ? 0
+                                                                                  : kaftFootLineHeight());
+  const int footTop = atTop ? topInset(r) : 0;
+  int y = (atTop ? footTop + foot : 0) + (full    ? statusStripH(r)
+                                          : sub   ? subSheetTop(r) - subH
+                                          : flush ? rule
+                                                  : px(r, 16) + rule);
   const int subY = y;
   y += subH;
   int trailing = 0;
@@ -253,7 +267,7 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
     Item& it = sheet_.items[i];
     switch (it.kind) {
       case Kind::Header:
-        break;  // placed in the header band below
+        break;  // placed with the icon strip below
       case Kind::Back:
         it.rect = box(0, 0, 0, 0);
         break;
@@ -380,26 +394,39 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
         break;
     }
   }
-  const int foot = !sheet_.titleFoot.title.empty() ? kaftTitleFootHeight(sheet_.titleFoot)
-                   : sheet_.foot.empty()           ? 0
-                                                   : kaftFootLineHeight();
-  const int total = empty ? 0 : y - trailing + endPad + std::max({bottomInset, sheet_.bottomReserve, foot});
-  const ::Rect dock = full ? ::Rect(0, 0, W, std::max(0, r.getScreenHeight() - sheet_.bottomReserve))
-                           : UITheme::getBottomDock(r, total);
+  int total = empty && !atTop ? 0 : y - trailing + endPad;
+  if (atTop) {
+    // The last row of tiles has its own line.
+    if (empty) {
+      total = footTop + foot;
+    } else if (sheet_.items[sheet_.count - 1].kind != Kind::Tile) {
+      total += rule;
+    }
+  } else if (!empty) {
+    total += std::max(bottomInset, foot);
+  }
+  const ::Rect dock = full    ? ::Rect(0, 0, W, std::max(0, r.getScreenHeight() - sheet_.bottomReserve))
+                      : atTop ? ::Rect(0, 0, W, total)
+                              : UITheme::getBottomDock(r, total);
   const int sheetTop = dock.y;
 
-  int dimTop = overPage ? 0 : kaftStripHeaderHeight(r);
+  // The part of the page that stays visible.
+  const int pageTop = atTop ? total : 0;
+  int pageBottom = atTop ? r.getScreenHeight() : sheetTop;
   bool quick = false;
-  // Top row: the icon strip, and the title where there is room for it.
-  if (!overPage && !full) {
+  // Bottom rows: the icon strip, with the title where there is room for it, and the quick settings above it.
+  if (atTop) {
     StripTapTarget::clear();  // the strip below is the menu's own
-    kaftReaderPaper(r, ::Rect(0, 0, W, kaftStripHeaderHeight(r)));
-    const KaftStripRow row = kaftStripRow(r, sheet_.here);
-    const int quickBottom = QuickSettings::bottom(r);
-    quick = quickBottom <= sheetTop;
+    const int stripTop = r.getScreenHeight() - bottomInset - kaftStripHeaderHeight(r);
+    const int quickTop = stripTop - QuickSettings::height(r);
+    quick = quickTop - line >= total;
+    pageBottom = (quick ? quickTop : stripTop) - line;
+    kaftReaderPaper(r, ::Rect(0, pageBottom, W, r.getScreenHeight() - pageBottom));
+    kaftGrayFill(r, 0, pageBottom, W, line, KaftShade::INTERACTION_BORDER);
+    const KaftStripRow row = kaftStripRow(r, sheet_.here, /*withMessage=*/true, stripTop);
     if (quick) {
+      quick_.setTop(quickTop);
       quick_.draw();
-      dimTop = quickBottom;
     }
     for (int i = 0; i < sheet_.count; ++i) {
       Item& it = sheet_.items[i];
@@ -410,16 +437,17 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
     const int titleX = row.freeLeft + pad;
     const int maxW = row.freeRight - gap - titleX;
     if (!sheet_.headerTitle.empty() && maxW >= px(r, TITLE_MIN)) {
-      const int titleY = kaftStripRowTop(r) + (px(r, 40) - r.getLineHeight(TITLE_FONT)) / 2;
+      const int titleY = stripTop + kaftStripRowTop(r) + (px(r, 40) - r.getLineHeight(TITLE_FONT)) / 2;
       const std::string shown = r.truncatedText(TITLE_FONT, sheet_.headerTitle.c_str(), maxW, EpdFontFamily::BOLD);
       r.drawText(TITLE_FONT, titleX, titleY, shown.c_str(), true, EpdFontFamily::BOLD);
     }
   }
 
   // Sheet.
-  kaftReaderPaper(r, ::Rect(0, sheetTop, W, r.getScreenHeight() - sheetTop));
-  if (!sheet_.titleFoot.title.empty()) kaftTitleFoot(r, sheet_.titleFoot);
-  if (!sheet_.foot.empty()) kaftFootLine(r, sheet_.foot.c_str(), sheet_.footRight.c_str());
+  kaftReaderPaper(r, ::Rect(0, sheetTop, W, (atTop ? total : r.getScreenHeight()) - sheetTop));
+  const int footY = atTop ? footTop : r.getScreenHeight() - foot;
+  if (!sheet_.titleFoot.title.empty()) kaftTitleFoot(r, footY, sheet_.titleFoot);
+  if (!sheet_.foot.empty()) kaftFootLine(r, footY, sheet_.foot.c_str(), sheet_.footRight.c_str());
   if (full) {
     // At HEADER_STATUS_TOP below the bezel offset, where every other Kaft screen has it.
     const int bandY = BoardConfig::ACTIVE.headerOffsetY + BaseTheme::HEADER_STATUS_TOP;
@@ -428,7 +456,11 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   // The panel stops above the page's status bar: nothing of the list reaches it.
   const auto savedClip = r.getClipRect();
   if (full) r.setClipRect(0, 0, W, dock.height);
-  if (!full) kaftGrayFill(r, 0, sheetTop, W, rule, KaftShade::INTERACTION_BORDER);
+  if (overPage) kaftGrayFill(r, 0, sheetTop, W, rule, KaftShade::INTERACTION_BORDER);
+  if (atTop) {
+    if (foot > 0) kaftGrayFill(r, 0, footTop + foot, W, rule, KaftShade::INTERACTION_BORDER);
+    if (!empty) kaftGrayFill(r, 0, total - rule, W, rule, KaftShade::INTERACTION_BORDER);
+  }
   if (sub) {
     const ::Rect header(l, sheetTop + subY, rowW, subH);
     kaftReaderSubHeader(r, header, sheet_.title.c_str(),
@@ -505,10 +537,10 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   r.setClipRect(savedClip[0], savedClip[1], savedClip[2], savedClip[3]);
   // Back chevron is painted with the sub-header; Header items with the band.
 
-  // Touch targets. The page above the sheet (below the header, if any) dismisses.
+  // Touch targets. A tap on the page closes the menu.
   quickShown_ = quick;
-  if (!full && sheetTop > dimTop) {
-    screen.frame().hit(box(0, dimTop, W, sheetTop - dimTop), ACTION_DISMISS, 0, fui::InputTouch);
+  if (!full && pageBottom > pageTop) {
+    screen.frame().hit(box(0, pageTop, W, pageBottom - pageTop), ACTION_DISMISS, 0, fui::InputTouch);
   }
   for (int i = 0; i < sheet_.count; ++i) {
     const Item& it = sheet_.items[i];

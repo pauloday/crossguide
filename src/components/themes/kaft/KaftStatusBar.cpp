@@ -182,11 +182,10 @@ int KaftTheme::statusBarReserve(const bool textLane, const int barPx) const {
 
 int kaftFootLineHeight() { return PAD + ROW + PAD; }
 
-void kaftFootLine(const GfxRenderer& r, const char* text, const char* right) {
+void kaftFootLine(const GfxRenderer& r, const int lineTop, const char* text, const char* right) {
   int t, insetRight, b, insetLeft;
   r.getOrientedViewableTRBL(&t, &insetRight, &b, &insetLeft);
-  const int rowY = r.getScreenHeight() - PAD - ROW + std::min<int>(BoardConfig::ACTIVE.statusBarOffsetY, PAD);
-  const int top = textTop(r, rowY + ROW / 2);
+  const int top = textTop(r, lineTop + PAD + ROW / 2);
   const int x0 = insetLeft + HEADER_PAD;
   const int x1 = r.getScreenWidth() - insetRight - HEADER_PAD;
   if (!right || !*right) {
@@ -203,7 +202,7 @@ int kaftTitleFootHeight(const KaftTitleFoot& foot) {
   return PAD + ROW + (foot.sub.empty() ? 0 : FOOT_LINE_GAP + ROW) + FOOT_BAR_GAP + barThickness(FOOT_BAR) + PAD;
 }
 
-void kaftTitleFoot(const GfxRenderer& r, const KaftTitleFoot& foot) {
+void kaftTitleFoot(const GfxRenderer& r, const int footTop, const KaftTitleFoot& foot) {
   int t, insetRight, b, insetLeft;
   r.getOrientedViewableTRBL(&t, &insetRight, &b, &insetLeft);
   const int x0 = insetLeft + HEADER_PAD;
@@ -226,7 +225,7 @@ void kaftTitleFoot(const GfxRenderer& r, const KaftTitleFoot& foot) {
     }
     put(left, r.truncatedText(FONT, text.c_str(), end - left, style));
   };
-  int y = r.getScreenHeight() - kaftTitleFootHeight(foot) + PAD;
+  int y = footTop + PAD;
   line(y, x0, foot.title, foot.right, BOLD, -1);
   y += ROW;
   if (!foot.sub.empty()) {
@@ -453,13 +452,13 @@ int kaftStripRowTop(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOff
 
 int kaftStripHeaderHeight(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOffsetY + designToLogical(r, 57); }
 
-KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, const bool withMessage) {
+KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, const bool withMessage, const int top) {
   using navstrip::Place;
   const auto D = [&r](const int px) { return designToLogical(r, px); };
   KaftStripRow row;
   const int W = r.getScreenWidth();
   const int height = kaftStripHeaderHeight(r);
-  const int centerY = kaftStripRowTop(r) + D(20);
+  const int centerY = top + kaftStripRowTop(r) + D(20);
   const int icon = D(24);
   const int gap = D(8);
   const int line = std::max(1, D(1));
@@ -483,10 +482,10 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, cons
   const int free = W > r.getScreenHeight() ? W - first - others * D(56) : 0;
 
   const bool onTools = here == Place::Settings;
-  const Rect tools(0, 0, first, height);
+  const Rect tools(0, top, first, height);
   row.place[static_cast<int>(Place::Settings)] = tools;
   if (free > 0) {
-    kaftCell(r, Rect(first, 0, free, height), false);
+    kaftCell(r, Rect(first, top, free, height), false);
     row.freeLeft = first + gap;
     row.freeRight = first + free - line - gap;
   }
@@ -497,7 +496,7 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, cons
     if (place == Place::Settings || !navstrip::available(place)) continue;
     const int x = start + (W - start) * n / others;
     ++n;
-    const Rect cell(x, 0, start + (W - start) * n / others - x, height);
+    const Rect cell(x, top, start + (W - start) * n / others - x, height);
     kaftCell(r, cell, place == here);
     drawMaskArt(r, navstrip::icon(place), KAFT_ICON_SRC, cell.x + (cell.width - icon) / 2, centerY - icon / 2, icon,
                 place != here);
@@ -505,7 +504,7 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, cons
     inputfeedback::target(r, cell);
   }
 
-  const int slotTop = kaftStripRowTop(r);
+  const int slotTop = top + kaftStripRowTop(r);
   const Rect over(D(4), slotTop, first + free - line - 2 * D(4), D(40));
   kaftSetStatusSlots(free > 0 ? Rect(row.freeLeft, slotTop, row.freeRight - row.freeLeft, D(40)) : over, over);
   const char* const message = withMessage ? statusline::text() : nullptr;
