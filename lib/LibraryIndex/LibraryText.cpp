@@ -333,12 +333,6 @@ std::string authorKey(const std::string_view author) {
   return key;
 }
 
-// fold() keeps the apostrophe, which is right for sorting — "L'Eneide" belongs
-// under L. For searching it is wrong: in French the word worth typing is the one
-// AFTER the apostrophe, so "eneide" must reach "L'Eneide" and "cote" must
-// reach "d'a cote". Treating it as a word boundary here leaves the sort untouched.
-bool isWordBreak(const char c) { return c == ' ' || c == '\''; }
-
 std::string surnameKey(const std::string_view displayAuthor) {
   const std::string folded = fold(displayAuthor);
   if (folded.empty()) return {};

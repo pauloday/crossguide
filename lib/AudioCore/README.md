@@ -29,7 +29,6 @@ Notes on behaviour:
   indexes modulo `2 * capacity`), lock-free with 32-bit atomics, one producer and one consumer.
 * `Pipeline::pull()` returns 0 only when the source ended and everything is drained. `setSpeed` may be called at
   any time; once Sonic has been engaged it stays in the chain until the next `seekMs()` (at speed 1.0 it copies).
-  `fadeIn`/`fadeOut` are linear Q15 ramps; `silent()` is true at gain 0.
 * Format support: MP3 (Layer III only; free-format files are skipped), FLAC (any bit depth is shifted to 16
   bit; more than two channels are folded to stereo). MP4/M4A/M4B files are read for their tags and chapters only;
   there is no AAC decoder.

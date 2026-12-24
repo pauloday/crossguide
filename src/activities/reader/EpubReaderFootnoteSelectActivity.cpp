@@ -16,7 +16,6 @@ constexpr unsigned long WORD_REPEAT_INTERVAL_MS = 500;
 
 void EpubReaderFootnoteSelectActivity::onEnter() {
   Activity::onEnter();
-  snapshot = makeUniqueNoThrow<uint8_t[]>(SNAPSHOT_CAPACITY);
   buildFootnoteLinks();
   requestUpdate();
 }
@@ -123,41 +122,6 @@ void EpubReaderFootnoteSelectActivity::loop() {
     if (moveRight) lastHorizontalMoveTime = now;
     requestUpdate();
   }
-}
-
-bool EpubReaderFootnoteSelectActivity::drawHighlightWithSnapshot() {
-  if (footnoteLinks.empty()) return false;
-  const PageLink* link = footnoteLinks[selected].link;
-
-  const int x = link->x + marginLeft;
-  const int y = link->y + marginTop;
-  int hx = x - 2;
-  int hy = y - 2;
-  int hw = link->width + 4;
-  int hh = link->height + 4;
-
-  if (hx < 0) {
-    hw += hx;
-    hx = 0;
-  }
-  if (hy < 0) {
-    hh += hy;
-    hy = 0;
-  }
-
-  bool saved = false;
-  if (snapshot && hw > 0 && hh > 0) {
-    saved = renderer.readFramebufferRegion(hx, hy, hw, hh, snapshot.get(), SNAPSHOT_CAPACITY) > 0;
-  }
-  snapshotX = static_cast<int16_t>(hx);
-  snapshotY = static_cast<int16_t>(hy);
-  snapshotW = static_cast<int16_t>(hw);
-  snapshotH = static_cast<int16_t>(hh);
-  snapshotIdx = saved ? selected : -1;
-
-  renderer.fillRectDither(x, y, link->width, link->height, Color::LightGray, GfxRenderer::DitherMode::PreserveInk);
-  renderer.drawRect(x - 2, y - 2, link->width + 4, link->height + 4, true);
-  return saved;
 }
 
 void EpubReaderFootnoteSelectActivity::render(RenderLock&&) { renderThemed(); }

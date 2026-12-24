@@ -37,10 +37,7 @@ constexpr size_t kMaxLiveFaces = 8;
 constexpr size_t kMaxHeapSource = SIZE_MAX;  // the budget alone bounds it
 
 size_t gBudget = kDefaultBudget;
-uint32_t gShapedRuns = 0;
-uint32_t gReusedRuns = 0;
 size_t gCurrent = 0;
-size_t gPeak = 0;
 uint32_t gFailures = 0;
 // Loads that failed for a reason that may pass: allocations refused
 // (gFailures) plus sources that could not be read (noteSourceUnavailable).
@@ -78,7 +75,6 @@ void* budgetedMalloc(const size_t size) {
   }
   memcpy(base, &size, sizeof(size));
   gCurrent += size;
-  if (gCurrent > gPeak) gPeak = gCurrent;
   return base + kHeader;
 }
 
@@ -112,7 +108,6 @@ void* budgetedRealloc(void* ptr, const size_t size) {
   }
   memcpy(base, &size, sizeof(size));
   gCurrent = gCurrent - old + size;
-  if (gCurrent > gPeak) gPeak = gCurrent;
   return base + kHeader;
 }
 
@@ -651,12 +646,10 @@ bool ComplexShaper::appendShapedRun(const char* run, const size_t length, const 
   const uint32_t hash = fnv1a::hash(run, length);
   if (const CacheSlot* hit = memoFind(this, scale26_6_, hash, run, length)) {
     out.append(reinterpret_cast<const char*>(gMemoArena + hit->offset + hit->inLength), hit->outLength);
-    gReusedRuns++;
     return true;
   }
   if (const CacheSlot* hit = cacheFind(this, scale26_6_, hash, run, length)) {
     out.append(reinterpret_cast<const char*>(gArena + hit->offset + hit->inLength), hit->outLength);
-    gReusedRuns++;
     memoStore(this, scale26_6_, hash, run, length, out.data() + out.size() - hit->outLength, hit->outLength);
     return true;
   }
@@ -705,7 +698,6 @@ bool ComplexShaper::appendShapedRun(const char* run, const size_t length, const 
 
   const size_t start = out.size();
   const auto count = static_cast<unsigned>(codepoints.size());
-  gShapedRuns++;
   if (ot::shape(face_->face, scale, *plan, codepoints.data(), count, buffer)) {
     appendGlyphs();
     cacheStore(this, scale26_6_, hash, run, length, out.data() + start, out.size() - start);
@@ -841,11 +833,6 @@ void ComplexShaper::noteSourceUnavailable() {
 void ComplexShaper::deallocate(void* ptr) {
   std::lock_guard<std::recursive_mutex> lock(shaperMutex());
   budgetedFree(ptr);
-}
-
-ComplexShaper::MemoryStats ComplexShaper::memoryStats() {
-  std::lock_guard<std::recursive_mutex> lock(shaperMutex());
-  return MemoryStats{gCurrent + gPlanBytes, gPeak + gPlanBytes, gBudget, gFailures, gShapedRuns, gReusedRuns};
 }
 
 void ComplexShaper::releaseCache() {

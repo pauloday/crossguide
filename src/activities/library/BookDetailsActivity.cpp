@@ -208,19 +208,17 @@ void BookDetailsActivity::drawChrome() {
   spec.labels = labels;
   spec.count = 2;
   spec.selected = chapters ? 1 : 0;
-  spec.back = true;
-  spec.tall = true;
   const auto& metrics = UITheme::getMetrics();
-  GUI.drawSegmentedHeader(
-      renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), GUI.tallSegmentedHeaderHeight(renderer)}, spec,
-      headerHits);
+  GUI.drawSegmentedHeader(renderer,
+                          Rect{0, metrics.topPadding, renderer.getScreenWidth(), GUI.segmentedHeaderHeight(renderer)},
+                          spec, headerHits);
 }
 
 void BookDetailsActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getMetrics();
   const Rect safe = UITheme::getContentArea(renderer);
   screen.setContentMarginFromScreen(
-      fui::Insets{static_cast<int16_t>(metrics.topPadding + GUI.tallSegmentedHeaderHeight(renderer)), 0,
+      fui::Insets{static_cast<int16_t>(metrics.topPadding + GUI.segmentedHeaderHeight(renderer)), 0,
                   static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), 0});
 
   fui::ListProps props;

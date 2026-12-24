@@ -100,7 +100,6 @@ class ClipSelectionActivity final : public Activity {
   void loopButtons();
   bool handleButtons(uint8_t buttons);
   Rect handleRect(int index, bool start) const;
-  Rect actionRect() const;
   int selectionTop() const;
   int selectionBottom() const;
   int textOffset() const;
@@ -109,7 +108,6 @@ class ClipSelectionActivity final : public Activity {
   bool buildSelectedText(int first, int last, std::string& text) const;
   void drawSelection() const;
   bool renderIncremental();
-  void ditherGapBetween(const WordBox& a, const WordBox& b, int offsetX, int offset) const;
 
   std::vector<std::unique_ptr<Page>> pages;
   std::span<const std::unique_ptr<Page>> borrowedPages;

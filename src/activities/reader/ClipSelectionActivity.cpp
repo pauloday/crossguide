@@ -747,36 +747,6 @@ int ClipSelectionActivity::actionAt(const int x, const int y) const {
   return -1;
 }
 
-Rect ClipSelectionActivity::actionRect() const {
-  Rect safe = UITheme::getContentArea(renderer);
-  const auto& metrics = UITheme::getMetrics();
-  int top, right, bottom, left;
-  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  const int rightEdge = std::min(safe.x + safe.width, renderer.getScreenWidth() - right);
-  const int bottomEdge = std::min(safe.y + safe.height, renderer.getScreenHeight() - bottom);
-  safe.x = std::max(safe.x, left);
-  safe.y = std::max(safe.y, top) + std::max(metrics.topPadding, metrics.verticalSpacing);
-  safe.width = rightEdge - safe.x;
-  safe.height = bottomEdge - safe.y;
-  const int font = UI_10_FONT_ID;
-  const int labelWidth =
-      std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
-                renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION))});
-  const int padding = metrics.menuSpacing;
-  const int count = actionCount();
-  const int width = std::min(safe.width, count * (labelWidth + padding * 2) + padding * (count + 1));
-  const int lines = labelWidth > (width - padding * (count + 1)) / count ? 2 : 1;
-  const int height = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
-  int first = std::min(rangeStart, selected);
-  const int last = std::max(rangeStart, selected);
-  while (first < last && words[first].pageOffset < currentPageOffset) ++first;
-  const int wordHeight = words[first].height > 0 ? words[first].height : lineHeight;
-  const int handleSize = std::max(24, metrics.verticalSpacing * 2);
-  return selectionGeometry::actions(safe, selectionTop(), height + padding * 2, metrics.verticalSpacing, width,
-                                    words[first].x - padding, selectionBottom(), wordHeight, handleSize,
-                                    words[first].y);
-}
-
 int ClipSelectionActivity::textOffset() const {
   if (!mappedInput.hasTouch() && wordCount) {
     const Rect safe = UITheme::getContentArea(renderer);
@@ -791,17 +761,6 @@ int ClipSelectionActivity::textXOffset() const {
   const Rect safe = UITheme::getContentArea(renderer);
   const WordBox& cursor = words[selected];
   return selectionGeometry::keepVisible(cursor.x, cursor.width, safe.x, safe.width);
-}
-
-void ClipSelectionActivity::ditherGapBetween(const WordBox& a, const WordBox& b, const int offsetX,
-                                             const int offset) const {
-  if (a.row != b.row || a.pageOffset != b.pageOffset) return;
-  const int leftRight = std::min(a.x + a.width, b.x + b.width);
-  const int rightLeft = std::max(a.x, b.x);
-  if (leftRight < rightLeft) {
-    renderer.fillRectDither(leftRight + offsetX, a.y + offset, rightLeft - leftRight, a.height, Color::LightGray,
-                            GfxRenderer::DitherMode::PreserveInk);
-  }
 }
 
 bool ClipSelectionActivity::renderIncremental() {

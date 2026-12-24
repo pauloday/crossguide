@@ -341,32 +341,20 @@ class Theme {
   int breadcrumbBarHeight(const GfxRenderer& renderer) const;
   void drawBreadcrumbBar(const GfxRenderer& renderer, Rect rect, const char* root, const char* path,
                          BreadcrumbLayout& layout) const;
-  // Header with up to two action icons and a segmented filter row
-  // (Library). It draws the
-  // whole band, `segmentedHeaderHeight` tall, and fills `layout` with the hit
-  // rects it drew; the activity hit-tests and acts. Rects are empty when absent.
+  // A segmented control, in a header under the title row (Book details) or in a band at the foot of the screen. The
+  // hooks fill `layout` with the rects they drew; the activity hit-tests and acts.
   static constexpr int SEGMENTED_HEADER_MAX = 4;
   struct SegmentedHeaderSpec {
-    const char* title = nullptr;
+    const char* title = nullptr;  // in a header
     const char* const* labels = nullptr;
     int count = 0;
     int selected = -1;
     int focused = -1;  // button cursor, -1 = none
-    bool refresh = false;
-    bool search = false;
-    bool online = false;  // online catalogs (OPDS)
-    bool back = false;
-    bool tall = false;  // header: a higher control (Book details)
   };
   struct SegmentedHeaderLayout {
-    Rect refresh;
-    Rect search;
-    Rect online;
     Rect segment[SEGMENTED_HEADER_MAX];
     int count = 0;
   };
-  // Header height with a `tall` segmented control (SegmentedHeaderSpec::tall).
-  int tallSegmentedHeaderHeight(const GfxRenderer& renderer) const;
   int segmentedHeaderHeight(const GfxRenderer& renderer) const;
   void drawSegmentedHeader(const GfxRenderer& renderer, Rect rect, const SegmentedHeaderSpec& spec,
                            SegmentedHeaderLayout& layout) const;

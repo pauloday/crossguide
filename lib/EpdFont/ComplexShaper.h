@@ -96,16 +96,6 @@ class ComplexShaper {
   // instead of treating the source as malformed.
   static void noteSourceUnavailable();
 
-  struct MemoryStats {
-    size_t current = 0;
-    size_t peak = 0;
-    size_t budget = 0;
-    uint32_t failures = 0;
-    uint32_t shapedRuns = 0;   // runs the shaper shaped
-    uint32_t reusedRuns = 0;   // runs served from the cache or layout memo
-  };
-  static MemoryStats memoryStats();
-
   // Drops the shared shaped-run cache (rebuilt on demand).
   static void releaseCache();
 

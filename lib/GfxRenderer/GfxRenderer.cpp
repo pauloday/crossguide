@@ -2813,52 +2813,6 @@ HalDisplay::GrayscaleCapabilities GfxRenderer::grayscaleCapabilities(HalDisplay:
   return display.grayscaleCapabilities(mode);
 }
 
-size_t GfxRenderer::readFramebufferRegion(int x, int y, int w, int h, uint8_t* dst, size_t dstCapacity) const {
-  if (uiScaleActive_) {
-    const PhysicalScope off(*this);
-    spRect(x, y, w, h);
-    return readFramebufferRegion(x, y, w, h, dst, dstCapacity);
-  }
-  if (dst == nullptr || w <= 0 || h <= 0) return 0;
-
-  const AlignedMemRect mem = screenRectToAlignedMemRect(orientation, x, y, w, h, panelWidth, panelHeight);
-  if (!mem.valid) return 0;
-
-  const size_t rowBytes = mem.w / 8;  // exact: mem.w is a multiple of 8
-  const size_t needed = rowBytes * mem.h;
-  if (needed > dstCapacity) return 0;
-
-  for (uint16_t row = 0; row < mem.h; ++row) {
-    const uint8_t* srcRow = frameBuffer + (static_cast<uint32_t>(mem.y + row) * panelWidthBytes) + (mem.x / 8);
-    uint8_t* dstRow = dst + (static_cast<size_t>(row) * rowBytes);
-    memcpy(dstRow, srcRow, rowBytes);
-  }
-  return needed;
-}
-
-void GfxRenderer::writeFramebufferRegion(int x, int y, int w, int h, const uint8_t* src) {
-  if (uiScaleActive_) {
-    const PhysicalScope off(*this);
-    spRect(x, y, w, h);
-    writeFramebufferRegion(x, y, w, h, src);
-    return;
-  }
-  if (src == nullptr || w <= 0 || h <= 0) return;
-
-  const AlignedMemRect mem = screenRectToAlignedMemRect(orientation, x, y, w, h, panelWidth, panelHeight);
-  if (!mem.valid) return;
-
-  const size_t rowBytes = mem.w / 8;  // exact: mem.w is a multiple of 8
-  if (grayFrameActive_) grayFill(mem.x, mem.y, mem.x + mem.w - 1, mem.y + mem.h - 1, GRAY_FOLLOWS_FB, false);
-  else grayInkCurrent_ = false;
-
-  for (uint16_t row = 0; row < mem.h; ++row) {
-    const uint8_t* srcRow = src + (static_cast<size_t>(row) * rowBytes);
-    uint8_t* dstRow = frameBuffer + (static_cast<uint32_t>(mem.y + row) * panelWidthBytes) + (mem.x / 8);
-    memcpy(dstRow, srcRow, rowBytes);
-  }
-}
-
 std::string GfxRenderer::truncatedText(const int fontId, const char* text, const int maxWidth,
                                        const EpdFontFamily::Style style) const {
   if (!text || maxWidth <= 0) return "";

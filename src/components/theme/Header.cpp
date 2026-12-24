@@ -167,13 +167,7 @@ void Theme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* title, 
   drawTitleRow(r, band, title, nullptr, true, band.x1 - x + D(r, 8));
 }
 
-// Figma "Library" header: title row with action icons, then a segmented filter
-// along its bottom edge.
 namespace {
-constexpr int FILTER_ROW = 36;  // 32 control + 4 below
-constexpr int FILTER_GAP = 8;   // title row to filter row
-constexpr int FILTER_CELLS = 41;  // the grid at the header's bottom edge
-
 // One row of a grid that fills `band` from edge to edge, a cell for each label, the selected one
 // gray, a ring in the one with the button cursor.
 void drawSegments(const GfxRenderer& r, const Rect& band, const Theme::SegmentedHeaderSpec& spec,
@@ -213,45 +207,25 @@ void drawSegments(const GfxRenderer& r, const Rect& band, const Theme::Segmented
 }
 }  // namespace
 
-int Theme::segmentedHeaderHeight(const GfxRenderer& renderer) const {
-  return UITheme::getMetrics().headerHeight + D(renderer, FILTER_ROW + FILTER_GAP);
-}
-
-// Book details (Figma 456:70050): a higher control under the title row.
+// Book details (Figma 456:70050): a segmented control under the title row.
 namespace {
-constexpr int TALL_CONTROL = 40;
-constexpr int TALL_GAP = 12;                         // title row to the control (Figma slot at y=52)
-constexpr int TALL_BELOW = TALL_GAP + TALL_CONTROL;  // title row to the control's bottom edge
-constexpr int TALL_CELLS = 49;                       // the grid at the header's bottom edge
-constexpr int TALL_EXTRA = 56;                       // Figma: 105 px header less the 49 px plain one
+constexpr int CONTROL_BELOW = 12 + 40;  // title row to the control's bottom edge: the gap and the control
+constexpr int CONTROL_CELLS = 49;       // the grid at the header's bottom edge
+constexpr int CONTROL_EXTRA = 56;       // Figma: 105 px header less the 49 px plain one
 }  // namespace
 
-int Theme::tallSegmentedHeaderHeight(const GfxRenderer& renderer) const {
-  return UITheme::getMetrics().headerHeight + D(renderer, TALL_EXTRA);
+int Theme::segmentedHeaderHeight(const GfxRenderer& renderer) const {
+  return UITheme::getMetrics().headerHeight + D(renderer, CONTROL_EXTRA);
 }
 
 void Theme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
                                 SegmentedHeaderLayout& layout) const {
   layout = SegmentedHeaderLayout();
-  const Band band = drawBand(r, rect, spec.tall ? TALL_BELOW : FILTER_ROW + FILTER_GAP, true, spec.tall ? 8 : 4);
+  const Band band = drawBand(r, rect, CONTROL_BELOW, true, 8);
 
-  // Actions, right-aligned: refresh, search, online; 40 px boxes with a 24 px icon.
-  const int box = D(r, CONTENT);
-  const int icon = D(r, 24);
-  int x = band.x1;
-  const auto action = [&](const MaskArt& art, Rect& hit) {
-    x -= box;
-    hit = Rect(x, band.top, box, band.height);
-    drawMaskArt(r, art, UI_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
-    inputfeedback::target(r, hit);
-  };
-  if (spec.online) action(icon_k_cloud, layout.online);
-  if (spec.search) action(icon_k_search, layout.search);
-  if (spec.refresh) action(icon_k_refresh, layout.refresh);
-  // 8 px between a long title (search query) and the icons.
-  drawTitleRow(r, band, spec.title, nullptr, spec.back, band.x1 - x + (x < band.x1 ? D(r, 8) : 0));
+  drawTitleRow(r, band, spec.title, nullptr, true, 0);
 
-  const int height = D(r, spec.tall ? TALL_CELLS : FILTER_CELLS);
+  const int height = D(r, CONTROL_CELLS);
   drawSegments(r, Rect(rect.x, rect.y + rect.height - height, rect.width, height), spec, layout);
 }
 

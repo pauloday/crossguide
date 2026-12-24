@@ -927,20 +927,6 @@ void WifiSelectionActivity::loop() {
   }
 }
 
-std::string WifiSelectionActivity::getSignalStrengthIndicator(const int32_t rssi) {
-  // Convert RSSI to signal bars representation
-  if (rssi >= -50) {
-    return "||||";  // Excellent
-  }
-  if (rssi >= -60) {
-    return " |||";  // Good
-  }
-  if (rssi >= -70) {
-    return "  ||";  // Fair
-  }
-  return "   |";  // Very weak
-}
-
 void WifiSelectionActivity::render(RenderLock&&) {
   // Auto-connect: no screen. Return before clearScreen() so the framebuffer, and the panel, keep
   // the previous screen for the status line to paint over.
