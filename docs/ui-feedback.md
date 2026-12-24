@@ -20,11 +20,12 @@ colors were changed after a device test and have to be looked at again.
   `inputfeedback::show()` in `src/components/InputFeedback.cpp` does it.
 - The panel redraws as little as it can (`EpdiyDriver.cpp`). A press changes only the pixels of its control
   (`GfxRenderer::displayPress()`) and does not hold up the action; where the panel cannot draw it alone, there is no
-  gray, never a whole frame for it. Rows of the panel without a change are not driven. Grays that replace ink are pushed
-  straight to their level, which takes 16 phases instead of 27; images with larger gray areas keep the exact table.
+  gray, never a whole frame for it. Grays that replace ink are pushed straight to their level, which takes 16 phases
+  instead of 27; images with larger gray areas keep the exact table. Every frame scans all rows of the panel: with a
+  scan of only the changed ones, page turns did not show.
   A menu that opens, changes or closes over a page (`GfxRenderer::displayMenu()`) pushes every gray straight to its
   level and takes 11 phases; only the gray under selected items is exact, and takes 17.
-- A frame that the panel could not draw is drawn again as it was, never as a clear of the whole screen. The processor
+- A frame that found the panel without power is drawn again as it was, not as a clear of the whole screen. The processor
   goes back to full speed before the panel's power comes up (`loop()`): a clock change in between can break the power-up.
 - FreeInkUI controls get this from `UiAppHost`. Everything else registers its rect with `inputfeedback::target()` while
   it draws, after drawing the control: the icon strip, header buttons, segments and breadcrumbs, the library, wide list buttons, the keyboard's
