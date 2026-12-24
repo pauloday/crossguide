@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -9,8 +8,8 @@
 #include <vector>
 
 #include "HalFileSource.h"
-#include "HalMemory.h"
 #include "MapCanvas.h"
+#include "MapDragMark.h"
 #include "MapLabels.h"
 #include "MapMarkers.h"
 #include "MapPlaceSource.h"
@@ -23,7 +22,7 @@
 #include "activities/Activity.h"
 #include "components/ContentMenu.h"
 
-// OpenStreetMap from the card, north up: drag to move, + / - (or the page keys,
+// OpenStreetMap from the card, north up: drag to move (MapDragMark shows how far), + / - (or the page keys,
 // or a pinch) to zoom. A tap on a place or a marker selects it: it becomes a teardrop, and its name is in a bar at the
 // top, with all there is to know about it behind the bar's icon. A tap elsewhere opens the menu: the areas on the card,
 // the markers and the icon strip. Holding a finger on the map marks the place.
@@ -56,8 +55,6 @@ class OfflineMapActivity final : public Activity {
     bool operator==(const View& o) const { return mercX == o.mercX && mercY == o.mercY && step == o.step; }
   };
   enum class MenuSheet { Main, Areas, Markers, Details };
-  using FeedbackCorner = MapViewport::FeedbackCorner;
-  enum class FeedbackPhase : uint8_t { Clean, Pressed, Clear, Blocked };
   enum Button { BUTTON_ZOOM_IN, BUTTON_ZOOM_OUT, BUTTON_COUNT };
 
   // Too big for a task stack, so allocated together while the screen is open.
@@ -71,6 +68,7 @@ class OfflineMapActivity final : public Activity {
     MapLabelScratch labels;
     MapCanvas::Scratch text;
     MapStyle style;
+    MapDragMark drag;
   };
 
   Rect mapArea() const;  // logical
@@ -112,13 +110,7 @@ class OfflineMapActivity final : public Activity {
   void drawPin(const View& view) const;
   void drawScale(const View& view) const;
   void drawNameBar();
-  Rect inputFeedbackRect(FeedbackCorner corner) const;
-  bool saveInputFeedback();
-  bool restoreInputFeedback();
-  void discardInputFeedback();
-  void drawInputFeedback() const;
-  void clearInputFeedback();
-  void setFeedbackPhase(FeedbackPhase expected, FeedbackPhase next, uint32_t version);
+  void cancelDrag();
 
   bool selected() const { return selectedMarker_ >= 0 || place_.has_value(); }
   bool detailsOpen() const { return menuSheet_ == MenuSheet::Details && menu_.isOpen(); }
@@ -162,18 +154,8 @@ class OfflineMapActivity final : public Activity {
   int dragStartY_ = 0;
   int dragX_ = 0;
   int dragY_ = 0;
-  std::atomic<FeedbackPhase> feedbackPhase_{FeedbackPhase::Clean};
-  std::atomic<MapViewport::PanDirection> feedbackDirection_{MapViewport::PanDirection::None};
-  std::atomic<FeedbackCorner> feedbackCorner_{FeedbackCorner::TopLeft};
-  std::atomic<uint32_t> feedbackVersion_{0};
-  bool dragFeedbackGiven_ = false;
-  bool mapDrawn_ = false;
-  HalMemory::PsramBuffer feedbackPixels_;
-  size_t feedbackCapacity_ = 0;
-  size_t feedbackBytes_ = 0;
-  Rect feedbackRect_{};
-  GfxRenderer::Orientation feedbackOrientation_ = GfxRenderer::Portrait;
-  FeedbackCorner feedbackSavedCorner_ = FeedbackCorner::TopLeft;
-  bool feedbackInverted_ = false;
-  bool feedbackSaved_ = false;
+
+  // Render task: the framebuffer holds the map of drawnView_, with nothing over it but the mark of a drag.
+  bool mapInFrame_ = false;
+  uint32_t frameVisit_ = 0;  // of this screen visit: another screen draws over it
 };

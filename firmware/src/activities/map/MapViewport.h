@@ -158,24 +158,6 @@ inline int16_t anchorScreenX(int screenWidthPx) {
 inline constexpr int kPanStepPercent = 30;
 inline constexpr int16_t kAnchorScreenY = kDefaultMapStyle.markerYPx;
 
-enum class PanDirection : uint8_t { None, Left, Right, Up, Down };
-enum class FeedbackCorner : uint8_t { TopLeft, TopRight, BottomLeft, BottomRight };
-
-inline FeedbackCorner feedbackCornerForContact(const int x, const int y, const int width, const int height) {
-  const bool right = x < width / 2;
-  const bool bottom = y < height / 2;
-  return bottom ? (right ? FeedbackCorner::BottomRight : FeedbackCorner::BottomLeft)
-                : (right ? FeedbackCorner::TopRight : FeedbackCorner::TopLeft);
-}
-
-inline PanDirection panDirectionForDrag(const int dx, const int dy, const int minPx) {
-  const int ax = dx < 0 ? -dx : dx;
-  const int ay = dy < 0 ? -dy : dy;
-  if ((ax == 0 && ay == 0) || (ax < minPx && ay < minPx)) return PanDirection::None;
-  if (ax >= ay) return dx < 0 ? PanDirection::Left : PanDirection::Right;
-  return dy < 0 ? PanDirection::Up : PanDirection::Down;
-}
-
 inline constexpr int kMarkerStepCount = kMapMarkerStepCount;
 
 // Marker-height ladder -- docs/architecture-plan.md, "Marker height is on the

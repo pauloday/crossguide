@@ -33,7 +33,7 @@ The human owner waived the four-independent-review requirement for this WIP coll
 - `UiAppHost` handles published hit-testing, press painting, release routing, and rest borders. `ActivityManager` resets feedback during activity transitions and skips routine activity renders while feedback is active.
 - Converted paths include shared FreeInkUI controls, `OptionPopup`, quick settings, and floating action buttons with their five callers.
 - The SDK patch adds any-action published hit-testing and read access to the published interaction table. SDK list rows use the full available width, with zero additional list inset and 16 pixels of side padding.
-- The earlier offline-map feedback code is included in the extracted source. Map drags have an immediate direction marker; this is separate from the newer global feedback token.
+- A map drag draws a circle where the finger landed and a line from its edge along the finger's path. On release the line becomes a straight arrow from the circle to the finger, which stays until the moved map is drawn. Letting go inside the circle leaves the map where it was. This is `MapDragMark`, separate from the global feedback token.
 
 The intended contract is that the exact action area remains grey until the action completes. That contract is only partially implemented: synchronous converted paths finish their feedback, while real async owners must explicitly hold and complete it.
 
@@ -71,5 +71,5 @@ Flash is already at 97.4%, so further changes need to watch the remaining partit
 - The grey area remains for pending work and clears after success, failure, cancellation, and navigation.
 - No sequence leaves stuck grey or permanently blocks rendering, including long press, multi-touch, direct control-to-control movement, and late async completion.
 - Borders are clear on all sides, targets are large enough, rounded controls look intentional, and both orientations work.
-- Map dragging and scrubbing remain continuous, and the map direction marker is visible and useful.
+- Map dragging and scrubbing remain continuous, and the drag circle, line and arrow keep up with the finger, are easy to see over the map, and leave no ghost after the map moves (also in night mode).
 - Real network, library, and download actions clear their feedback only when the work actually finishes.
