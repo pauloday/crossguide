@@ -76,6 +76,7 @@ Updates are disabled by default. Set `release_url` only when a compatible releas
 - `freeink-sdk/`: temporarily vendored SDK sources, including EPDiy
 - `assets/`, `data/`: icons, screen art, and map style inputs
 - `scripts/`: generators and reproducible dependency patches
+- `setup/`: scripts that make files for the card, run on a computer
 - `patches/`: SDK source patches applied during the build
 - `docs/`: usage, data formats, hardware, and module pins
 
