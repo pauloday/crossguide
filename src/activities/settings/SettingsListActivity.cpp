@@ -10,6 +10,7 @@
 #include "CrossPointSettings.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
+#include "OtaUpdateActivity.h"
 #include "SettingsActivity.h"
 #include "activities/ActivityManager.h"
 #include "activities/audio/AudioSettingsActivity.h"
@@ -32,6 +33,8 @@ constexpr UIIcon SECTION_UI_ICONS[SETTINGS_SECTION_COUNT] = {
 // Design px.
 constexpr int VERSION_BAND = 52;  // the version row at the bottom
 constexpr int TILE_HEIGHT = 72;
+constexpr int UPDATE_HEIGHT = 40;  // the Check for updates button, with UPDATE_PAD at its sides and under it
+constexpr int UPDATE_PAD = 16;
 }  // namespace
 
 SettingsListActivity::SettingsListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -64,6 +67,8 @@ UIIcon SettingsListActivity::rowIcon(const int index) const {
       return UIIcon::SettingsPlugins;
     case Row::Audio:
       return UIIcon::Speaker;
+    case Row::Update:
+      return UIIcon::None;
     case Row::Section:
       return SECTION_UI_ICONS[static_cast<size_t>(rowSections_[index])];
   }
@@ -80,7 +85,7 @@ int SettingsListActivity::rowOf(const SettingsSection section) const {
 // Rebuilds rows; call when entering and after a child returns (the UI
 // language or the plugin switch may have changed).
 void SettingsListActivity::rebuildRows() {
-  static_assert(MAX_ROWS == SETTINGS_SECTION_COUNT + 2, "Plugins, Audio and one row per section");
+  static_assert(MAX_ROWS == SETTINGS_SECTION_COUNT + 3, "Plugins, Audio, updates and one row per section");
   rowCount_ = 0;
   const auto add = [this](const Row kind, const char* label) -> fui::ListItem& {
     const int i = rowCount_++;
@@ -102,15 +107,16 @@ void SettingsListActivity::rebuildRows() {
     rowSections_[rowCount_ - 1] = static_cast<SettingsSection>(s);
   }
   add(Row::Audio, tr(STR_AUDIO));
+  add(Row::Update, tr(STR_CHECK_UPDATES));  // last: drawTiles() leaves it to drawUpdateButton()
 }
 
 void SettingsListActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getMetrics();
   // Tiles start under the quick settings; the version row sits at the bottom, above the bezel inset only.
   const Rect safe = UITheme::getContentArea(renderer);
   screen.setContentMarginFromScreen(
       fui::Insets{static_cast<int16_t>(QuickSettings::bottom(renderer)), 0,
                   static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), 0});
+  drawUpdateButton(screen);
   const fui::Rect band = screen.takeBottom(static_cast<int16_t>(designToLogical(renderer, VERSION_BAND)));
   char version[64];
   snprintf(version, sizeof(version), "%s %s", tr(STR_VERSION), CROSSPOINT_VERSION);
@@ -119,14 +125,33 @@ void SettingsListActivity::buildScreen(UiScreen& screen) {
   drawTiles(screen);
 }
 
+// The bottom row, under the version.
+void SettingsListActivity::drawUpdateButton(UiScreen& screen) {
+  const int index = rowCount_ - 1;
+  const int pad = designToLogical(renderer, UPDATE_PAD);
+  const int height = designToLogical(renderer, UPDATE_HEIGHT);
+  const fui::Rect band = screen.takeBottom(static_cast<int16_t>(height + pad));
+  const fui::Rect button{static_cast<int16_t>(band.x + pad), band.y, static_cast<int16_t>(band.width - 2 * pad),
+                         static_cast<int16_t>(height)};
+  auto& frame = screen.frame();
+  const bool selected = nav.selected == index;
+  fui::State state = selected ? fui::StateSelected : fui::StateNormal;
+  frame.hit(button, ACTION_ROW, static_cast<int16_t>(index), fui::InputTouch, state);
+  state = frame.stateFor(ACTION_ROW, static_cast<int16_t>(index), state);
+  const bool pressed = fui::hasState(state, fui::StateActive) || fui::hasState(state, fui::StateFocused) ||
+                       (selected && !focusvis::hidden());
+  GUI.drawWideButton(renderer, Rect{button.x, button.y, button.width, button.height}, rowItems_[index].label, pressed);
+}
+
 // A grid from edge to edge: three cells across, one row on a landscape screen. All of them fit, so nothing scrolls.
 void SettingsListActivity::drawTiles(UiScreen& screen) {
   const int width = renderer.getScreenWidth();
-  const int columns = width > renderer.getScreenHeight() ? rowCount_ : 3;
+  const int tiles = rowCount_ - 1;
+  const int columns = width > renderer.getScreenHeight() ? tiles : 3;
   const int height = designToLogical(renderer, TILE_HEIGHT);
   const int top = screen.body().y;
   auto& frame = screen.frame();
-  for (int i = 0; i < rowCount_; ++i) {
+  for (int i = 0; i < tiles; ++i) {
     const auto& item = rowItems_[i];
     const int column = i % columns;
     const int left = width * column / columns;
@@ -197,6 +222,13 @@ void SettingsListActivity::activateIndex(const int index) {
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
       } else {
         LOG_ERR("SETTINGS", "OOM: AudioSettingsActivity");
+      }
+      return;
+    case Row::Update:
+      if (auto activity = makeUniqueNoThrow<OtaUpdateActivity>(renderer, mappedInput)) {
+        startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
+      } else {
+        LOG_ERR("SETTINGS", "OOM: OtaUpdateActivity");
       }
       return;
     case Row::Section:

@@ -65,10 +65,14 @@ The `[project]` section in `platformio.ini` is the local source of identity and 
 | `name` | Unspaced project identity used on the About screen and in USB descriptors |
 | `version` | Firmware version, defined locally without Git metadata |
 | `repository` | Optional project identifier shown on the About screen |
-| `release_url` | Latest-release JSON URL; empty disables update checks |
+| `release_url` | Latest-release JSON URL for the firmware part of Check for updates; empty turns that part off |
 | `asset_prefix` | Prefix for update images named `<prefix>-<version>-<board>.bin` |
 
-Updates are disabled by default. Set `release_url` only when a compatible release feed and firmware assets are available.
+A push to `main` with a new `version` publishes a release, which Check for updates on the reader installs.
+
+## Library and SD card
+
+`setup/install.py` builds the firmware, prepares the card's files with maps and wiki archives, and pushes them to your own git repository, copies them to a card or zips them. The reader updates its card from that repository. See [Library](docs/library.md).
 
 ## Source layout
 

@@ -15,3 +15,7 @@ lib/I18n/I18nStrings.h
 lib/I18n/I18nStrings.cpp
 src/activities/map/MapModeMaskDefaults.h
 src/activities/map/MapStyleDefaults.h
+
+# setup/install.py
+/input/
+/crossguide.ini

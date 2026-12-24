@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <HalStorage.h>
 #include <Logging.h>
+#include <esp_app_desc.h>
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #if __has_include(<mbedtls/sha256.h>)
@@ -89,6 +90,19 @@ uint16_t runningPartitionChipId() {
     return id;
   }();
   return cached;
+}
+
+bool isRunningImage(const char* sdPath) {
+  HalFile file;
+  if (!Storage.openFileForRead("FLASH", sdPath, file) || !file) return false;
+  esp_app_desc_t image;
+  // The description is the first thing in the first segment.
+  if (!file.seek(HEADER_SIZE + SEG_HEADER_SIZE) || file.read(&image, sizeof(image)) != static_cast<int>(sizeof(image))) {
+    return false;
+  }
+  const esp_app_desc_t* running = esp_app_get_description();
+  return image.magic_word == ESP_APP_DESC_MAGIC_WORD &&
+         std::memcmp(image.app_elf_sha256, running->app_elf_sha256, sizeof(image.app_elf_sha256)) == 0;
 }
 
 namespace {

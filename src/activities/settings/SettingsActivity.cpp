@@ -29,7 +29,6 @@
 #include "MappedInputManager.h"
 #include "OpdsServerListActivity.h"
 #include "OpdsServerStore.h"
-#include "OtaUpdateActivity.h"
 #include "ScreenOffsetActivity.h"
 #include "SdCardFontSystem.h"
 #include "SdFirmwareUpdateActivity.h"
@@ -48,11 +47,6 @@
 #include "util/BookCacheUtils.h"
 #include "util/PluginEvents.h"
 #include "util/ScreenInsets.h"
-
-namespace {
-constexpr int FOOTER_BAND = 72;  // design px: the Check for updates button with 16 px around it
-constexpr int FOOTER_PAD = 16;
-}  // namespace
 
 namespace fui = freeink::ui;
 
@@ -160,10 +154,6 @@ bool isToggle(const SettingInfo& setting) {
 bool preserveQuickResumeTimeoutOn = false;
 bool quickResumeTimeoutAutoEnabled = false;
 
-// Check for updates: the button under the System list where the designed rows are drawn on a touch
-// screen, a list row everywhere else.
-bool updatesAsButton(const MappedInputManager& input) { return input.hasTouch(); }
-
 // The Language list's second label: the English name, for finding a language whose own name you
 // cannot read. Also the row label of a language whose own name Allo cannot draw. Left in English
 // on purpose, so not in the translation files. Empty for English and Orangutan, whose own names
@@ -264,9 +254,6 @@ void SettingsActivity::rebuildSettings() {
       takeAny(&CrossPointSettings::pluginsEnabled);
       addAction(StrId::STR_ABOUT, SettingAction::About);
       addAction(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
-      if (!updatesAsButton(mappedInput)) {
-        addAction(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
-      }
       takeRest();
       break;
 
@@ -379,12 +366,6 @@ SettingsActivity::SettingsActivity(GfxRenderer& renderer, MappedInputManager& ma
 
 void SettingsActivity::onEnter() {
   UiListActivity::onEnter();
-  app.on(ACTION_FOOTER, [](const fui::ActionEvent&, void* user) {
-    auto* self = static_cast<SettingsActivity*>(user);
-    self->app.clearTapFlash();
-    self->startActivityForResult(std::make_unique<OtaUpdateActivity>(self->renderer, self->mappedInput),
-                                 [](const ActivityResult&) { SETTINGS.saveToFile(); });
-  }, this);
 
   if (group == SettingsGroup::Root) {
     preserveQuickResumeTimeoutOn =
@@ -427,10 +408,6 @@ const char* SettingsActivity::headerTitle() const {
       break;
   }
   return I18N.get(SETTINGS_SECTION_TITLES[static_cast<size_t>(section)]);
-}
-
-bool SettingsActivity::hasFooterButton() const {
-  return section == SettingsSection::General && group == SettingsGroup::Root && updatesAsButton(mappedInput);
 }
 
 void SettingsActivity::activateIndex(const int index) {
@@ -672,9 +649,6 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
         requestUpdate();
         break;
       }
-      case SettingAction::CheckForUpdates:
-        startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput), resultHandler);
-        break;
       case SettingAction::SdFirmwareUpdate:
         startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), resultHandler);
         break;
@@ -1115,19 +1089,6 @@ void SettingsActivity::buildScreen(UiScreen& screen) {
 
 
   setThemedListMargins(renderer, screen);
-
-  if (hasFooterButton()) {
-    const fui::Rect band = screen.takeBottom(static_cast<int16_t>(designToLogical(renderer, FOOTER_BAND)));
-    const int pad = designToLogical(renderer, FOOTER_PAD);
-    const fui::Rect button{static_cast<int16_t>(band.x + pad), static_cast<int16_t>(band.y + pad),
-                           static_cast<int16_t>(band.width - 2 * pad), static_cast<int16_t>(band.height - 2 * pad)};
-    fui::State state = fui::StateNormal;
-    screen.frame().hit(button, ACTION_FOOTER, 0, fui::InputTouch, state);
-    state = screen.frame().stateFor(ACTION_FOOTER, 0, state);
-    const bool pressed = fui::hasState(state, fui::StateActive) || fui::hasState(state, fui::StateFocused);
-    GUI.drawWideButton(renderer, Rect{button.x, button.y, button.width, button.height}, tr(STR_CHECK_UPDATES),
-                       pressed);
-  }
 
   props.items = rowItems_.data();
   props.count = static_cast<uint16_t>(rowItems_.size());
