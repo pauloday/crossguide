@@ -125,7 +125,7 @@ void icon(const GfxRenderer& r, const MaskArt& art, const Rect& slot, const int 
 // Paper over the half of `rc` at the control's end, then that half with the 8 px
 // outer radius: a group clipped to 8 px with 2 px between parts.
 void groupPlate(const GfxRenderer& r, const Rect& rc, const bool first, const bool last,
-                const int level = KaftShade::PLACEHOLDER) {
+                const int level) {
   const int outer = kaftReaderPx(r, PLATE_RADIUS);
   const int inner = std::max(1, kaftReaderPx(r, 2));
   kaftPlateLevel(r, rc, inner, true, true, level);
@@ -142,19 +142,6 @@ void groupPlate(const GfxRenderer& r, const Rect& rc, const bool first, const bo
   }
 }
 
-// Text in ink over `rc`'s part right of `splitX`, paper ink left of it (over a dark fill).
-void splitText(const GfxRenderer& r, const Rect& rc, const int splitX, const int x, const int y, const char* text) {
-  const auto clip = r.getClipRect();
-  if (splitX < rc.x + rc.width) {
-    r.setClipRect(std::max(rc.x, splitX), rc.y, rc.x + rc.width - std::max(rc.x, splitX), rc.height);
-    r.drawText(SMALL, x, y, text, true, BOLD);
-  }
-  if (splitX > rc.x) {
-    r.setClipRect(rc.x, rc.y, std::min(rc.width, splitX - rc.x), rc.height);
-    r.drawText(SMALL, x, y, text, false, BOLD);
-  }
-  r.setClipRect(clip[0], clip[1], clip[2], clip[3]);
-}
 }  // namespace
 
 int kaftReaderPx(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
@@ -239,16 +226,12 @@ void kaftReaderSliderRects(const GfxRenderer& r, const Rect& rc, Rect& minus, Re
   track = Rect(left + btn + gap, top, (right - btn - gap) - (left + btn + gap), btn);
 }
 
-// Track: the fill is dark and `permille` (0..1000) wide, with the static min
-// label at its left (paper ink over the fill) and the max label at the right end
-// (ink on the empty part, paper once the fill reaches it).
+// As the light sliders: the fill is gray and `permille` (0..1000) wide, with the
+// static min label at its left and the max label at the right end, in ink.
 void kaftReaderSlider(const GfxRenderer& r, const Rect& rc, const char* minLabel, const char* maxLabel,
                       const int permille, const bool divider) {
   Rect minus, track, plus;
   kaftReaderSliderRects(r, rc, minus, track, plus);
-  groupPlate(r, minus, true, false);
-  groupPlate(r, track, false, false);
-  groupPlate(r, plus, false, true);
   icon(r, icon_cc_minus, minus, 0);
   icon(r, icon_cc_plus, plus, 0);
 
@@ -258,13 +241,11 @@ void kaftReaderSlider(const GfxRenderer& r, const Rect& rc, const char* minLabel
   const int v = std::clamp(permille, 0, 1000);
   const int minFill = std::max(kaftReaderPx(r, SLIDER_THUMB_MIN), minW + 2 * pad);
   const int fill = std::min(track.width, std::max(minFill, track.width * v / 1000));
-  const int inner = std::max(1, kaftReaderPx(r, 2));
-  kaftPlate(r, Rect(track.x, track.y, fill, track.height), inner, true, fill >= track.width, true);
+  kaftGrayFill(r, track.x, track.y, fill, track.height, KaftShade::SELECTED);
 
   const int ty = track.y + (track.height - r.getLineHeight(SMALL)) / 2;
-  const int splitX = track.x + fill;
-  splitText(r, track, splitX, track.x + pad, ty, minLabel);
-  splitText(r, track, splitX, track.x + track.width - pad - maxW, ty, maxLabel);
+  r.drawText(SMALL, track.x + pad, ty, minLabel, true, BOLD);
+  r.drawText(SMALL, track.x + track.width - pad - maxW, ty, maxLabel, true, BOLD);
 
   if (divider) {
     const int line = std::max(1, kaftReaderPx(r, 1));
@@ -460,7 +441,10 @@ void kaftReaderPager(const GfxRenderer& r, const Rect& rc, const char* text, con
 
 void kaftReaderSegment(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected, const bool first,
                        const bool last, const MaskArt* art) {
-  if (selected) groupPlate(r, rc, first, last, KaftShade::SELECTED);
+  if (selected) {
+    groupPlate(r, rc, first, last, KaftShade::SELECTED);
+    kaftSelectionInside(r, rc, kaftReaderPx(r, PLATE_RADIUS), first, last);
+  }
   kaftReaderSegmentLabel(r, rc, label, art);
 }
 

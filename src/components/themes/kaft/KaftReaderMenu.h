@@ -30,8 +30,8 @@ Rect kaftReaderBackRect(const GfxRenderer& r, const Rect& header);
 void kaftReaderSubHeader(const GfxRenderer& r, const Rect& rc, const char* title, const char* value = nullptr);
 
 // Slider row for Go to %: [-] [track] [+], 32 px padding, 40 px controls, divider below if asked.
-// The track fills from the left (permille 0..1000) with a dark fill; static min and max
-// labels sit in it. [-] [track] [+] are clipped to an 8 px outer radius, 2 px between parts.
+// The track fills from the left (permille 0..1000) with the gray of the light sliders; static min and max
+// labels sit in it.
 int kaftReaderSliderHeight(const GfxRenderer& r);
 void kaftReaderSliderRects(const GfxRenderer& r, const Rect& rc, Rect& minus, Rect& track, Rect& plus);
 void kaftReaderSlider(const GfxRenderer& r, const Rect& rc, const char* minLabel, const char* maxLabel, int permille,
