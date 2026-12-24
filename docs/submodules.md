@@ -8,7 +8,7 @@ git submodule update --init --recursive
 
 | Directory | Upstream | Revision |
 | --- | --- | --- |
-| `freeink-sdk/` | https://github.com/maxvoltar/freeink-sdk.git | `005af4c54e79e4405c73ea0aa2574da30baf5224` |
+| `freeink-sdk/` | https://github.com/Free-Ink/freeink-sdk.git | `c434977703076359ea68332ccaae2c52156214f1` |
 | `freeink-sdk/libs/display/epdiy/` | https://github.com/Free-Ink/epdiy.git | `76d3793abf81f0bf9a7c1818495cd76d7679314f` |
 | `freeink-sdk/libs/assets/Icons/lucide/` | https://github.com/lucide-icons/lucide | `c81680e066f45b640743ca78ae36cdedda3f0318` |
 
@@ -33,4 +33,6 @@ When a pull brings a new version of the patch, the build stops because the old o
 ```bash
 git -C freeink-sdk checkout -- .
 git -C freeink-sdk/libs/display/epdiy checkout -- .
+git submodule sync --recursive
+git submodule update --init --recursive
 ```
