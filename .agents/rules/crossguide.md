@@ -20,7 +20,7 @@ control does not help someone read, it should not be there.**
 - **No home screen.** The device opens on what you last read or viewed. The way
   to other parts is the icon strip, in the menu over a book, map or wiki article.
 - **Made for touch.** Every tappable control is at least 40 design px tall
-  (`KaftMetrics::MIN_TOUCH_HEIGHT`). Sheets close with a tap outside, Back, or
+  (`themeMetrics::MIN_TOUCH_HEIGHT`). Sheets close with a tap outside, Back, or
   a swipe down; there is no Cancel row. The selection cursor stays hidden
   until a button is pressed.
 - **Sheets turn pages, full screens scroll.** A sheet that covers only part of
@@ -41,8 +41,8 @@ control does not help someone read, it should not be there.**
   turning, dictionary) lies at the bottom, with the page above it and the icon
   strip and light sliders at the top. No sheet dims the page behind it.
 - **Real type.** Text uses TrueType: the built-in Allo typeface or any `.ttf`
-  or `.otf` on the memory card, including variable fonts. Do not add bitmap
-  fonts or `.cpfont` paths for Crossguide features.
+  or `.otf` on the memory card, including variable fonts. There are no
+  built-in bitmap fonts; do not add any, or `.cpfont` paths for new features.
 - **Grays, not dither.** The panel has 16 gray levels. Icons, covers and text
   edges use flat gray tones, never dither patterns.
 - **Sentence case everywhere.** UI strings, titles, buttons and docs:
@@ -87,25 +87,24 @@ reason next to the code.
   PSRAM). Features may assume these.
 - Internal RAM is still small even with PSRAM. Put large buffers (fonts,
   covers, caches) in PSRAM and budget internal heap separately.
-- Flash is about 97% full. New assets and fonts must earn their bytes.
+- Flash is about 94% full. New assets and fonts must earn their bytes.
 
 ### Code map
 
-- Theme: `src/components/themes/kaft/`. `KaftTheme.h` holds the design numbers
-  (`KaftMetrics`); the other files draw one part each (header, list, library,
-  keyboard, option picker, reader menu, frontlight panel, status bar).
-- Crossguide draws through hooks on `BaseTheme` (`hasRowList`, `hasOptionPicker`,
-  `hasKeyboard`, ...). Activities keep input, state and hit rects; the theme
-  only draws. Follow this split for new screens.
-- Icons and screen art: the sources are in `assets/kaft/`. The script that turned them into the icon headers,
+- Theme: `src/components/theme/`. `Theme.h` declares the one theme and holds its
+  design numbers (`themeMetrics`); the other files draw one part each (header,
+  list, library, keyboard, option picker, reader menu, control center, status bar).
+- Screens draw through `GUI`, the theme. Activities keep input, state and hit
+  rects; the theme only draws. Follow this split for new screens.
+- Icons and screen art: the sources are in `assets/ui/`. The script that turned them into the icon headers,
   `scripts/make_screen_art.py`, is in the git history.
 - Strings: every user-facing string uses `tr(STR_*)`. Add keys to
   `lib/I18n/translations/english.yaml` and build: `scripts/gen_i18n.py` runs before it.
 - Fonts: `src/SdCardFontSystem.cpp` loads Allo and card fonts through
   FreeType (`lib/EpdFont/TtfEpdFont.cpp`).
-- FreeInk SDK: `freeink-sdk/` is a copy of a fork of the SDK with this project's
-  changes in it. The same changes are in `patches/freeink-sdk.patch`; write it
-  again after changing SDK code (`docs/submodules.md`).
+- FreeInk SDK: `freeink-sdk/` is a submodule. This project's changes to it are in
+  `patches/freeink-sdk.patch`, which every build applies; write the patch again
+  after changing SDK code (`docs/submodules.md`).
 - Press feedback: `src/components/InputFeedback.h` paints a tapped control gray
   until its action is finished. Controls outside FreeInkUI register their rect with
   `inputfeedback::target` when they are drawn; see `docs/ui-feedback.md`.
