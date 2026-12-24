@@ -41,7 +41,6 @@ class OfflineMapActivity final : public Activity {
   void restoreMenu(JsonObjectConst state) override;
   bool repeat(const screenstate::Step& step, const std::string& child) override;
   std::string contentTitle() const override;
-  bool fillsScreen() const override { return !menu_.isOpen(); }
   bool handleHomeGesture() override;
   navstrip::Place place() const override { return navstrip::Place::Map; }
   bool handleLightPanelGesture() override;

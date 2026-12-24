@@ -212,7 +212,7 @@ void ScreenOffsetActivity::render(RenderLock&&) {
   for (const Button& b : l.buttons) {
     drawMaskArt(renderer, iconFor(b.arrow), KAFT_ICON_SRC, b.box.x + (b.box.width - icon) / 2,
                 b.box.y + (b.box.height - icon) / 2, icon, true);
-    inputfeedback::target(renderer, b.box, /*border=*/true);
+    inputfeedback::target(renderer, b.box);
   }
 
   const int move = D(renderer, MOVE_ICON);

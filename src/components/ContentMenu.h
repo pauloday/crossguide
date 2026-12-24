@@ -14,7 +14,7 @@ class MappedInputManager;
 // The menu over a map or a wiki article, in the look of the book's: the icon strip in the header band, the quick
 // settings, the content dimmed, and a sheet with tiles or a list (map areas), in pages when it is long.
 //
-// The host draws its content only when pageReady() says so, then calls finishFrame() and shows the frame. The content
+// The host draws its content only when pageReady() says so, then calls finishFrame() and show(). The content
 // is kept while the menu is up, so opening, paging and closing do not draw it again.
 //
 // A sheet with `overContent` has rows only: the content above it stays as it is, header included, and a tap there
@@ -73,6 +73,8 @@ class ContentMenu {
   // Render task. True when the frame already holds the content; `unchanged` says that it is still the right one.
   bool pageReady(bool unchanged);
   void finishFrame();
+  // Shows the frame: a menu that opens, changes or closes takes a shorter one.
+  void show();
   // The render lock is held. Gives back the kept content.
   void release();
 
@@ -93,6 +95,7 @@ class ContentMenu {
   int top_ = 0;
   int page_ = 0;
   bool kept_ = false;        // the content is stored beside the framebuffer
+  bool erased_ = false;      // the frame takes the menu off the content
   bool clean_ = false;       // the framebuffer holds the content and nothing over it
   uint32_t cleanVisit_ = 0;  // of this screen visit: another screen draws over it
 };

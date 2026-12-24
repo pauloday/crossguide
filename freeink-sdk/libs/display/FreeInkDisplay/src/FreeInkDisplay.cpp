@@ -1080,6 +1080,18 @@ bool FreeInkDisplay::displayGray16ImageAsync(const uint8_t* levels, bool turnOff
   return consumed;
 }
 
+bool FreeInkDisplay::displayGray16Menu(const uint8_t* levels) {
+  if (!levels || !supportsGray16Image()) return false;
+  // The first refresh after a polarity change drives every pixel.
+  if (_inversionDirty) return displayGray16Image(levels);
+  cancelGrayscalePass();
+  DisplayPmLock pmLock;
+  syncPendingAsync();
+  _shadowValid = false;
+  _redRamSynced = false;
+  return _driver->displayGray16Menu(_bus, levels, _inverted);
+}
+
 bool FreeInkDisplay::displayGray16Quick(const uint8_t* levels) {
   // The first refresh after a polarity change drives every pixel.
   if (!levels || !supportsGray16Image() || _inversionDirty) return false;

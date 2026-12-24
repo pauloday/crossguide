@@ -39,7 +39,6 @@ class WikiArticleActivity final : public Activity {
   bool handleHomeGesture() override;
   bool handleLightPanelGesture() override;
   std::string contentTitle() const override { return title_; }
-  bool fillsScreen() const override { return !failed_ && !menu_.isOpen(); }
   bool skipLoopDelay() override { return !failed_ && !pages_.done(); }
 
  private:

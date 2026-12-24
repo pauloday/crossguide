@@ -75,12 +75,9 @@ class Activity {
   virtual navstrip::Place place() const { return navstrip::NOWHERE; }
   // A tap on the icon strip above the title row.
   virtual void leaveFor(navstrip::Place place);
-  // The name of the book, area or sound on screen, for the header of a sleeping reader; empty when the screen's own
+  // The name of the book, area or sound on screen, for the title line of a sleeping reader; empty when the screen's own
   // title row, which stays visible under it, already shows it.
   virtual std::string contentTitle() const { return {}; }
-  // The content reaches the top edge, with no status or title row: a sleeping reader's header gets a line under it.
-  // False while a menu with the icon strip is open.
-  virtual bool fillsScreen() const { return isReaderActivity(); }
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 
   // --- the state kept while the reader is off (ScreenState.h) ---

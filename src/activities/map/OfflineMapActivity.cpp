@@ -1133,7 +1133,7 @@ void OfflineMapActivity::render(RenderLock&&) {
     // The arrow has done its work, and the circle around its end stays for a moment. A drag that began while the map was drawn goes on over the new one.
     mark.finish(arrow);
     if (mapInFrame_) mark.draw(renderer);
-    renderer.displayBuffer();
+    menu_.show();
     return;
   }
 

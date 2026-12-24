@@ -177,6 +177,12 @@ class PanelDriver {
     return false;  // completed inline, not deferred
   }
 
+  // displayGray16Image() for the changed pixels when a menu opens, changes or
+  // closes over a page: grays may be less exact, for a shorter frame.
+  FREEINK_PLUS_VIRTUAL bool displayGray16Menu(EpdBus& bus, const uint8_t* levels, bool inverted) {
+    return displayGray16Image(bus, levels, /*turnOff=*/true, /*fast=*/true, inverted);
+  }
+
   // Shows `levels` in a few frames for something typed or pressed: every changed
   // pixel goes straight to black or white, whichever is nearer its level, or to
   // the gray of a pressed control where the panel can draw it in that time. The
