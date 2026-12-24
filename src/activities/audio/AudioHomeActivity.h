@@ -61,8 +61,8 @@ class AudioHomeActivity final : public AudioRowsActivity {
   bool drawn_ = false;
   bool statusOn_ = false;
   uint32_t statusAt_ = 0;
-  BaseTheme::LibraryHeaderLayout headerHits_;
+  Theme::LibraryHeaderLayout headerHits_;
   FloatingButton addButton_;
-  BaseTheme::SegmentedHeaderLayout footerHits_;
+  Theme::SegmentedHeaderLayout footerHits_;
 };
 

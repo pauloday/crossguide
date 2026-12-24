@@ -145,7 +145,7 @@ void UsbDriveActivity::render(RenderLock&&) {
   const int pageWidth = renderer.getScreenWidth();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_USB_DRIVE));
 
-  drawKaftMessage();
+  drawMessage();
 
   // The connected message replaces the waiting one in the same place, and a fast refresh left the
   // old anti-aliased text half drawn under it (Metalio Plus): that one change gets a full refresh.
@@ -156,7 +156,7 @@ void UsbDriveActivity::render(RenderLock&&) {
 
 // Figma "USB drive" (509:39182, 509:39270, 509:39413): the message layout under the header, with
 // the USB icon, or the error icon when the drive failed.
-void UsbDriveActivity::drawKaftMessage() const {
+void UsbDriveActivity::drawMessage() const {
   MessageIcon icon = MessageIcon::Usb;
   const char* title = nullptr;
   const char* lead = nullptr;

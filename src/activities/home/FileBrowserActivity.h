@@ -81,8 +81,8 @@ class FileBrowserActivity final : public UiListActivity {
   // Opens `path`; the folder we came from is selected when it is below it.
   void showFolder(const std::string& path);
   // Breadcrumb bar as last drawn (render task writes, loop task reads).
-  BaseTheme::BreadcrumbLayout crumbs;
-  BaseTheme::LibraryHeaderLayout stripHits;
+  Theme::BreadcrumbLayout crumbs;
+  Theme::LibraryHeaderLayout stripHits;
   FloatingButton addButton;
 
   // Data loading

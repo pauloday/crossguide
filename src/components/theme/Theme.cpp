@@ -1,4 +1,4 @@
-#include "BaseTheme.h"
+#include "Theme.h"
 
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
@@ -12,13 +12,13 @@
 #include "components/icons/cover.h"
 #include "fontIds.h"
 
-void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
+void Theme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
   item.value = nullptr;
   item.toggle = true;
   item.toggleChecked = checked;
 }
 
-void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
+void Theme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
   if (rect.width <= 0 || rect.height <= 0) return;
   const int topHeight = rect.height / 3;
   renderer.fillRect(rect.x, rect.y, rect.width, rect.height, false);
@@ -32,7 +32,7 @@ void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
   }
 }
 
-void BaseTheme::drawProgressBar(const GfxRenderer& renderer, Rect rect, const size_t current, const size_t total) {
+void Theme::drawProgressBar(const GfxRenderer& renderer, Rect rect, const size_t current, const size_t total) {
   if (total == 0) {
     return;
   }
@@ -55,32 +55,31 @@ void BaseTheme::drawProgressBar(const GfxRenderer& renderer, Rect rect, const si
   renderer.drawCenteredText(UI_10_FONT_ID, rect.y + rect.height + PROGRESS_LABEL_GAP, percentText.c_str());
 }
 
-void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
+void Theme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
   constexpr int LABEL_GAP = 8;
-  const int contentWidth = std::max(0, rect.width - KaftMetrics::values.contentSidePadding * 2);
+  const int contentWidth = std::max(0, rect.width - themeMetrics::values.contentSidePadding * 2);
 
   int labelWidth = contentWidth;
   if (rightLabel) {
     auto truncatedRightLabel = renderer.truncatedText(SMALL_FONT_ID, rightLabel, contentWidth, EpdFontFamily::REGULAR);
     const int rightLabelWidth = renderer.getTextWidth(SMALL_FONT_ID, truncatedRightLabel.c_str());
-    renderer.drawText(SMALL_FONT_ID, rect.x + rect.width - KaftMetrics::values.contentSidePadding - rightLabelWidth,
+    renderer.drawText(SMALL_FONT_ID, rect.x + rect.width - themeMetrics::values.contentSidePadding - rightLabelWidth,
                       rect.y + 7, truncatedRightLabel.c_str());
     labelWidth = std::max(0, contentWidth - rightLabelWidth - LABEL_GAP);
   }
 
   if (labelWidth > 0) {
     auto truncatedLabel = renderer.truncatedText(UI_10_FONT_ID, label, labelWidth, EpdFontFamily::REGULAR);
-    renderer.drawText(UI_10_FONT_ID, rect.x + KaftMetrics::values.contentSidePadding, rect.y + 6,
+    renderer.drawText(UI_10_FONT_ID, rect.x + themeMetrics::values.contentSidePadding, rect.y + 6,
                       truncatedLabel.c_str(), true, EpdFontFamily::REGULAR);
   }
 
   renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1, true);
 }
 
-void BaseTheme::drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label) {
+void Theme::drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label) {
   const auto& metrics = UITheme::getMetrics();
   auto truncatedLabel =
       renderer.truncatedText(SMALL_FONT_ID, label, rect.width - metrics.contentSidePadding * 2, EpdFontFamily::REGULAR);
   renderer.drawCenteredText(SMALL_FONT_ID, rect.y, truncatedLabel.c_str());
 }
-

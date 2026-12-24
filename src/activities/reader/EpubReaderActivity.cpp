@@ -22,7 +22,7 @@
 #include "HomeButtonSettings.h"
 #include "components/InputFeedback.h"
 #include "components/icons/controlCenterIcons.h"
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 #include "util/PluginEvents.h"
 #ifdef SIMULATOR
 #include <esp_heap_caps.h>  // the device gets it through other headers
@@ -76,7 +76,7 @@
 #include "components/StatusMessage.h"
 #include "components/StripTapTarget.h"
 #include "components/UITheme.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
@@ -2602,7 +2602,7 @@ void EpubReaderActivity::renderStatusBar() const {
   // The status line message: build, note, Bluetooth link.
   statusline::Tone noteTone;
   const char* note = readerNote(linkNoteTitle.draw(true, bleturner::linkNote()), noteTone);
-  if (currentPageBookmarked) kaftBookmarkCorner(renderer);
+  if (currentPageBookmarked) bookmarkCorner(renderer);
   if (!note) return;
   const statusline::Slot& slot = statusline::readerSlot();  // set by updateStatusLineSlot
   renderer.fillRect(slot.rect.x, slot.rect.y, slot.rect.width, slot.rect.height, false);
@@ -2653,7 +2653,7 @@ void EpubReaderActivity::drawStatusBar(const char* note) const {
     title = epub ? epub->getTitle() : "";
   }
 
-  BaseTheme::StatusBarExtras extras;
+  Theme::StatusBarExtras extras;
   extras.battery = false;
   if (sb.progressBarMode == CrossPointSettings::STATUS_BAR_PROGRESS_BAR::BOOK_PROGRESS) {
     if (SETTINGS.statusBarChapterMarks != 0) {
@@ -2985,7 +2985,7 @@ bool syncAvailable() {
 // The Bluetooth row shows once a page turner is paired and the radio is built in.
 }  // namespace
 
-// Kaft rule: a sheet whose changes you need to see on the page shows the live,
+// A sheet whose changes you need to see on the page shows the live,
 // undimmed book (no header); every other sheet gets the header band and the dim.
 // So the pickers that change how the page looks are live, and so are the Font,
 // Spacing & layout and Advanced sheets (their toggles change the page).
@@ -3950,7 +3950,7 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
 
     case Overlay::FontSize: {
       back(StrId::STR_READER_MENU_FONT_SIZE);
-      // Kaft labels real points; the stored size keeps its 150 DPI unit.
+      // The label is in real points; the stored size keeps its 150 DPI unit.
       const auto sizes = readerSizeSteps(readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName));
       if (sizes.empty()) break;
       const int last = static_cast<int>(sizes.size()) - 1;

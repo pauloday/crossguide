@@ -32,7 +32,7 @@
 #include "components/MaskIcon.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
-#include "components/themes/kaft/KaftReaderMenu.h"
+#include "components/theme/ReaderMenu.h"
 #include "fontIds.h"
 #include "network/HttpDownloader.h"
 #include "network/LcpDevice.h"
@@ -212,7 +212,7 @@ void OpdsBookBrowserActivity::buildScreen(UiScreen& screen) {
 // last links. Prev and Next always show when the feed is paginated (the
 // unavailable direction is disabled); First/Last appear only when advertised.
 void OpdsBookBrowserActivity::buildPaginationBar(UiScreen& screen) {
-  // Kaft: the list pager (divider, chevrons, "Page x of y"), as in the reader's sheets.
+  // The list pager (divider, chevrons, "Page x of y"), as in the reader's sheets.
   const int16_t h = static_cast<int16_t>(GUI.rowListMinHeight(renderer));
   const fui::Rect band = screen.takeBottom(h);
   const fui::Rect frameRect = screen.frame().screen();
@@ -223,8 +223,8 @@ void OpdsBookBrowserActivity::buildPaginationBar(UiScreen& screen) {
   }
     GUI.drawRowPager(renderer, bar, pageText, !pagePrevHref.empty(), !pageNextHref.empty());
     const Rect inner{bar.x, bar.y + designToLogical(renderer, 1), bar.width, bar.height - designToLogical(renderer, 1)};
-    const Rect prev = kaftReaderPagerPrevRect(renderer, inner);
-    const Rect next = kaftReaderPagerNextRect(renderer, inner);
+    const Rect prev = readerPagerPrevRect(renderer, inner);
+    const Rect next = readerPagerNextRect(renderer, inner);
     const auto hit = [&](const Rect& r, const int16_t value) {
       screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
                                    static_cast<int16_t>(r.height)},
@@ -427,7 +427,7 @@ void OpdsBookBrowserActivity::fetchFeed(const std::string& path) {
   state = entries.empty() ? State::ERROR : State::BROWSING;
   if (entries.empty()) {
     errorMessage = tr(STR_NO_ENTRIES);
-    errorIcon = BaseTheme::EmptyIcon::List;
+    errorIcon = Theme::EmptyIcon::List;
   }
   lock.unlock();
   requestUpdate();

@@ -358,7 +358,7 @@ void AudioHomeActivity::drawBottomBand(const Rect& area) {
       tr(STR_AUDIO_TAB_BOOKS),
       tr(STR_APP_PODCASTS),
   };
-  BaseTheme::SegmentedHeaderSpec spec;
+  Theme::SegmentedHeaderSpec spec;
   spec.labels = labels;
   spec.count = TAB_COUNT;
   spec.selected = tab_;
@@ -367,7 +367,7 @@ void AudioHomeActivity::drawBottomBand(const Rect& area) {
 
 void AudioHomeActivity::drawEmpty(const Rect& area) {
   if (load_[tab_] != Load::Done) return;  // the status line says what is going on
-  using Icon = BaseTheme::EmptyIcon;
+  using Icon = Theme::EmptyIcon;
   switch (tab_) {
     case MUSIC:
       GUI.drawEmptyState(renderer, area, Icon::Music, tr(STR_AUDIO_EMPTY_MUSIC), tr(STR_AUDIO_EMPTY_MUSIC_BODY));
@@ -399,8 +399,8 @@ bool AudioHomeActivity::handleCustomInput() {
 }
 
 bool AudioHomeActivity::handleTap(const int x, const int y) {
-  BaseTheme::LibraryHeaderLayout header;
-  BaseTheme::SegmentedHeaderLayout footer;
+  Theme::LibraryHeaderLayout header;
+  Theme::SegmentedHeaderLayout footer;
   {
     RenderLock lock(*this);
     header = headerHits_;

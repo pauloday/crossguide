@@ -185,7 +185,7 @@ bool BookDetailsActivity::handleCustomInput() {
   int x = 0;
   int y = 0;
   if (!mappedInput.wasScreenTapped(x, y)) return false;
-  BaseTheme::SegmentedHeaderLayout hits;
+  Theme::SegmentedHeaderLayout hits;
   {
     RenderLock lock(*this);  // the render task writes these while it draws the header
     hits = headerHits;
@@ -203,7 +203,7 @@ bool BookDetailsActivity::handleCustomInput() {
 // The header: title row with the back button, and the Information / Chapters control under it.
 void BookDetailsActivity::drawChrome() {
   const char* labels[2] = {tr(STR_BOOK_INFORMATION), tr(STR_CHAPTERS)};
-  BaseTheme::SegmentedHeaderSpec spec;
+  Theme::SegmentedHeaderSpec spec;
   spec.title = tr(STR_BOOK_DETAILS);
   spec.labels = labels;
   spec.count = 2;

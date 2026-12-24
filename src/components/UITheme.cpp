@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cmath>
 
-constexpr BaseTheme UITheme::theme;
+constexpr Theme UITheme::theme;
 
 Rect UITheme::getContentArea(const GfxRenderer& renderer) {
   int viTop = 0, viRight = 0, viBottom = 0, viLeft = 0;

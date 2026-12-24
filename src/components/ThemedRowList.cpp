@@ -55,8 +55,12 @@ int drawThemedRowList(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, 
     if (props.rowProvider) props.rowProvider(props.rowProviderCtx, i, scratch);
     const fui::ListItem& item = props.rowProvider ? scratch : props.items[i - props.itemsWindowFirst];
     const bool hasHeading = item.sectionHeading && item.sectionHeading[0];
-    BaseTheme::ListRowSpec spec{item.label, item.subtitle, item.value, options.icon ? options.icon(i) : UIIcon::None,
-                                hasHeading ? item.sectionHeading : nullptr, options.subtitleLines};
+    Theme::ListRowSpec spec{item.label,
+                            item.subtitle,
+                            item.value,
+                            options.icon ? options.icon(i) : UIIcon::None,
+                            hasHeading ? item.sectionHeading : nullptr,
+                            options.subtitleLines};
     spec.trailingIcon = options.trailingIcon ? options.trailingIcon(i) : UIIcon::None;
     spec.valueMedium = options.valueMedium && options.valueMedium(i);
     spec.muted = options.muted && options.muted(i);

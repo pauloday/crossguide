@@ -1,4 +1,4 @@
-// Kaft keyboard panel, from the Figma "Keyboard" frame. Keys sit on the
+// Keyboard panel, from the Figma "Keyboard" frame. Keys sit on the
 // layout's column grid: a row starts at insetUnits columns and each key spans
 // widthUnits, with a 4 design px gap between columns and rows.
 #include <FreeInkUI.h>
@@ -12,8 +12,8 @@
 #include "components/HeaderBackTapTarget.h"
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
-#include "components/icons/kaftIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/icons/uiIcons.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -26,7 +26,7 @@ constexpr int KEY_RADIUS = 8;                        // design px
 constexpr int PANEL_PADDING = 8;                     // design px
 constexpr int ICON_SIZE = 18;                        // design px, shift and backspace glyphs
 constexpr int BORDER = 2;                            // design px, active shift and mode keys
-constexpr int PANEL_LEVEL = KaftShade::PLACEHOLDER;  // surface/placeholder on paper
+constexpr int PANEL_LEVEL = Shade::PLACEHOLDER;      // surface/placeholder on paper
 constexpr int CHAR_FONT = UI_KEY_FONT_ID;            // Allo Medium 20 px
 constexpr int CONTROL_FONT = UI_10_FONT_ID;          // Allo 15 px; drawn bold for the design's SemiBold
 
@@ -73,7 +73,7 @@ void fillCap(const GfxRenderer& r, const Rect& rc, const int radius, const Look 
       r.fillRoundedRect(rc.x, rc.y, rc.width, rc.height, radius, Color::White);
       break;
     case Look::Gray:
-      kaftPlate(r, rc, radius, true, true, false);
+      themePlate(r, rc, radius, true, true, false);
       break;
     case Look::Ink:
       r.fillRoundedRect(rc.x, rc.y, rc.width, rc.height, radius, Color::Black);
@@ -99,7 +99,7 @@ void drawLabel(const GfxRenderer& r, const Rect& rc, const char* text, const int
 
 void drawGlyph(const GfxRenderer& r, const Rect& rc, const MaskArt& art, const bool black) {
   const int size = designToLogical(r, ICON_SIZE);
-  drawMaskArt(r, art, KAFT_ICON_SRC, rc.x + (rc.width - size) / 2, rc.y + (rc.height - size) / 2, size, black);
+  drawMaskArt(r, art, UI_ICON_SRC, rc.x + (rc.width - size) / 2, rc.y + (rc.height - size) / 2, size, black);
 }
 
 // What a key shows, before its cap is chosen.
@@ -112,7 +112,7 @@ struct Face {
   bool forceInk = false;  // Done
 };
 
-Face faceFor(const fui::KeyboardKey& key, const BaseTheme::KeyboardDrawSpec& spec) {
+Face faceFor(const fui::KeyboardKey& key, const Theme::KeyboardDrawSpec& spec) {
   Face face;
   face.label = key.label;
   switch (key.kind) {
@@ -166,13 +166,13 @@ void drawFace(const GfxRenderer& r, const Rect& rc, const int radius, const int 
   }
 }
 
-const MaskArt& toolGlyph(const BaseTheme::KeyboardToolIcon icon) {
+const MaskArt& toolGlyph(const Theme::KeyboardToolIcon icon) {
   switch (icon) {
-    case BaseTheme::KeyboardToolIcon::Landscape:
+    case Theme::KeyboardToolIcon::Landscape:
       return icon_k_landscape;
-    case BaseTheme::KeyboardToolIcon::Portrait:
+    case Theme::KeyboardToolIcon::Portrait:
       return icon_k_portrait;
-    case BaseTheme::KeyboardToolIcon::Microphone:
+    case Theme::KeyboardToolIcon::Microphone:
       break;
   }
   return icon_k_microphone;
@@ -192,14 +192,14 @@ void addHit(fui::InteractionSink& sink, const Rect& rc, const int overflow, cons
 
 }  // namespace
 
-int BaseTheme::keyboardPanelHeight(const GfxRenderer& renderer, const int rows) const {
+int Theme::keyboardPanelHeight(const GfxRenderer& renderer, const int rows) const {
   if (rows <= 0) return 0;
   return 2 * designToLogical(renderer, PANEL_PADDING) + rows * designToLogical(renderer, KEY_HEIGHT) +
          (rows - 1) * designToLogical(renderer, KEY_GAP);
 }
 
-void BaseTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel, const KeyboardDrawSpec& spec,
-                             fui::InteractionSink& interactions) const {
+void Theme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel, const KeyboardDrawSpec& spec,
+                         fui::InteractionSink& interactions) const {
   if (!spec.layout || !spec.layout->rows || spec.layout->rowCount == 0) return;
 
   const Rect pan(panel.x, panel.y, panel.width, panel.height);
@@ -210,7 +210,7 @@ void BaseTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
   const int border = designToLogical(renderer, BORDER);
   const int columns = columnCount(*spec.layout);
 
-  if (!spec.onlyRedraw) kaftGrayFill(renderer, pan.x, pan.y, pan.width, pan.height, PANEL_LEVEL);
+  if (!spec.onlyRedraw) themeGrayFill(renderer, pan.x, pan.y, pan.width, pan.height, PANEL_LEVEL);
   const bool toolRow = spec.toolCount > 0 && spec.toolArea.width == 0;
   const int toolTop = pan.y + pad;
   const Grid grid{pan.x + pad, toolTop + (toolRow ? rowH + gap : 0), pan.width - 2 * pad, rowH, gap, columns};
@@ -228,7 +228,7 @@ void BaseTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
       if (key.kind == fui::KeyKind::Disabled) continue;
       if (spec.onlyRedraw) {
         if (std::find(std::begin(spec.redraw), std::end(spec.redraw), key.value) == std::end(spec.redraw)) continue;
-        kaftGrayFill(renderer, rc.x, rc.y, rc.width, rc.height, PANEL_LEVEL);  // the corners
+        themeGrayFill(renderer, rc.x, rc.y, rc.width, rc.height, PANEL_LEVEL);  // the corners
         drawFace(renderer, rc, radius, border, Look::Paper, false, key.value == spec.flashValue, faceFor(key, spec));
         continue;
       }
@@ -285,32 +285,31 @@ void BaseTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
 }
 
 // Figma "Rename file" field: a 2 design px ink border, 8 radius, paper inside. The caller passes the box.
-void BaseTheme::drawTextField(const GfxRenderer& renderer, const Rect rect, const int /*textWidth*/,
-                              const bool /*cursorMode*/, const int /*contentStartX*/,
-                              const int /*contentWidth*/) const {
+void Theme::drawTextField(const GfxRenderer& renderer, const Rect rect, const int /*textWidth*/,
+                          const bool /*cursorMode*/, const int /*contentStartX*/, const int /*contentWidth*/) const {
   drawRing(renderer, rect, designToLogical(renderer, KEY_RADIUS), designToLogical(renderer, BORDER));
 }
 
 // The 40 design px clear button: surface/placeholder plate, r 8, with the 24 px clear icon centred.
-void BaseTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect button) const {
-  kaftPlate(renderer, button, designToLogical(renderer, KEY_RADIUS), true, true, false);
+void Theme::drawTextFieldClear(const GfxRenderer& renderer, const Rect button) const {
+  themePlate(renderer, button, designToLogical(renderer, KEY_RADIUS), true, true, false);
   const int icon = designToLogical(renderer, 24);
-  drawMaskArt(renderer, icon_k_clear, KAFT_ICON_SRC, button.x + (button.width - icon) / 2,
+  drawMaskArt(renderer, icon_k_clear, UI_ICON_SRC, button.x + (button.width - icon) / 2,
               button.y + (button.height - icon) / 2, icon, true);
   inputfeedback::target(renderer, button);
 }
 
 // The header's back arrow, on its own beside the field.
-void BaseTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) const {
+void Theme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) const {
   const int icon = designToLogical(renderer, 24);
-  drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2, box.y + (box.height - icon) / 2,
-              icon, true);
+  drawMaskArt(renderer, icon_k_back, UI_ICON_SRC, box.x + (box.width - icon) / 2, box.y + (box.height - icon) / 2, icon,
+              true);
   HeaderBackTapTarget::set(box.x, box.y, box.width, box.height);
   inputfeedback::target(renderer, box);
 }
 
 // Allo Regular 14 in text/secondary, centred in the band above the keys.
-void BaseTheme::drawKeyboardHint(const GfxRenderer& renderer, const Rect band, const char* text) const {
+void Theme::drawKeyboardHint(const GfxRenderer& renderer, const Rect band, const char* text) const {
   const int font = UI_SMALL_FONT_ID;
   const std::string line = renderer.truncatedText(font, text, band.width - 2 * designToLogical(renderer, 16));
   const int w = renderer.getTextWidth(font, line.c_str());
@@ -318,5 +317,5 @@ void BaseTheme::drawKeyboardHint(const GfxRenderer& renderer, const Rect band, c
   const int x = band.x + (band.width - w) / 2;
   const int y = band.y + (band.height - h) / 2;
   renderer.drawText(font, x, y, line.c_str(), true);
-  if (renderer.isGrayFrame()) renderer.tintGray(x, y, w, h, KaftShade::SECONDARY);
+  if (renderer.isGrayFrame()) renderer.tintGray(x, y, w, h, Shade::SECONDARY);
 }

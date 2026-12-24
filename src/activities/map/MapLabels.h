@@ -213,7 +213,7 @@ struct MapLabelScratch {
   //
   // About 480 bytes on top of MapLabelScratch, which MapActivity allocates on
   // the heap once for the map screen.
-  // Kaft: 32, not ExplorInk's 8. The 684 x 1216 screen shows up to ten names.
+  // 32, not ExplorInk's 8. The 684 x 1216 screen shows up to ten names.
   static constexpr int kMaxRoadLabels = 32;
   MapRoadLabelSlot roadLabels[kMaxRoadLabels];
   uint8_t roadCount = 0;

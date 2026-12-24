@@ -45,7 +45,7 @@ void NotesActivity::drawChrome() {
 
 void NotesActivity::drawEmpty(const Rect& area) {
   if (stale_) return;  // not read yet
-  GUI.drawEmptyState(renderer, area, BaseTheme::EmptyIcon::Podcast, tr(STR_NOTES_EMPTY), tr(STR_NOTES_EMPTY_BODY));
+  GUI.drawEmptyState(renderer, area, Theme::EmptyIcon::Podcast, tr(STR_NOTES_EMPTY), tr(STR_NOTES_EMPTY_BODY));
 }
 
 void NotesActivity::drawFooter() {
@@ -66,7 +66,7 @@ bool NotesActivity::handleCustomInput() {
 }
 
 bool NotesActivity::handleTap(const int x, const int y) {
-  BaseTheme::LibraryHeaderLayout header;
+  Theme::LibraryHeaderLayout header;
   {
     RenderLock lock(*this);
     header = headerHits_;

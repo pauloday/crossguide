@@ -13,7 +13,7 @@
 
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "util/WordSelectionInput.h"
 
 class ClipSelectionActivity final : public Activity {
@@ -44,7 +44,7 @@ class ClipSelectionActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool isReaderActivity() const override { return true; }
-  // A themed selection (Kaft) paints flat grays; a page with pictures keeps the B/W path.
+  // The selection paints flat grays; a page with pictures keeps the B/W path.
   bool wantsGrayFrame() const override;
   bool handleHomeGesture() override;
   void saveState(JsonObject state) const override;

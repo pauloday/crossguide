@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "components/KaftShade.h"
 #include "components/NavStrip.h"
+#include "components/theme/Shade.h"
 
 class Bitmap;
 class GfxRenderer;
@@ -111,19 +111,19 @@ enum UIIcon {
   SettingsControls,
   SettingsLibrary,
   SettingsWifi,
-  FileFolder,  // file browser rows (Kaft: secondary-gray icons per file kind)
+  FileFolder,  // file browser rows (secondary-gray icons per file kind)
   FileBook,
   FileImage,
   FileFont,
   FileOther,
-  BookInSeries,  // Kaft: the indented "Book in series" row of Book details
-  Globe,         // Kaft: the remote side of the sync result (other themes draw the book)
-  NextTertiary,  // Kaft: the Next triangle in icon/tertiary, at the end of folder rows
-  ClippingRow,   // Kaft: clippings list rows
-  Device,        // Kaft: the local side of the sync result
+  BookInSeries,  // the indented "Book in series" row of Book details
+  Globe,         // the remote side of the sync result
+  NextTertiary,  // the Next triangle in icon/tertiary, at the end of folder rows
+  ClippingRow,   // clippings list rows
+  Device,        // the local side of the sync result
   Cloud,         // OPDS rows
-  Speaker,       // Kaft: the audio settings
-  Headphones,    // Kaft: the audio rows (other themes draw the book)
+  Speaker,       // the audio settings
+  Headphones,    // the audio rows
   Music,
   Podcast,
   Artist,
@@ -133,11 +133,10 @@ enum UIIcon {
   Download,
   Playing,  // trailing: this item is the one that plays
   Done,     // trailing: played to the end
-  Here      // Kaft: the entry of a list that holds the page being read
+  Here      // the entry of a list that holds the page being read
 };
 
-// Kaft theme metrics (zero runtime cost)
-namespace KaftMetrics {
+namespace themeMetrics {
 // Every tappable button or control is at least 40 design px tall (80 physical
 // px, 53 logical): the same size as D(40) in MaskIcon.h on a 1.5x panel.
 constexpr int MIN_TOUCH_HEIGHT = 53;
@@ -177,9 +176,9 @@ constexpr ThemeMetrics values = {  // Shared anchor for every header band; roomy
     .sheetRadius = 6,
     .capsuleRadius = 6,
     .minTouchHeight = MIN_TOUCH_HEIGHT};
-}  // namespace KaftMetrics
+}  // namespace themeMetrics
 
-class BaseTheme {
+class Theme {
  public:
   // Component drawing methods
   static void setCheckboxRow(freeink::ui::ListItem& item, bool checked);
@@ -377,7 +376,7 @@ class BaseTheme {
   void drawSearchHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool search, Rect& searchHit) const;
   // Designed header with a "+" box at the right of the title row (OPDS servers). `addHit` is the box to hit-test.
   void drawAddHeader(const GfxRenderer& renderer, Rect rect, const char* title, Rect& addHit) const;
-  // The book list, the audio screen, the wiki and Tools (Kaft): a top row with the icon strip, a
+  // The book list, the audio screen, the wiki and Tools: a top row with the icon strip, a
   // segmented control in a band at the bottom, and a Reading shelf above that band. The activity
   // hit-tests the rects these hooks fill in.
   struct LibraryHeaderLayout {
@@ -514,7 +513,7 @@ class BaseTheme {
   static void drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label);
   void drawTextField(const GfxRenderer& renderer, Rect rect, int textWidth, bool cursorMode = false,
                      int contentStartX = 0, int contentWidth = 0) const;
-  // Keyboard screen (Kaft): the clear button's plate and icon in `button`, and the hint in the band above the keys.
+  // Keyboard screen: the clear button's plate and icon in `button`, and the hint in the band above the keys.
   void drawTextFieldClear(const GfxRenderer& renderer, Rect button) const;
   void drawKeyboardHint(const GfxRenderer& renderer, Rect band, const char* text) const;
   // Landscape keyboard, which has no header: the back arrow in `box`, recorded as the Back tap target.
@@ -524,56 +523,56 @@ class BaseTheme {
 };
 
 // The light button plate shared by the frontlight panel and the option picker
-// (KaftControlCenter.cpp).
-void kaftPlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
+// (ControlCenter.cpp).
+void themePlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
 // The same at a panel gray level.
-void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, int level);
-// One cell of a grid that runs to the edges of the screen (KaftControlCenter.cpp): paper, or a light gray when `on`.
+void plateLevel(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, int level);
+// One cell of a grid that runs to the edges of the screen (ControlCenter.cpp): paper, or a light gray when `on`.
 // There are no lines between the cells.
-void kaftCell(const GfxRenderer& r, const Rect& rc, bool on);
-// The top row of the screens with the icon strip, in place of the status bar (KaftStatusBar.cpp): a grid with one cell
+void themeCell(const GfxRenderer& r, const Rect& rc, bool on);
+// The top row of the screens with the icon strip, in place of the status bar (StatusBar.cpp): a grid with one cell
 // for each place, the first with the battery. On a landscape screen the free cell after it holds the clock and the
 // title.
-struct KaftStripRow {
+struct StripRow {
   Rect place[navstrip::COUNT];      // by navstrip::Place; empty for a part this build leaves out
   int freeLeft = 0, freeRight = 0;  // what is left of the free cell
 };
 // The columns that the icon strip and the light sliders share: one for each place, the battery and wrench cell takes
 // two. A landscape screen has more, for the free cell.
-int kaftColumns(const GfxRenderer& r);
-int kaftColumnX(const GfxRenderer& r, int column);  // its left edge; kaftColumns() = the screen's right edge
-int kaftStripRowTop(const GfxRenderer& r);
-int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top
+int themeColumns(const GfxRenderer& r);
+int themeColumnX(const GfxRenderer& r, int column);  // its left edge; themeColumns() = the screen's right edge
+int stripRowTop(const GfxRenderer& r);
+int stripHeaderHeight(const GfxRenderer& r);  // from the screen's top
 // `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.
-KaftStripRow kaftStripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true);
-// Where status line messages go on the screen being drawn (KaftStatusBar.cpp).
-void kaftSetStatusSlots(const Rect& beside, const Rect& over);
+StripRow stripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true);
+// Where status line messages go on the screen being drawn (StatusBar.cpp).
+void setStatusSlots(const Rect& beside, const Rect& over);
 // One line of text at `top`, where the book's menu has its status bar.
-int kaftFootLineHeight();
+int footLineHeight();
 // Centred, or at the left with `right` at the other end.
-void kaftFootLine(const GfxRenderer& r, int top, const char* text, const char* right);
+void footLine(const GfxRenderer& r, int top, const char* text, const char* right);
 // The title of a text, `right` at the other end, over a progress bar. `sub` is an indented line between them.
-struct KaftTitleFoot {
+struct TitleFoot {
   std::string title;
   std::string right;
   std::string sub;
   std::string subRight;
   int percent = -1;  // -1: not known, the bar stays empty
 };
-int kaftTitleFootHeight(const KaftTitleFoot& foot);
-void kaftTitleFoot(const GfxRenderer& r, int top, const KaftTitleFoot& foot);
+int titleFootHeight(const TitleFoot& foot);
+void themeTitleFoot(const GfxRenderer& r, int top, const TitleFoot& foot);
 // Height of a tile, design px: with space around it, and as a cell of a grid.
-constexpr int KAFT_TILE_HEIGHT = 64;
-constexpr int KAFT_CELL_HEIGHT = 72;
-// The folded corner of a bookmarked book page, at its top right (KaftStatusBar.cpp).
-void kaftBookmarkCorner(const GfxRenderer& r);
+constexpr int UI_TILE_HEIGHT = 64;
+constexpr int CELL_HEIGHT = 72;
+// The folded corner of a bookmarked book page, at its top right (StatusBar.cpp).
+void bookmarkCorner(const GfxRenderer& r);
 // A flat rectangle at a panel gray level (0 paper .. 15 ink); a light dither
-// where the frame has no grays (KaftList.cpp).
-void kaftGrayFill(const GfxRenderer& r, int x, int y, int w, int h, int level);
-// Tone curve for cover art on the panel (KaftLibrary.cpp): GfxRenderer::remapGray table.
-const uint8_t* kaftCoverToneLut();
-// A book cover in `box`: the thumb at `coverPath` for Art, else a placeholder (KaftList.cpp).
-void kaftBookCover(const GfxRenderer& r, const Rect& box, BaseTheme::ListRowSpec::Cover cover, const char* coverPath);
+// where the frame has no grays (List.cpp).
+void themeGrayFill(const GfxRenderer& r, int x, int y, int w, int h, int level);
+// Tone curve for cover art on the panel (Library.cpp): GfxRenderer::remapGray table.
+const uint8_t* coverToneLut();
+// A book cover in `box`: the thumb at `coverPath` for Art, else a placeholder (List.cpp).
+void bookCover(const GfxRenderer& r, const Rect& box, Theme::ListRowSpec::Cover cover, const char* coverPath);
 // Sync result block: icon, title, description lines and a secondary button. Returns its height.
-int kaftSyncBlock(const GfxRenderer& r, const Rect& area, UIIcon icon, const char* title, const char* const* lines,
-                  int lineCount, const char* buttonLabel, bool focused, Rect& button);
+int syncBlock(const GfxRenderer& r, const Rect& area, UIIcon icon, const char* title, const char* const* lines,
+              int lineCount, const char* buttonLabel, bool focused, Rect& button);

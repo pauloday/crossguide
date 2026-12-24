@@ -1,6 +1,6 @@
 #include "NavStrip.h"
 
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 
 namespace navstrip {
 

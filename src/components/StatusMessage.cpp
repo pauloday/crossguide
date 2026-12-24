@@ -14,7 +14,7 @@
 namespace {
 constexpr int MESSAGE_GAP = 8;  // design px between title and body
 constexpr int SIDE_PAD = 16;
-// Logical px below the bar where BaseTheme::drawProgressBar draws its percent label.
+// Logical px below the bar where Theme::drawProgressBar draws its percent label.
 constexpr int BAR_LABEL_OFFSET = 15;
 constexpr int BAND = 56;  // button 40 + 16 below it
 constexpr int BODY_LINES = 4;

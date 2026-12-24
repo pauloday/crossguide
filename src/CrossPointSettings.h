@@ -396,7 +396,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Show the title and author read from inside each book rather than its
   // filename. Users can disable this to make index rebuilds skip EPUB parsing.
   uint8_t libraryUseMetadata = 1;
-  // Kaft Library: Unread and Finished as a list or a grid of covers (LIBRARY_VIEW_*)
+  // Library: Unread and Finished as a list or a grid of covers (LIBRARY_VIEW_*)
   enum LIBRARY_VIEW : uint8_t { LIBRARY_VIEW_LIST = 0, LIBRARY_VIEW_GRID = 1 };
   uint8_t libraryView = LIBRARY_VIEW_LIST;
   // Library Recent tab lists only opened books, without the by-arrival list below them (0 = off, 1 = on)
@@ -471,9 +471,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // offering a size nothing renders at. Both fields are persisted in one write.
   void clearSdFontFamily();
 
-  // Kaft offers three sleep screens: book cover, your own picture, or the page as it is. Other
+  // The device offers three sleep screens: book cover, your own picture, or the page as it is. Other
   // saved choices move to the nearest of these, and the cover filter is off.
-  void useKaftSleepScreens();
+  void keepOfferedSleepScreen();
 
   // Resolved status-bar composition. Consumers read the spec; only settings
   // editors read the raw fields.

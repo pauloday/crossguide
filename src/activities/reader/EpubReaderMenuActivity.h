@@ -1,6 +1,6 @@
 #pragma once
 
-// The reader menu's actions. The menu itself is the Kaft sheet in
+// The reader menu's actions. The menu itself is the sheet in
 // EpubReaderActivity; this only names what a row can do.
 struct EpubReaderMenuActivity {
   enum class MenuAction {

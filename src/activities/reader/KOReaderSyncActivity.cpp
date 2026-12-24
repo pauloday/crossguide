@@ -27,7 +27,7 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/listIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "sync/SyncEngine.h"
@@ -400,7 +400,7 @@ void KOReaderSyncActivity::resultScreen(UiScreen& screen, void* user) {
 
 void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
   if (state == SHOWING_RESULT) {
-    // Kaft draws the two blocks itself (drawKaftResult); here their buttons take taps.
+    // The two blocks are drawn in drawResult(); here their buttons take taps.
     for (int i = 0; i < 2; ++i) {
       const Rect& r = resultButtons[i];
       screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y),
@@ -410,7 +410,7 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     return;
   }
   if (state == NO_REMOTE_PROGRESS) {
-    // Kaft draws the message and its button itself (render()); the button takes the tap.
+    // render() draws the message and its button; the button takes the tap.
     const Rect r = statusButtonRect(renderer);
     screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
                                  static_cast<int16_t>(r.height)},
@@ -545,7 +545,7 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
 
 // Figma "Sync: progress found" (484:30359): the remote and the local position as two blocks, each with its
 // own button. The remote block is titled with the other device's name when it sent one.
-void KOReaderSyncActivity::drawKaftResult() {
+void KOReaderSyncActivity::drawResult() {
   const int remoteTocIndex = epub->getTocIndexForSpineIndex(remotePosition.spineIndex);
   const std::string remoteChapter =
       (remoteTocIndex >= 0) ? epub->getTocItem(remoteTocIndex).title
@@ -570,12 +570,10 @@ void KOReaderSyncActivity::drawKaftResult() {
   int y = header.y + header.height;
   const bool cursor = !focusvis::hidden();
   const char* remoteTitle = remoteProgress.device.empty() ? tr(STR_REMOTE_LABEL) : remoteProgress.device.c_str();
-  y += kaftSyncBlock(renderer, Rect(content.x, y, content.width, renderer.getScreenHeight() - y), UIIcon::Globe,
-                     remoteTitle, remoteLines, 3, tr(STR_APPLY_REMOTE), cursor && selectedOption == 0,
-                     resultButtons[0]);
-  kaftSyncBlock(renderer, Rect(content.x, y, content.width, renderer.getScreenHeight() - y), UIIcon::Device,
-                tr(STR_LOCAL_LABEL), localLines, 3, tr(STR_UPLOAD_LOCAL), cursor && selectedOption == 1,
-                resultButtons[1]);
+  y += syncBlock(renderer, Rect(content.x, y, content.width, renderer.getScreenHeight() - y), UIIcon::Globe,
+                 remoteTitle, remoteLines, 3, tr(STR_APPLY_REMOTE), cursor && selectedOption == 0, resultButtons[0]);
+  syncBlock(renderer, Rect(content.x, y, content.width, renderer.getScreenHeight() - y), UIIcon::Device,
+            tr(STR_LOCAL_LABEL), localLines, 3, tr(STR_UPLOAD_LOCAL), cursor && selectedOption == 1, resultButtons[1]);
 }
 
 void KOReaderSyncActivity::render(RenderLock&&) {
@@ -606,7 +604,7 @@ void KOReaderSyncActivity::render(RenderLock&&) {
   if (state == SHOWING_RESULT) {
     // Comparison rows + option selection render through the FreeInkApp
     // (themed rows, tap-flash); the header above shows "Progress Found".
-    drawKaftResult();
+    drawResult();
     renderUi();
 
     renderer.displayBuffer();
@@ -614,7 +612,7 @@ void KOReaderSyncActivity::render(RenderLock&&) {
   }
 
   if (state == NO_REMOTE_PROGRESS) {
-    // Prompt text + upload button render through the FreeInkApp (Kaft: the message screen, with the
+    // Prompt text + upload button render through the FreeInkApp (the message screen, with the
     // button's tap registered by buildResultScreen).
     drawMessageScreen(renderer, MessageIcon::CrossPoint, tr(STR_NO_REMOTE_MSG), tr(STR_UPLOAD_PROMPT),
                       tr(STR_UPLOAD_LOCAL), true);

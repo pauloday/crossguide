@@ -267,7 +267,7 @@ bool make(const CoverRef& ref, const int size, const char* outPath, char* why, c
     }
     source = tmpImage;
   }
-  // The 1-bit BMP (62 bytes of header, rows padded to 4 bytes) and, for the 16-level panel, the 8-bit copy Kaft's
+  // The 1-bit BMP (62 bytes of header, rows padded to 4 bytes) and, for the 16-level panel, the 8-bit copy the
   // covers are drawn from, stored right after it (as Epub's thumbs are).
   MemPrint bmp(2048 + static_cast<size_t>((size + 31) / 32 * 4) * size);
   MemPrint gray(2048 + static_cast<size_t>(size + 3) / 4 * 4 * size);

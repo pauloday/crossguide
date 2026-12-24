@@ -2,11 +2,11 @@
 
 #include <cstdint>
 
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 
 class GfxRenderer;
 
-// Kaft's status line (docs/proposals/waiting-states.md, patterns B and E): one short message in a
+// The status line (docs/proposals/waiting-states.md, patterns B and E): one short message in a
 // fixed, quiet spot instead of the old black "Loading" pill. Main UI screens show it in the centre
 // of the header status row, in place of the clock. The reader shows it above the first text line,
 // or in the status bar's title slot when the top margin is too small (EpubReaderActivity).

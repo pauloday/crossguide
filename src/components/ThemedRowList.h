@@ -4,7 +4,7 @@
 #include <functional>
 
 #include "components/UiAppHost.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 
 class GfxRenderer;
 
@@ -17,7 +17,7 @@ struct ThemedRowOptions {
   std::function<bool(int index)> child;           // row `index` belongs to a row above
   std::function<UIIcon(int index)> mark;          // icon left of the title of row `index`; keeps a column
   // Cover of row `index`; sets `path` to its thumb when it returns Art.
-  std::function<BaseTheme::ListRowSpec::Cover(int index, const char*& path)> cover;
+  std::function<Theme::ListRowSpec::Cover(int index, const char*& path)> cover;
   bool squareCovers = false;                      // the covers are square (music, podcasts)
   bool lastDivider = true;                        // false: the last row has no line under it
   uint8_t subtitleLines = 2;                      // wrap limit of a row subtitle (1 truncates)

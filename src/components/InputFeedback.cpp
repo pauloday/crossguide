@@ -10,7 +10,7 @@
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
-#include "components/KaftShade.h"
+#include "components/theme/Shade.h"
 
 namespace inputfeedback {
 namespace {
@@ -109,10 +109,10 @@ void tint(const GfxRenderer& renderer, const Rect& rect) {
     for (int level = 0; level < 16; ++level) {
       // A black control takes the same gray counted from black, against which its white icon stands out.
       if (dark) {
-        lut[level] = static_cast<uint8_t>(std::min(level, KaftShade::INK - KaftShade::INTERACTION_PRESS));
+        lut[level] = static_cast<uint8_t>(std::min(level, Shade::INK - Shade::INTERACTION_PRESS));
       } else {  // gray text would vanish into the press gray
-        lut[level] = static_cast<uint8_t>(level >= KaftShade::SECONDARY ? KaftShade::INK
-                                                                       : std::max(level, KaftShade::INTERACTION_PRESS));
+        lut[level] =
+            static_cast<uint8_t>(level >= Shade::SECONDARY ? Shade::INK : std::max(level, Shade::INTERACTION_PRESS));
       }
     }
     renderer.remapGray(rect.x, rect.y, rect.width, rect.height, lut);

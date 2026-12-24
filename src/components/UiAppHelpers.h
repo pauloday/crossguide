@@ -37,7 +37,7 @@ inline std::atomic<const freeink::ui::ThemeTokens*>& sharedUiThemeCell() {
 
 // Rebuilds the shared tokens for `target` and atomically publishes them via
 // sharedUiThemeCell(). Returns the freshly-published instance for callers
-// that also want to read it back immediately (e.g. BaseTheme::drawHeader(),
+// that also want to read it back immediately (e.g. Theme::drawHeader(),
 // which derives the same tokens as a render-path scratch value instead of
 // stack-allocating its own copy).
 inline const freeink::ui::ThemeTokens& refreshSharedUiThemeTokens(const freeink::ui::GfxRendererTarget& target) {

@@ -3,7 +3,7 @@
 #include <HalDisplay.h>
 
 // The design's gray tokens as panel levels (0 paper .. 15 ink), named after Figma's UI colour tokens.
-namespace KaftShade {
+namespace Shade {
 constexpr int PAPER = 0;         // surface/default
 constexpr int PLACEHOLDER = 1;   // surface/placeholder, #d0cec9
 constexpr int DIVIDER = 3;       // border/subtle, #b8b6b2
@@ -15,4 +15,4 @@ constexpr int INTERACTION_PRESS = 5;  // a quick frame can draw only this and IN
 constexpr int SECONDARY = 10;    // text/secondary, icon/secondary, #5c5b59
 constexpr int STRONG = 13;       // fill/strong: level 10 reads too light on the glass
 constexpr int INK = 15;          // text/primary
-}  // namespace KaftShade
+}  // namespace Shade

@@ -87,7 +87,7 @@ void ClockSyncActivity::runSync() {
   }
   state = SUCCESS;
   if (quiet) {
-    // Kaft: back on the Clock screen, with the result in its status row (Figma comment on "Clock synced").
+    // Back on the Clock screen, with the result in its status row (Figma comment on "Clock synced").
     statusline::set(tr(STR_CLOCK_SYNC_OK), statusline::Tone::Note, statusline::NOTE_MS);
     finish();
     return;
@@ -98,7 +98,7 @@ void ClockSyncActivity::runSync() {
 void ClockSyncActivity::loop() {
   if (state == SYNCING) {
     if (quiet) {
-      // Kaft draws no screen: "Setting the clock" goes over the Clock screen below, then the sync blocks.
+      // No screen of its own: "Setting the clock" goes over the Clock screen below, then the sync blocks.
       RenderLock lock(*this);
       statusline::show(renderer, tr(STR_STATUS_SETTING_CLOCK), statusline::Tone::Working);
     } else {
@@ -121,7 +121,7 @@ void ClockSyncActivity::loop() {
 }
 
 void ClockSyncActivity::render(RenderLock&&) {
-  // Kaft's sync phase draws nothing: the screen below stays for the status line to paint over.
+  // The sync phase draws nothing: the screen below stays for the status line to paint over.
   if (state == SYNCING && quiet) return;
 
   const auto& metrics = UITheme::getMetrics();

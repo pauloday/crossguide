@@ -80,7 +80,7 @@ class WifiSelectionActivity final : public Activity, private UiAppHost {
   std::string enteredPassword;
 
   // Station MAC: the bare address, and the "MAC address <mac>" label for the
-  // non-Kaft sub-header.
+  // old sub-header.
   std::string cachedMacAddress;
   std::string cachedMacLabel;
 

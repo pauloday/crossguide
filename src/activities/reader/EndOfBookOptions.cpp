@@ -17,7 +17,7 @@
 #include "components/FocusVisibility.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 #include "util/ButtonNavigator.h"
 #include "util/NextBookFinder.h"
@@ -42,13 +42,13 @@ void EndOfBookOptions::loadOnce(const std::string& currentBookPath) {
   }
   folder = FsHelpers::extractFolderPath(currentBookPath);
   names = NextBookFinder::findNextBooks(currentBookPath, MAX_SUGGESTIONS);
-  // Kaft draws the covers only in portrait; a landscape page offers just Home, so no hidden
+  // The covers are drawn only in portrait; a landscape page offers just Home, so no hidden
   // cover can take the cursor or a Confirm.
   if (renderer.getScreenWidth() >= renderer.getScreenHeight()) {
     names.clear();
   }
   selector.store(0, std::memory_order_relaxed);
-  // One-time app setup on the render task, before the first render/route. Kaft always shows
+  // One-time app setup on the render task, before the first render/route. It always shows
   // the designed screen, which has its Home button even with no books to suggest.
   resetUi();
   app.on(ACTION_ROW, &EndOfBookOptions::onRowEvent, this);
@@ -166,9 +166,9 @@ void EndOfBookOptions::listScreen(UiScreen& screen, void* user) {
 }
 
 void EndOfBookOptions::buildListScreen(UiScreen& screen) {
-  // Kaft draws the screen itself in renderKaft(); here the covers and Home button take taps.
-  for (size_t i = 0; i < kaftHitCount; ++i) {
-    const Rect& r = kaftHits[i];
+  // The screen is drawn in renderDesigned(); here the covers and Home button take taps.
+  for (size_t i = 0; i < tapRectCount; ++i) {
+    const Rect& r = tapRects[i];
     screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
                                  static_cast<int16_t>(r.height)},
                        ACTION_ROW, static_cast<int16_t>(i), fui::InputTouch);
@@ -178,29 +178,29 @@ void EndOfBookOptions::buildListScreen(UiScreen& screen) {
 // Figma "End of book" (479:24354, 479:24390, 479:24426): the finished mark with "Finished reading" and
 // "On to the next one!", up to three of the next books as covers with their titles, and a bottom band
 // with one full-width button. Hit rects: covers 0..n-1, then Home (index names.size()).
-void EndOfBookOptions::renderKaft(GfxRenderer& r) {
+void EndOfBookOptions::renderDesigned(GfxRenderer& r) {
   const auto& metrics = UITheme::getMetrics();
   const auto D = [&](const int px) { return designToLogical(r, px); };
   const Rect content = UITheme::getContentArea(r);
   const int width = r.getScreenWidth();
   const int selected = selector.load(std::memory_order_relaxed);
   const bool cursor = !focusvis::hidden();
-  kaftHitCount = 0;
-  for (auto& hit : kaftHits) hit = Rect();
+  tapRectCount = 0;
+  for (auto& hit : tapRects) hit = Rect();
 
-  // Battery and icon strip, as every Kaft screen has it.
+  // Battery and icon strip, as every screen has it.
   GUI.drawHeaderStatusRow(r);
 
   // Bottom band: one cell with the Home action, the same band as the Library's footer.
   const int footerH = GUI.segmentedFooterHeight(r);
   const int footerY = content.y + content.height - footerH;
   const char* labels[1] = {tr(STR_EOB_HOME)};
-  BaseTheme::SegmentedHeaderSpec footer;
+  Theme::SegmentedHeaderSpec footer;
   footer.labels = labels;
   footer.count = 1;
   footer.selected = 0;
   footer.focused = cursor && selected == static_cast<int>(names.size()) ? 0 : -1;
-  BaseTheme::SegmentedHeaderLayout footerHits;
+  Theme::SegmentedHeaderLayout footerHits;
   GUI.drawSegmentedFooter(r, Rect{0, footerY, width, footerH}, footer, footerHits);
 
   // Covers need the portrait layout; a landscape page keeps the message and the button.
@@ -210,8 +210,8 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
   // Landscape has no room for the big mark: the two lines alone.
   const bool landscape = r.getScreenWidth() >= r.getScreenHeight();
   GUI.drawEmptyState(r, Rect{content.x, top, content.width, footerY - coversH - top},
-                     landscape ? BaseTheme::EmptyIcon::None : BaseTheme::EmptyIcon::Finished,
-                     tr(STR_EOB_FINISHED_READING), tr(STR_EOB_NEXT_ONE));
+                     landscape ? Theme::EmptyIcon::None : Theme::EmptyIcon::Finished, tr(STR_EOB_FINISHED_READING),
+                     tr(STR_EOB_NEXT_ONE));
 
   if (covers) {
     const int side = D(16);
@@ -229,18 +229,18 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
         const int line = std::max(1, D(1));
         for (int d = 0; d < cellW; d += 2 * dash) {
           const int w = std::min(dash, cellW - d);
-          kaftGrayFill(r, x + d, coverY, w, line, KaftShade::TERTIARY);
-          kaftGrayFill(r, x + d, coverY + coverH - line, w, line, KaftShade::TERTIARY);
+          themeGrayFill(r, x + d, coverY, w, line, Shade::TERTIARY);
+          themeGrayFill(r, x + d, coverY + coverH - line, w, line, Shade::TERTIARY);
         }
         for (int d = 0; d < coverH; d += 2 * dash) {
           const int h = std::min(dash, coverH - d);
-          kaftGrayFill(r, x, coverY + d, line, h, KaftShade::TERTIARY);
-          kaftGrayFill(r, x + cellW - line, coverY + d, line, h, KaftShade::TERTIARY);
+          themeGrayFill(r, x, coverY + d, line, h, Shade::TERTIARY);
+          themeGrayFill(r, x + cellW - line, coverY + d, line, h, Shade::TERTIARY);
         }
         continue;
       }
       // No cover is made here: the end screen shows the gray placeholder until the book has one.
-      kaftBookCover(r, Rect(x, coverY, cellW, coverH), BaseTheme::ListRowSpec::Cover::Missing, nullptr);
+      bookCover(r, Rect(x, coverY, cellW, coverH), Theme::ListRowSpec::Cover::Missing, nullptr);
       const std::string title = r.truncatedText(kFont, rowLabels[i].c_str(), cellW, EpdFontFamily::BOLD);
       const int titleW = r.getTextWidth(kFont, title.c_str(), EpdFontFamily::BOLD);
       const int textY = coverY + coverH + D(8) + (lineH - r.getLineHeight(kFont)) / 2;
@@ -250,13 +250,13 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
         r.drawRoundedRect(x - m, coverY - m, cellW + 2 * m, coverH + D(8) + 2 * lineH + 2 * m, std::max(1, D(2)), D(8),
                           true);
       }
-      kaftHits[i] = Rect(x, coverY, cellW, coverH + D(8) + 2 * lineH);
+      tapRects[i] = Rect(x, coverY, cellW, coverH + D(8) + 2 * lineH);
     }
   }
   // Home takes the index after the last cover (names.size()), as handleMenuInput expects.
   if (footerHits.count > 0) {
-    kaftHits[names.size()] = footerHits.segment[0];
-    kaftHitCount = names.size() + 1;
+    tapRects[names.size()] = footerHits.segment[0];
+    tapRectCount = names.size() + 1;
   }
   renderUi();
 }
@@ -264,5 +264,5 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
 void EndOfBookOptions::render(GfxRenderer& renderer, const MappedInputManager& input) {
   const auto& metrics = UITheme::getMetrics();
 
-  renderKaft(renderer);
+  renderDesigned(renderer);
 }

@@ -2,7 +2,7 @@
 
 #include "activities/Activity.h"
 #include "components/QuickSettings.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "util/ButtonNavigator.h"
 
 // The icon strip and the quick settings over the screen below, opened by a
@@ -10,7 +10,7 @@
 class FrontlightPanelActivity final : public Activity {
   ButtonNavigator buttonNavigator;
   QuickSettings quick_{renderer};
-  BaseTheme::LibraryHeaderLayout stripHits_;
+  Theme::LibraryHeaderLayout stripHits_;
   bool looped_ = false;
 
  public:

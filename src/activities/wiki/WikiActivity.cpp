@@ -16,7 +16,7 @@
 #include "components/StatusLine.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 
 namespace fui = freeink::ui;
 
@@ -159,7 +159,7 @@ void WikiActivity::buildScreen(UiScreen& screen) {
 }
 
 void WikiActivity::drawEmpty(const Rect& area) {
-  using Icon = BaseTheme::EmptyIcon;
+  using Icon = Theme::EmptyIcon;
   switch (view_) {
     case View::Archives:
       GUI.drawEmptyState(renderer, area, Icon::SdCard, tr(STR_WIKI_EMPTY), tr(STR_WIKI_EMPTY_BODY));
@@ -189,8 +189,8 @@ void WikiActivity::drawTitle(const Rect& header) {
 void WikiActivity::drawChrome() {
   const auto& metrics = UITheme::getMetrics();
   const Rect header{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight};
-  footerHits_ = BaseTheme::SegmentedHeaderLayout();
-  headerHits_ = BaseTheme::LibraryHeaderLayout();
+  footerHits_ = Theme::SegmentedHeaderLayout();
+  headerHits_ = Theme::LibraryHeaderLayout();
   searchHit_ = Rect();
   if (hasStrip()) {
     GUI.drawLibraryHeader(
@@ -201,7 +201,7 @@ void WikiActivity::drawChrome() {
   }
   if (!inTabs()) return;
   const char* labels[TABS] = {tr(STR_WIKI_ARTICLES), tr(STR_LIBRARY_TAB_RECENT), tr(STR_WIFI_SAVED_LABEL)};
-  BaseTheme::SegmentedHeaderSpec spec;
+  Theme::SegmentedHeaderSpec spec;
   spec.labels = labels;
   spec.count = TABS;
   spec.selected = tab();
@@ -234,8 +234,8 @@ bool WikiActivity::handleCustomInput() {
   int y = 0;
   if (!mappedInput.wasScreenTapped(x, y)) return false;
   Rect search;
-  BaseTheme::LibraryHeaderLayout header;
-  BaseTheme::SegmentedHeaderLayout footer;
+  Theme::LibraryHeaderLayout header;
+  Theme::SegmentedHeaderLayout footer;
   {
     RenderLock lock(*this);
     search = searchHit_;

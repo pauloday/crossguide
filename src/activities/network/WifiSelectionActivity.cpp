@@ -15,14 +15,14 @@
 #include "MappedInputManager.h"
 #include "WifiCredentialStore.h"
 #include "activities/util/KeyboardEntryActivity.h"
-#include "components/KaftShade.h"
 #include "components/MaskIcon.h"  // designToLogical
 #include "components/RadioNote.h"
 #include "components/StatusLine.h"
 #include "components/StatusMessage.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Shade.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 #include "network/WifiSwitch.h"
 #include "util/PluginEvents.h"
@@ -33,12 +33,12 @@ namespace {
 constexpr fui::ActionId ACTION_ROW = 1;
 constexpr fui::ActionId ACTION_SCAN = 2;
 
-// Bottom of the Kaft header and MAC row: where the screen below them starts.
+// Bottom of the header and MAC row: where the screen below them starts.
 int belowMacRow(const GfxRenderer& renderer, const ThemeMetrics& metrics) {
   return metrics.topPadding + metrics.headerHeight + GUI.rowListMinHeight(renderer);
 }
 
-// Leading signal icon of a network row (Kaft): >= -60 dBm full, >= -70 two bars, else one.
+// Leading signal icon of a network row: >= -60 dBm full, >= -70 two bars, else one.
 UIIcon signalIcon(const int32_t rssi) {
   if (rssi >= -60) return UIIcon::WifiSignal100;
   if (rssi >= -70) return UIIcon::WifiSignal66;
@@ -58,7 +58,7 @@ WifiSelectionActivity::WifiSelectionActivity(GfxRenderer& renderer, MappedInputM
 void WifiSelectionActivity::updateStatusLine() {
   QuietStatus wanted = QuietStatus::None;
   if (quietPhase()) wanted = state == WifiSelectionState::SCANNING ? QuietStatus::Finding : QuietStatus::Connecting;
-  // Kaft has no scanning screen: the list screen waits empty with the message in the status line.
+  // There is no scanning screen: the list screen waits empty with the message in the status line.
   else if (state == WifiSelectionState::SCANNING)
     wanted = QuietStatus::Finding;
   if (wanted == shownStatus) return;
@@ -81,7 +81,7 @@ void WifiSelectionActivity::updateStatusLine() {
                    statusOverReader ? statusline::Where::Reader : statusline::Where::Header);
 }
 
-// Kaft "No networks found": the hidden-network row is the only one, so it sits at the bottom
+// "No networks found": the hidden-network row is the only one, so it sits at the bottom
 // and the message fills the space above it.
 bool WifiSelectionActivity::onlyHiddenRow() const {
   return realNetworkCount == 0 && networks.size() == 1 && networks[0].isHiddenPlaceholder;
@@ -438,7 +438,7 @@ void WifiSelectionActivity::appendHiddenNetworkEntry() {
 // buildListScreen() reuses the cached rows on every repaint instead of
 // re-deriving a "+ * ||||" status string per network each time.
 void WifiSelectionActivity::rebuildNetworkRowItems() {
-  // Themed (Kaft) rows show icons instead of the status text.
+  // Rows show icons instead of the status text.
 
   networkStatuses.assign(networks.size(), std::string());
   networkRowItems.clear();
@@ -449,7 +449,7 @@ void WifiSelectionActivity::rebuildNetworkRowItems() {
     item.label = network.isHiddenPlaceholder ? tr(STR_ADD_HIDDEN_NETWORK) : network.ssid.c_str();
     if (!networkStatuses[i].empty()) item.value = networkStatuses[i].c_str();
     if (!network.isHiddenPlaceholder) {
-      // Kaft status label left of the lock: "Connected" wins over "Saved".
+      // Status label left of the lock: "Connected" wins over "Saved".
       if (!connectedSsid.empty() && network.ssid == connectedSsid) {
         item.value = tr(STR_WIFI_CONNECTED_LABEL);
       } else if (network.hasSavedPassword) {
@@ -530,7 +530,7 @@ void WifiSelectionActivity::promptHiddenSsid() {
                                                           "",  // No initial text
                                                           32,  // Max SSID length (IEEE 802.11: 32 bytes)
                                                           InputType::Text);
-  keyboard->setHeaderValue(tr(STR_SSID_LABEL));  // Kaft: the secondary value at the right of the header
+  keyboard->setHeaderValue(tr(STR_SSID_LABEL));  // The secondary value at the right of the header
   startActivityForResult(std::move(keyboard),
                          [this](const ActivityResult& result) {
                            if (result.isCancelled) {
@@ -968,8 +968,8 @@ void WifiSelectionActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                  tr(STR_WIFI_NETWORKS), countStr);
   const Rect macBand{screen.x, metrics.topPadding + metrics.headerHeight, screen.width, GUI.rowListMinHeight(renderer)};
-  // Kaft: the MAC is a list row (label left, address right) above the networks.
-  const BaseTheme::ListRowSpec macRow{tr(STR_MAC_ADDRESS), nullptr, cachedMacAddress.c_str()};
+  // The MAC is a list row (label left, address right) above the networks.
+  const Theme::ListRowSpec macRow{tr(STR_MAC_ADDRESS), nullptr, cachedMacAddress.c_str()};
   GUI.drawRowListRow(renderer, macBand, macRow, /*highlight=*/false);
 
   switch (state) {
@@ -1092,7 +1092,7 @@ void WifiSelectionActivity::renderNetworkList(const Rect* screen, const ThemeMet
     const int top = belowMacRow(renderer, *metrics);
     const int rowTop = bottomRowTop();
     const int line = designToLogical(renderer, 1);
-    kaftGrayFill(renderer, screen->x, rowTop - line, screen->width, line, KaftShade::DIVIDER);
+    themeGrayFill(renderer, screen->x, rowTop - line, screen->width, line, Shade::DIVIDER);
     drawStatusMessage(renderer, Rect{screen->x, top, screen->width, rowTop - line - top},
                       startFailed ? tr(STR_WIFI_START_FAILED) : tr(STR_NO_NETWORKS),
                       startFailed ? tr(STR_WIFI_START_FAILED_HINT) : tr(STR_WIFI_RADIO_NOTE), 0,
@@ -1132,7 +1132,7 @@ void WifiSelectionActivity::renderConnected(const Rect* screen, const ThemeMetri
 }
 
 void WifiSelectionActivity::renderConnectionFailed(const Rect* screen, const ThemeMetrics* metrics) const {
-  // Kaft: the crossed-out Wi-Fi icon, "Connection failed" and the reason, under the header and MAC row.
+  // The crossed-out Wi-Fi icon, "Connection failed" and the reason, under the header and MAC row.
   const int top = belowMacRow(renderer, *metrics);
   drawStatusMessage(renderer, Rect{screen->x, top, screen->width, screen->y + screen->height - top},
                     tr(STR_CONNECTION_FAILED), connectionError.c_str(), 0, MessageIcon::WifiFailed);

@@ -20,7 +20,7 @@
 #include "activities/reader/ReaderUtils.h"
 #include "components/StatusMessage.h"
 #include "components/UITheme.h"
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 
 namespace {
 // Design px (see designToLogical).
@@ -61,7 +61,7 @@ Rect WikiArticleActivity::textArea() const {
   const Rect content = UITheme::getContentArea(renderer);
   const int side = designToLogical(renderer, SIDE);
   const int top = content.y + designToLogical(renderer, ABOVE_TEXT);
-  int bottom = renderer.getScreenHeight() - kaftTitleFootHeight({});
+  int bottom = renderer.getScreenHeight() - titleFootHeight({});
   return Rect{content.x + side, top, content.width - 2 * side, bottom - top};
 }
 
@@ -227,8 +227,8 @@ int WikiArticleActivity::percent() const {
   return pages_.done() && pages_.count() > 0 ? (page_ + 1) * 100 / pages_.count() : -1;
 }
 
-KaftTitleFoot WikiArticleActivity::foot() const {
-  KaftTitleFoot foot;
+TitleFoot WikiArticleActivity::foot() const {
+  TitleFoot foot;
   foot.title = title_;
   foot.right = std::to_string(page_ + 1);
   if (pages_.done()) foot.right += "/" + std::to_string(pages_.count());
@@ -491,7 +491,6 @@ void WikiArticleActivity::drawPage() {
     links_.clear();
     LOG_ERR("WIKI", "Cannot read page %d", page_);
   }
-  const KaftTitleFoot shown = foot();
-  kaftTitleFoot(renderer, renderer.getScreenHeight() - kaftTitleFootHeight(shown), shown);
-
+  const TitleFoot shown = foot();
+  themeTitleFoot(renderer, renderer.getScreenHeight() - titleFootHeight(shown), shown);
 }

@@ -1,4 +1,4 @@
-// Kaft list rows, from the Figma "List Item" component. Sizes are design px
+// List rows, from the Figma "List Item" component. Sizes are design px
 // (designToLogical); 1 design px = 2 panel px.
 #include <Bitmap.h>
 #include <GfxRenderer.h>
@@ -7,20 +7,20 @@
 #include <algorithm>
 #include <cmath>
 
-#include "KaftReaderMenu.h"
 #include "UiFontIds.h"
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/icons/buttonDeviceArt.h"
-#include "components/icons/kaftIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/icons/uiIcons.h"
+#include "components/theme/ReaderMenu.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace {
 constexpr int FONT = UI_10_FONT_ID;
 constexpr auto BOLD = EpdFontFamily::BOLD;
-constexpr int VALUE_LEVEL = KaftShade::SECONDARY;  // text/secondary
-constexpr int DIVIDER_LEVEL = KaftShade::DIVIDER;  // border/subtle
+constexpr int VALUE_LEVEL = Shade::SECONDARY;  // text/secondary
+constexpr int DIVIDER_LEVEL = Shade::DIVIDER;  // border/subtle
 int D(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 
 constexpr int ROW = 56;  // single-line row, without its divider
@@ -38,9 +38,9 @@ constexpr int COVER_W = 32;       // book cover in place of the icon (Figma "Lis
 constexpr int COVER_H = 48;
 constexpr int COVER_RADIUS = 4;
 constexpr int COVER_ICON = 18;                        // placeholder icon
-constexpr int COVER_LEVEL = KaftShade::PLACEHOLDER;   // surface/placeholder
-constexpr int ICON_LEVEL = KaftShade::SECONDARY;      // icon/secondary: row and cover placeholder icons
-constexpr int HIGHLIGHT_ICON_LEVEL = KaftShade::INK;  // icon/primary: row icons on the highlight
+constexpr int COVER_LEVEL = Shade::PLACEHOLDER;       // surface/placeholder
+constexpr int ICON_LEVEL = Shade::SECONDARY;          // icon/secondary: row and cover placeholder icons
+constexpr int HIGHLIGHT_ICON_LEVEL = Shade::INK;      // icon/primary: row icons on the highlight
 
 const MaskArt* iconArt(const UIIcon icon) {
   switch (icon) {
@@ -155,15 +155,15 @@ bool ownColors(const UIIcon icon) {
 void drawRowIcon(const GfxRenderer& r, const UIIcon icon, const MaskArt& art, const int x, const int y, const int size,
                  const bool highlighted) {
   if (icon == UIIcon::NextTertiary) {
-    drawMaskIcon(r, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, size, size, true, KaftShade::TERTIARY);
+    drawMaskIcon(r, art.ink, UI_ICON_SRC, UI_ICON_SRC, true, x, y, size, size, true, Shade::TERTIARY);
     return;
   }
   if (!ownColors(icon) && art.ink) {
-    drawMaskIcon(r, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, size, size, true,
+    drawMaskIcon(r, art.ink, UI_ICON_SRC, UI_ICON_SRC, true, x, y, size, size, true,
                  highlighted ? HIGHLIGHT_ICON_LEVEL : ICON_LEVEL);
     return;
   }
-  drawMaskArt(r, art, KAFT_ICON_SRC, x, y, size, true);
+  drawMaskArt(r, art, UI_ICON_SRC, x, y, size, true);
 }
 
 // The icon text starts at: the row's content left plus icon (or cover) and gap.
@@ -187,11 +187,11 @@ void coverFill(const GfxRenderer& r, const int x, const int y, const int w, cons
 
 }  // namespace
 
-void kaftGrayFill(const GfxRenderer& r, int x, int y, int w, int h, const int level) {
+void themeGrayFill(const GfxRenderer& r, int x, int y, int w, int h, const int level) {
   // In panel pixels, with the height in whole design pixels (2 panel px each
   // on the 4 Plus): a 1 design px line would otherwise round to 1 or 2 rows
   // by position.
-  const float panelPerDesign = 2.0f * r.uiScale() / KAFT_REFERENCE_UI_SCALE;
+  const float panelPerDesign = 2.0f * r.uiScale() / REFERENCE_UI_SCALE;
   const int designH = std::max(1, static_cast<int>(lroundf(h * r.uiScale() / panelPerDesign)));
   r.physicalRect(x, y, w, h);
   h = std::max(1, static_cast<int>(lroundf(designH * panelPerDesign)));
@@ -208,9 +208,8 @@ void kaftGrayFill(const GfxRenderer& r, int x, int y, int w, int h, const int le
 // tones, else a gray placeholder with a clock (cover still being made) or a
 // picture (no cover). A 1 design px edge darkens what is under it by 10%
 // (Figma overlay/tertiary), then the corners round off.
-void kaftBookCover(const GfxRenderer& r, const Rect& box, const BaseTheme::ListRowSpec::Cover cover,
-                   const char* coverPath) {
-  using Cover = BaseTheme::ListRowSpec::Cover;
+void bookCover(const GfxRenderer& r, const Rect& box, const Theme::ListRowSpec::Cover cover, const char* coverPath) {
+  using Cover = Theme::ListRowSpec::Cover;
   // Placeholder gray first, under the art.
   coverFill(r, box.x, box.y, box.width, box.height);
   bool art = false;
@@ -250,7 +249,7 @@ void kaftBookCover(const GfxRenderer& r, const Rect& box, const BaseTheme::ListR
                       std::max(0, std::min(box.y + box.height, clip[1] + clip[3]) - top));
         art = r.drawBitmap(bitmap, x, y, w, h, cropX, cropY);
         r.setClipRect(clip[0], clip[1], clip[2], clip[3]);
-        if (art) r.remapGray(x, y, w, h, kaftCoverToneLut());
+        if (art) r.remapGray(x, y, w, h, coverToneLut());
       }
       file.close();
     }
@@ -272,7 +271,7 @@ void kaftBookCover(const GfxRenderer& r, const Rect& box, const BaseTheme::ListR
   if (!art) {
     const int size = D(r, COVER_ICON);
     const MaskArt& icon = cover == Cover::Pending ? icon_k_time : icon_k_image;
-    drawMaskIcon(r, icon.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, box.x + (box.width - size) / 2,
+    drawMaskIcon(r, icon.ink, UI_ICON_SRC, UI_ICON_SRC, true, box.x + (box.width - size) / 2,
                  box.y + (box.height - size) / 2, size, size, true, ICON_LEVEL);
   }
 }
@@ -292,18 +291,18 @@ int descriptionLines(const GfxRenderer& r, const char* text, const int maxW, con
   return std::clamp(static_cast<int>(r.wrappedText(FONT, text, maxW, maxLines).size()), 1, maxLines);
 }
 
-int BaseTheme::rowListMinHeight(const GfxRenderer& r) const { return D(r, ROW) + D(r, 1); }
+int Theme::rowListMinHeight(const GfxRenderer& r) const { return D(r, ROW) + D(r, 1); }
 
-void BaseTheme::drawRowPager(const GfxRenderer& r, const Rect& rect, const char* text, const bool prevEnabled,
-                             const bool nextEnabled) const {
-  kaftGrayFill(r, rect.x, rect.y, rect.width, D(r, 1), DIVIDER_LEVEL);
-  kaftReaderPager(r, Rect(rect.x, rect.y + D(r, 1), rect.width, rect.height - D(r, 1)), text, prevEnabled, nextEnabled);
+void Theme::drawRowPager(const GfxRenderer& r, const Rect& rect, const char* text, const bool prevEnabled,
+                         const bool nextEnabled) const {
+  themeGrayFill(r, rect.x, rect.y, rect.width, D(r, 1), DIVIDER_LEVEL);
+  readerPager(r, Rect(rect.x, rect.y + D(r, 1), rect.width, rect.height - D(r, 1)), text, prevEnabled, nextEnabled);
 }
 
 // Band plus divider, summed the way drawRowListRow draws them.
-int BaseTheme::rowListHeadingHeight(const GfxRenderer& r) const { return D(r, HEADING_BAND) + D(r, 1); }
+int Theme::rowListHeadingHeight(const GfxRenderer& r) const { return D(r, HEADING_BAND) + D(r, 1); }
 
-int BaseTheme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, const int width) const {
+int Theme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, const int width) const {
   const int heading = spec.heading ? rowListHeadingHeight(r) : 0;
   const int noDivider = spec.divider ? 0 : D(r, 1);
   const bool cover = spec.cover != ListRowSpec::Cover::None;
@@ -320,14 +319,13 @@ int BaseTheme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, cons
 
 // As readingShelfThumbHeight: JPEG and PNG thumbs cover a box 0.6 x this
 // height wide, so 5/3 of the box width makes them at least the box's size.
-int BaseTheme::listCoverThumbHeight(const GfxRenderer& r) const { return (D(r, COVER_W) * 5 + 2) / 3; }
+int Theme::listCoverThumbHeight(const GfxRenderer& r) const { return (D(r, COVER_W) * 5 + 2) / 3; }
 
 // Sync "Progress found" (Figma 484:30359): a block of an icon, a bold title, up to three description
 // lines, then a 274 px secondary button under the text, closed by a divider. Returns the block's height;
 // `button` is its tap rect.
-int kaftSyncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, const char* title,
-                  const char* const* lines, const int lineCount, const char* buttonLabel, const bool focused,
-                  Rect& button) {
+int syncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, const char* title, const char* const* lines,
+              const int lineCount, const char* buttonLabel, const bool focused, Rect& button) {
   const int pad = D(r, PAD);
   const int textX = area.x + textInset(r, true);
   const int lineH = r.getLineHeight(FONT);
@@ -341,7 +339,7 @@ int kaftSyncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, con
   }
   y += pad;
   button = Rect(textX, y, area.x + area.width - pad - textX, D(r, 40));
-  kaftPlate(r, button, D(r, 8), true, true, false);
+  themePlate(r, button, D(r, 8), true, true, false);
   const std::string text = r.truncatedText(UI_SMALL_FONT_ID, buttonLabel, button.width - 2 * D(r, 8), BOLD);
   r.drawText(UI_SMALL_FONT_ID, button.x + (button.width - r.getTextWidth(UI_SMALL_FONT_ID, text.c_str(), BOLD)) / 2,
              button.y + (button.height - r.getLineHeight(UI_SMALL_FONT_ID)) / 2, text.c_str(), true, BOLD);
@@ -351,18 +349,18 @@ int kaftSyncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, con
                       D(r, 8) + ring, true);
   }
   y += button.height + pad;
-  kaftGrayFill(r, area.x, y, area.width, D(r, 1), DIVIDER_LEVEL);
+  themeGrayFill(r, area.x, y, area.width, D(r, 1), DIVIDER_LEVEL);
   return y + D(r, 1) - area.y;
 }
 
-void BaseTheme::drawMenuTile(const GfxRenderer& r, const Rect& tile, const UIIcon icon, const char* const label,
-                             const bool highlight) const {
-  kaftMenuCell(r, tile, iconArt(icon), label);
-  if (highlight) kaftReaderFocus(r, tile);
+void Theme::drawMenuTile(const GfxRenderer& r, const Rect& tile, const UIIcon icon, const char* const label,
+                         const bool highlight) const {
+  menuCell(r, tile, iconArt(icon), label);
+  if (highlight) readerFocus(r, tile);
 }
 
-void BaseTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const ListRowSpec& spec,
-                               const bool highlight) const {
+void Theme::drawRowListRow(const GfxRenderer& r, const Rect& full, const ListRowSpec& spec,
+                           const bool highlight) const {
   const int pad = D(r, PAD);
   const int divider = D(r, 1);
   const int lineH = r.getLineHeight(FONT);
@@ -376,19 +374,19 @@ void BaseTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     const int y = full.y + (band - lineH) / 2;
     drawFit(r, x, y, spec.heading, full.width - 2 * pad, BOLD);
     r.tintGray(x, y, std::min(full.width - 2 * pad, r.getTextWidth(FONT, spec.heading, BOLD)), lineH, VALUE_LEVEL);
-    kaftGrayFill(r, full.x, full.y + band, full.width, divider, DIVIDER_LEVEL);
+    themeGrayFill(r, full.x, full.y + band, full.width, divider, DIVIDER_LEVEL);
     row = Rect(full.x, full.y + band + divider, full.width, full.height - band - divider);
   }
   const int body = row.height - (spec.divider ? divider : 0);
 
-  if (highlight) kaftPlate(r, Rect(row.x, row.y, row.width, body), 0, false, false, false);
+  if (highlight) themePlate(r, Rect(row.x, row.y, row.width, body), 0, false, false, false);
 
   // Book cover, centred in the row; it takes the icon's place.
   const bool cover = spec.cover != ListRowSpec::Cover::None;
   if (cover) {
     const int h = D(r, COVER_H);
-    kaftBookCover(r, Rect(row.x + pad, row.y + (body - h) / 2, spec.squareCover ? h : D(r, COVER_W), h), spec.cover,
-                  spec.coverPath);
+    bookCover(r, Rect(row.x + pad, row.y + (body - h) / 2, spec.squareCover ? h : D(r, COVER_W), h), spec.cover,
+              spec.coverPath);
   }
 
   // Icon. A row with a description aligns it to the title line.
@@ -411,7 +409,7 @@ void BaseTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     // Centred on the title line: the whole row, or the first line of a row with a description.
     const Rect line =
         twoLine ? Rect(row.x, row.y + pad, row.width, D(r, TITLE_BOX)) : Rect(row.x, row.y, row.width, body);
-    kaftReaderToggle(r, kaftReaderToggleRect(r, line), spec.toggleOn);
+    readerToggle(r, readerToggleRect(r, line), spec.toggleOn);
     textRight -= toggleColumn(r, true);
   }
   // Trailing icon at the right edge, the value (if any) to its left.
@@ -460,12 +458,12 @@ void BaseTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
                  VALUE_LEVEL);
   }
 
-  if (spec.divider) kaftGrayFill(r, row.x, row.y + body, row.width, divider, DIVIDER_LEVEL);
+  if (spec.divider) themeGrayFill(r, row.x, row.y + body, row.width, divider, DIVIDER_LEVEL);
 }
 
 // Figma "Check for updates" button: the #d0cec9 plate, 8 px corners, label/status (14 px Medium) centred.
-void BaseTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const char* label, const bool pressed) const {
-  kaftPlate(r, rect, D(r, 8), true, true, pressed);
+void Theme::drawWideButton(const GfxRenderer& r, const Rect& rect, const char* label, const bool pressed) const {
+  themePlate(r, rect, D(r, 8), true, true, pressed);
   const int w = r.getTextWidth(UI_SMALL_FONT_ID, label, BOLD);
   const int h = r.getLineHeight(UI_SMALL_FONT_ID);
   r.drawText(UI_SMALL_FONT_ID, rect.x + (rect.width - w) / 2, rect.y + (rect.height - h) / 2, label, !pressed, BOLD);
@@ -474,7 +472,7 @@ void BaseTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const cha
 
 // Figma message screen button (e.g. "Retry"): fill/strong plate (black), 8 px corners, label/status
 // (14 px Medium) in the inverted text colour.
-void BaseTheme::drawStrongButton(const GfxRenderer& r, const Rect& rect, const char* label) const {
+void Theme::drawStrongButton(const GfxRenderer& r, const Rect& rect, const char* label) const {
   drawWideButton(r, rect, label, true);
 }
 
@@ -511,7 +509,7 @@ constexpr DeviceArt kDeviceArt = {&kButtonDeviceMask,
 // px divider above the rows at the bottom of `area`. The drawing scales to fill the area (within the
 // width); the badges keep their size and gap to the art, at the same fraction of its height, so they
 // follow the buttons.
-void BaseTheme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
+void Theme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
   const DeviceArt& d = kDeviceArt;
   const float k = static_cast<float>(D(r, 1000)) / 1000.0f;  // logical px per design px
   const auto L = [k](const float px) { return static_cast<int>(lroundf(px * k)); };
@@ -519,7 +517,7 @@ void BaseTheme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
   constexpr float SIDE_PAD = 16.0f;
   const float leftExtra = BADGE + d.leftGap;
   const float rightExtra = d.rightGap + BADGE;
-  kaftGrayFill(r, area.x, area.y + area.height - D(r, 1), area.width, D(r, 1), DIVIDER_LEVEL);
+  themeGrayFill(r, area.x, area.y + area.height - D(r, 1), area.width, D(r, 1), DIVIDER_LEVEL);
   const float availH = static_cast<float>(area.height - D(r, 1));
   float f = (availH / k - 2 * d.padY) / d.artH;
   const float fWidth = (static_cast<float>(area.width) / k - 2 * SIDE_PAD - leftExtra - rightExtra) / d.artW;
@@ -535,6 +533,6 @@ void BaseTheme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
   for (const DeviceBadge& b : d.badges) {
     const int x = b.right ? artX + artW + L(d.rightGap) : artX - L(d.leftGap) - size;
     const int y = artY + static_cast<int>(lroundf(b.fraction * artH)) - size / 2;
-    drawMaskArt(r, *b.art, KAFT_ICON_SRC, x, y, size);
+    drawMaskArt(r, *b.art, UI_ICON_SRC, x, y, size);
   }
 }

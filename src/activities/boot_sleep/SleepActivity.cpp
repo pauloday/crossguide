@@ -699,8 +699,8 @@ void releaseSdFontCachesForDecode(const GfxRenderer& renderer) {
 
 void SleepActivity::onEnter() {
   Activity::onEnter();
-  // A choice Kaft doesn't offer can still arrive from the web settings page.
-  SETTINGS.useKaftSleepScreens();
+  // A choice the device doesn't offer can still arrive from the web settings page.
+  SETTINGS.keepOfferedSleepScreen();
 
   // The current frame stays as it is, in its own polarity (night mode too), over a title line.
   if (sleeppage::wanted(fromTimeout)) {

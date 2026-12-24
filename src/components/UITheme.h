@@ -5,14 +5,14 @@
 #include <string>
 
 #include "CrossPointSettings.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 
 class UITheme {
  public:
   enum class TextVerticalAlignment { TOP, CENTER, BOTTOM };
 
-  static const ThemeMetrics& getMetrics() { return KaftMetrics::values; }
-  static const BaseTheme& getTheme() { return theme; }
+  static const ThemeMetrics& getMetrics() { return themeMetrics::values; }
+  static const Theme& getTheme() { return theme; }
   // `height` raised to the theme's minimum height for tappable controls.
   static int touchHeight(const int height) {
     return height > getMetrics().minTouchHeight ? height : getMetrics().minTouchHeight;
@@ -44,7 +44,7 @@ class UITheme {
   static int getProgressBarHeight();
 
  private:
-  static const BaseTheme theme;
+  static const Theme theme;
 };
 
 // Helper macro to access the theme

@@ -18,7 +18,7 @@
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 #include "fontIds.h"
 #include "voice/Dictation.h"
 #include "voice/NoteRecorder.h"
@@ -140,103 +140,99 @@ const fui::KeyboardLayout URL_SHIFT_LAYOUT{URL_SHIFT_ROWS, 5};
 const fui::KeyboardLayout URL_SNIPPET_LAYOUT{URL_SNIP_ROWS, 4};
 
 // ---------------------------------------------------------------------------
-// Kaft English layers, from the Figma keyboard: no number row, on a 20-column
+// The English layers, from the Figma keyboard: no number row, on a 20-column
 // grid. A row's insetUnits are its empty leading columns, and each key spans
 // widthUnits. The bottom row is shared by every layer.
 // ---------------------------------------------------------------------------
 
-constexpr int KAFT_COLUMNS = 20;
+constexpr int COLUMNS = 20;
 
 #define KC(label, value) \
   fui::KeyboardKey { label, label, fui::KeyKind::Normal, fui::StateNormal, value, 2, true, nullptr }
 #define KCTL(label, kind, value, units) \
   fui::KeyboardKey { label, nullptr, kind, fui::StateNormal, value, units, true, nullptr }
 
-const fui::KeyboardKey KAFT_LOWER_R1[] = {KC("q", 'q'), KC("w", 'w'), KC("e", 'e'), KC("r", 'r'), KC("t", 't'),
-                                          KC("y", 'y'), KC("u", 'u'), KC("i", 'i'), KC("o", 'o'), KC("p", 'p')};
-const fui::KeyboardKey KAFT_LOWER_R2[] = {KC("a", 'a'), KC("s", 's'), KC("d", 'd'), KC("f", 'f'), KC("g", 'g'),
-                                          KC("h", 'h'), KC("j", 'j'), KC("k", 'k'), KC("l", 'l')};
-const fui::KeyboardKey KAFT_LOWER_R3[] = {KCTL(nullptr, fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                          KC("z", 'z'),
-                                          KC("x", 'x'),
-                                          KC("c", 'c'),
-                                          KC("v", 'v'),
-                                          KC("b", 'b'),
-                                          KC("n", 'n'),
-                                          KC("m", 'm'),
-                                          KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
+const fui::KeyboardKey LOWER_R1[] = {KC("q", 'q'), KC("w", 'w'), KC("e", 'e'), KC("r", 'r'), KC("t", 't'),
+                                     KC("y", 'y'), KC("u", 'u'), KC("i", 'i'), KC("o", 'o'), KC("p", 'p')};
+const fui::KeyboardKey LOWER_R2[] = {KC("a", 'a'), KC("s", 's'), KC("d", 'd'), KC("f", 'f'), KC("g", 'g'),
+                                     KC("h", 'h'), KC("j", 'j'), KC("k", 'k'), KC("l", 'l')};
+const fui::KeyboardKey LOWER_R3[] = {KCTL(nullptr, fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
+                                     KC("z", 'z'),
+                                     KC("x", 'x'),
+                                     KC("c", 'c'),
+                                     KC("v", 'v'),
+                                     KC("b", 'b'),
+                                     KC("n", 'n'),
+                                     KC("m", 'm'),
+                                     KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
-const fui::KeyboardKey KAFT_CAPS_R1[] = {KC("Q", 'Q'), KC("W", 'W'), KC("E", 'E'), KC("R", 'R'), KC("T", 'T'),
-                                         KC("Y", 'Y'), KC("U", 'U'), KC("I", 'I'), KC("O", 'O'), KC("P", 'P')};
-const fui::KeyboardKey KAFT_CAPS_R2[] = {KC("A", 'A'), KC("S", 'S'), KC("D", 'D'), KC("F", 'F'), KC("G", 'G'),
-                                         KC("H", 'H'), KC("J", 'J'), KC("K", 'K'), KC("L", 'L')};
-const fui::KeyboardKey KAFT_CAPS_R3[] = {KCTL(nullptr, fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                         KC("Z", 'Z'),
-                                         KC("X", 'X'),
-                                         KC("C", 'C'),
-                                         KC("V", 'V'),
-                                         KC("B", 'B'),
-                                         KC("N", 'N'),
-                                         KC("M", 'M'),
-                                         KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
+const fui::KeyboardKey CAPS_R1[] = {KC("Q", 'Q'), KC("W", 'W'), KC("E", 'E'), KC("R", 'R'), KC("T", 'T'),
+                                    KC("Y", 'Y'), KC("U", 'U'), KC("I", 'I'), KC("O", 'O'), KC("P", 'P')};
+const fui::KeyboardKey CAPS_R2[] = {KC("A", 'A'), KC("S", 'S'), KC("D", 'D'), KC("F", 'F'), KC("G", 'G'),
+                                    KC("H", 'H'), KC("J", 'J'), KC("K", 'K'), KC("L", 'L')};
+const fui::KeyboardKey CAPS_R3[] = {KCTL(nullptr, fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
+                                    KC("Z", 'Z'),
+                                    KC("X", 'X'),
+                                    KC("C", 'C'),
+                                    KC("V", 'V'),
+                                    KC("B", 'B'),
+                                    KC("N", 'N'),
+                                    KC("M", 'M'),
+                                    KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
-const fui::KeyboardKey KAFT_SYM1_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'), KC("4", '4'), KC("5", '5'),
-                                         KC("6", '6'), KC("7", '7'), KC("8", '8'), KC("9", '9'), KC("0", '0')};
-const fui::KeyboardKey KAFT_SYM1_R2[] = {KC("@", '@'), KC("#", '#'), KC("$", '$'), KC("%", '%'), KC("&", '&'),
-                                         KC("*", '*'), KC("-", '-'), KC("+", '+'), KC("=", '=')};
-const fui::KeyboardKey KAFT_SYM1_R3[] = {KCTL("#+=", fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                         KC(".", '.'),
-                                         KC("_", '_'),
-                                         KC("/", '/'),
-                                         KC(":", ':'),
-                                         KC("!", '!'),
-                                         KC("?", '?'),
-                                         KC("~", '~'),
-                                         KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
+const fui::KeyboardKey SYM1_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'), KC("4", '4'), KC("5", '5'),
+                                    KC("6", '6'), KC("7", '7'), KC("8", '8'), KC("9", '9'), KC("0", '0')};
+const fui::KeyboardKey SYM1_R2[] = {KC("@", '@'), KC("#", '#'), KC("$", '$'), KC("%", '%'), KC("&", '&'),
+                                    KC("*", '*'), KC("-", '-'), KC("+", '+'), KC("=", '=')};
+const fui::KeyboardKey SYM1_R3[] = {KCTL("#+=", fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
+                                    KC(".", '.'),
+                                    KC("_", '_'),
+                                    KC("/", '/'),
+                                    KC(":", ':'),
+                                    KC("!", '!'),
+                                    KC("?", '?'),
+                                    KC("~", '~'),
+                                    KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
-const fui::KeyboardKey KAFT_SYM2_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'), KC("4", '4'), KC("5", '5'),
-                                         KC("6", '6'), KC("7", '7'), KC("8", '8'), KC("9", '9'), KC("0", '0')};
-const fui::KeyboardKey KAFT_SYM2_R2[] = {KC("(", '('), KC(")", ')'), KC("[", '['), KC("]", ']'), KC("{", '{'),
-                                         KC("}", '}'), KC("<", '<'), KC(">", '>'), KC("/", '/')};
-const fui::KeyboardKey KAFT_SYM2_R3[] = {KCTL("#+=", fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
-                                         KC(",", ','),
-                                         KC("‘", 0x2018),
-                                         KC("“", 0x201C),
-                                         KC("`", '`'),
-                                         KC("^", '^'),
-                                         KC(";", ';'),
-                                         KC("|", '|'),
-                                         KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
+const fui::KeyboardKey SYM2_R1[] = {KC("1", '1'), KC("2", '2'), KC("3", '3'), KC("4", '4'), KC("5", '5'),
+                                    KC("6", '6'), KC("7", '7'), KC("8", '8'), KC("9", '9'), KC("0", '0')};
+const fui::KeyboardKey SYM2_R2[] = {KC("(", '('), KC(")", ')'), KC("[", '['), KC("]", ']'), KC("{", '{'),
+                                    KC("}", '}'), KC("<", '<'), KC(">", '>'), KC("/", '/')};
+const fui::KeyboardKey SYM2_R3[] = {KCTL("#+=", fui::KeyKind::Shift, fui::QWERTY_KEY_SHIFT, 3),
+                                    KC(",", ','),
+                                    KC("‘", 0x2018),
+                                    KC("“", 0x201C),
+                                    KC("`", '`'),
+                                    KC("^", '^'),
+                                    KC(";", ';'),
+                                    KC("|", '|'),
+                                    KCTL(nullptr, fui::KeyKind::Delete, fui::QWERTY_KEY_BACKSPACE, 3)};
 
-const fui::KeyboardKey KAFT_BOTTOM[] = {KCTL("123", fui::KeyKind::Mode, fui::QWERTY_KEY_MODE, 4),
-                                        KCTL("", fui::KeyKind::Space, fui::QWERTY_KEY_SPACE, 12),
-                                        KCTL("Done", fui::KeyKind::Ok, fui::QWERTY_KEY_ENTER, 4)};
+const fui::KeyboardKey UI_BOTTOM[] = {KCTL("123", fui::KeyKind::Mode, fui::QWERTY_KEY_MODE, 4),
+                                      KCTL("", fui::KeyKind::Space, fui::QWERTY_KEY_SPACE, 12),
+                                      KCTL("Done", fui::KeyKind::Ok, fui::QWERTY_KEY_ENTER, 4)};
 
 #undef KC
 #undef KCTL
 
-const fui::KeyboardRow KAFT_LOWER_ROWS[] = {
-    {KAFT_LOWER_R1, 10, 0}, {KAFT_LOWER_R2, 9, 1}, {KAFT_LOWER_R3, 9, 0}, {KAFT_BOTTOM, 3, 0}};
-const fui::KeyboardRow KAFT_CAPS_ROWS[] = {
-    {KAFT_CAPS_R1, 10, 0}, {KAFT_CAPS_R2, 9, 1}, {KAFT_CAPS_R3, 9, 0}, {KAFT_BOTTOM, 3, 0}};
-const fui::KeyboardRow KAFT_SYM1_ROWS[] = {
-    {KAFT_SYM1_R1, 10, 0}, {KAFT_SYM1_R2, 9, 1}, {KAFT_SYM1_R3, 9, 0}, {KAFT_BOTTOM, 3, 0}};
-const fui::KeyboardRow KAFT_SYM2_ROWS[] = {
-    {KAFT_SYM2_R1, 10, 0}, {KAFT_SYM2_R2, 9, 1}, {KAFT_SYM2_R3, 9, 0}, {KAFT_BOTTOM, 3, 0}};
+const fui::KeyboardRow LOWER_ROWS[] = {{LOWER_R1, 10, 0}, {LOWER_R2, 9, 1}, {LOWER_R3, 9, 0}, {UI_BOTTOM, 3, 0}};
+const fui::KeyboardRow CAPS_ROWS[] = {{CAPS_R1, 10, 0}, {CAPS_R2, 9, 1}, {CAPS_R3, 9, 0}, {UI_BOTTOM, 3, 0}};
+const fui::KeyboardRow SYM1_ROWS[] = {{SYM1_R1, 10, 0}, {SYM1_R2, 9, 1}, {SYM1_R3, 9, 0}, {UI_BOTTOM, 3, 0}};
+const fui::KeyboardRow SYM2_ROWS[] = {{SYM2_R1, 10, 0}, {SYM2_R2, 9, 1}, {SYM2_R3, 9, 0}, {UI_BOTTOM, 3, 0}};
 
-const fui::KeyboardLayout KAFT_LOWER_LAYOUT{KAFT_LOWER_ROWS, 4};
-const fui::KeyboardLayout KAFT_CAPS_LAYOUT{KAFT_CAPS_ROWS, 4};
-const fui::KeyboardLayout KAFT_SYM1_LAYOUT{KAFT_SYM1_ROWS, 4};
-const fui::KeyboardLayout KAFT_SYM2_LAYOUT{KAFT_SYM2_ROWS, 4};
+const fui::KeyboardLayout LOWER_LAYOUT{LOWER_ROWS, 4};
+const fui::KeyboardLayout CAPS_LAYOUT{CAPS_ROWS, 4};
+const fui::KeyboardLayout SYM1_LAYOUT{SYM1_ROWS, 4};
+const fui::KeyboardLayout SYM2_LAYOUT{SYM2_ROWS, 4};
 
-// Long-press variants of the Kaft English letters. The capital sets are the
+// Long-press variants of the English letters. The capital sets are the
 // capitals of the lowercase set; the sharp s has no capital in the UI font.
 struct AccentSet {
   int16_t letter;
   const char* lower;
   const char* upper;
 };
-const AccentSet KAFT_ACCENTS[] = {
+const AccentSet ACCENTS[] = {
     {'a', "àáâäæãåā", "ÀÁÂÄÆÃÅĀ"},
     {'c', "çćč", "ÇĆČ"},
     {'e', "éèêëēęėě", "ÉÈÊËĒĘĖĚ"},
@@ -254,7 +250,7 @@ const AccentSet KAFT_ACCENTS[] = {
 const char* accentVariants(const int16_t value) {
   const bool capital = value >= 'A' && value <= 'Z';
   const int16_t lower = capital ? static_cast<int16_t>(value + ('a' - 'A')) : value;
-  for (const AccentSet& set : KAFT_ACCENTS) {
+  for (const AccentSet& set : ACCENTS) {
     if (set.letter == lower) return capital ? set.upper : set.lower;
   }
   return nullptr;
@@ -519,10 +515,10 @@ bool KeyboardEntryActivity::pollVoice() {
   return true;
 }
 
-// Kaft English draws the tables above. A user with several layouts enabled
+// English draws the tables above. A user with several layouts enabled
 // needs the Lang key, which those tables have no slot for, so that case keeps
 // the SDK tables, restyled.
-bool KeyboardEntryActivity::usesKaftEnglish() const {
+bool KeyboardEntryActivity::usesDesignedEnglish() const {
   return inputType != InputType::Url && layoutId == fui::KeyboardLayoutId::QwertyEn && !showLangKey;
 }
 
@@ -551,7 +547,7 @@ bool KeyboardEntryActivity::openAccent(const int16_t value) {
   // Centred on the same 20-column grid as the keyboard above it.
   accentRow.keys = accentKeys;
   accentRow.count = accentCount;
-  accentRow.insetUnits = static_cast<uint8_t>((KAFT_COLUMNS - 2 * accentCount) / 2);
+  accentRow.insetUnits = static_cast<uint8_t>((COLUMNS - 2 * accentCount) / 2);
   accentRow.independentKeyWidth = false;
   accentLayout.rows = &accentRow;
   accentLayout.rowCount = 1;
@@ -581,9 +577,9 @@ void KeyboardEntryActivity::insertAccent(const int index) {
 }
 
 const fui::KeyboardLayout& KeyboardEntryActivity::currentLayout() const {
-  if (usesKaftEnglish()) {
-    if (symbols) return shifted ? KAFT_SYM2_LAYOUT : KAFT_SYM1_LAYOUT;
-    return shifted ? KAFT_CAPS_LAYOUT : KAFT_LOWER_LAYOUT;
+  if (usesDesignedEnglish()) {
+    if (symbols) return shifted ? SYM2_LAYOUT : SYM1_LAYOUT;
+    return shifted ? CAPS_LAYOUT : LOWER_LAYOUT;
   }
   if (symbols) return fui::builtinKeyboardLayout(layoutId, shifted, true);
   if (inputType == InputType::Url) {
@@ -771,8 +767,8 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
     default: {
       delPressCount = 0;
       hintVisible = false;
-      // Kaft English letters with variants open the variant row instead.
-      if (longPress && usesKaftEnglish() && openAccent(value)) return true;
+      // English letters with variants open the variant row instead.
+      if (longPress && usesDesignedEnglish() && openAccent(value)) return true;
       const fui::KeyboardLayout& layer = currentLayout();
       // keyboardAltOutputFor covers explicit alts and the letter case-flip.
       const char* out = longPress ? fui::keyboardAltOutputFor(layer, value) : nullptr;
@@ -795,7 +791,7 @@ bool KeyboardEntryActivity::clearAllOrAltOnSelected() {
     clearText();
     return true;
   }
-  if (usesKaftEnglish() && openAccent(key->value)) return true;
+  if (usesDesignedEnglish() && openAccent(key->value)) return true;
   // Explicit alts and the letter case-flip, same as touch long-press.
   const char* alt = fui::keyboardAltOutputFor(currentLayout(), key->value);
   if (alt) {
@@ -824,15 +820,15 @@ std::string KeyboardEntryActivity::displayTextForCurrentState() const {
 
 namespace {
 // Figma "Rename file", in design px.
-constexpr int KAFT_FIELD_TOP = 32;   // below the header
-constexpr int KAFT_FIELD_SIDE = 32;  // from the screen edge
-constexpr int KAFT_FIELD_HEIGHT = 48;
-constexpr int KAFT_FIELD_INSET = 14;  // box edge to text
-constexpr int KAFT_TEXT_GAP = 8;      // text to clear button or password toggle
-constexpr int KAFT_CLEAR_BOX = 40;
-constexpr int KAFT_CLEAR_PAD = 4;  // clear button from the box's right and top
-constexpr int KAFT_CARET_HEIGHT = 28;
-constexpr int KAFT_HINT_BAND = 50;
+constexpr int FIELD_TOP = 32;   // below the header
+constexpr int FIELD_SIDE = 32;  // from the screen edge
+constexpr int FIELD_HEIGHT = 48;
+constexpr int FIELD_INSET = 14;  // box edge to text
+constexpr int UI_TEXT_GAP = 8;   // text to clear button or password toggle
+constexpr int CLEAR_BOX = 40;
+constexpr int CLEAR_PAD = 4;  // clear button from the box's right and top
+constexpr int CARET_HEIGHT = 28;
+constexpr int HINT_BAND = 50;
 
 // Landscape has 342 design px of height and the keys take up to 232, so the header
 // makes way for one small title line, and the two extra keys sit beside the field.
@@ -901,26 +897,26 @@ bool KeyboardEntryActivity::showsClearButton() const { return inputType != Input
 // Figma "Rename file" field: a 48 design px box 32 below the header and 32 in
 // from the sides; text 14 in from its edge; the clear button a 40 design px
 // square 4 in from the right and top.
-KeyboardEntryActivity::KaftField KeyboardEntryActivity::kaftField() const {
+KeyboardEntryActivity::FieldLayout KeyboardEntryActivity::fieldLayout() const {
   const auto& metrics = UITheme::getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
   const bool landscape = hasTools() && inLandscape();
-  const int left = designToLogical(renderer, landscape ? LANDSCAPE_FIELD_LEFT : KAFT_FIELD_SIDE);
+  const int left = designToLogical(renderer, landscape ? LANDSCAPE_FIELD_LEFT : FIELD_SIDE);
   const int right = landscape ? landscapeToolArea().x - designToLogical(renderer, LANDSCAPE_TOOL_GAP)
                               : content.x + content.width - left;
-  const int height = designToLogical(renderer, KAFT_FIELD_HEIGHT);
-  const int inset = designToLogical(renderer, KAFT_FIELD_INSET);
-  const int clear = designToLogical(renderer, KAFT_CLEAR_BOX);
-  const int pad = designToLogical(renderer, KAFT_CLEAR_PAD);
+  const int height = designToLogical(renderer, FIELD_HEIGHT);
+  const int inset = designToLogical(renderer, FIELD_INSET);
+  const int clear = designToLogical(renderer, CLEAR_BOX);
+  const int pad = designToLogical(renderer, CLEAR_PAD);
   const int top = landscape ? content.y + designToLogical(renderer, LANDSCAPE_TITLE_BAND)
-                            : metrics.topPadding + metrics.headerHeight + designToLogical(renderer, KAFT_FIELD_TOP);
-  KaftField g;
+                            : metrics.topPadding + metrics.headerHeight + designToLogical(renderer, FIELD_TOP);
+  FieldLayout g;
   g.box = fui::Rect{static_cast<int16_t>(content.x + left), static_cast<int16_t>(top),
                     static_cast<int16_t>(right - content.x - left), static_cast<int16_t>(height)};
   g.clear = fui::Rect{static_cast<int16_t>(g.box.x + g.box.width - pad - clear), static_cast<int16_t>(g.box.y + pad),
                       static_cast<int16_t>(clear), static_cast<int16_t>(clear)};
   g.textLeft = g.box.x + inset;
-  const int gap = designToLogical(renderer, KAFT_TEXT_GAP);
+  const int gap = designToLogical(renderer, UI_TEXT_GAP);
   if (inputType == InputType::Password) {
     const int toggle = std::max(renderer.getTextWidth(fieldFont(), "[abc]", fieldStyle()),
                                 renderer.getTextWidth(fieldFont(), "[***]", fieldStyle()));
@@ -941,14 +937,14 @@ fui::Rect KeyboardEntryActivity::landscapeToolArea() const {
                     (count - 1) * designToLogical(renderer, LANDSCAPE_TOOL_GAP);
   return fui::Rect{static_cast<int16_t>(content.x + content.width - designToLogical(renderer, LANDSCAPE_SIDE) - width),
                    static_cast<int16_t>(content.y + designToLogical(renderer, LANDSCAPE_TITLE_BAND)),
-                   static_cast<int16_t>(width), static_cast<int16_t>(designToLogical(renderer, KAFT_FIELD_HEIGHT))};
+                   static_cast<int16_t>(width), static_cast<int16_t>(designToLogical(renderer, FIELD_HEIGHT))};
 }
 
-fui::Rect KeyboardEntryActivity::clearButtonRect() const { return kaftField().clear; }
+fui::Rect KeyboardEntryActivity::clearButtonRect() const { return fieldLayout().clear; }
 
 // The slice of the text the one-line field shows: from the start while the
 // caret fits, else scrolled so the caret sits at the right end.
-KeyboardEntryActivity::KaftView KeyboardEntryActivity::kaftView(std::string& s, const KaftField& g) const {
+KeyboardEntryActivity::FieldView KeyboardEntryActivity::fieldView(std::string& s, const FieldLayout& g) const {
   const int maxWidth = g.textRight - g.textLeft;
   const int cursor = static_cast<int>(std::min(cursorPos, s.length()));
   // Halving, not stepping: spoken text can be hundreds of characters.
@@ -965,7 +961,7 @@ KeyboardEntryActivity::KaftView KeyboardEntryActivity::kaftView(std::string& s, 
       }
     }
   }
-  KaftView v;
+  FieldView v;
   v.start = start;
   v.end = lineBreakEnd(s, start, maxWidth);
   v.width = measureRange(s, v.start, v.end);
@@ -973,11 +969,11 @@ KeyboardEntryActivity::KaftView KeyboardEntryActivity::kaftView(std::string& s, 
   return v;
 }
 
-bool KeyboardEntryActivity::kaftCursorFromPoint(const int x, const int y, size_t& position) const {
-  const KaftField g = kaftField();
+bool KeyboardEntryActivity::fieldCursorFromPoint(const int x, const int y, size_t& position) const {
+  const FieldLayout g = fieldLayout();
   if (y < g.box.y || y >= g.box.y + g.box.height || x < g.box.x || x >= g.box.x + g.box.width) return false;
   std::string displayText = displayTextForCurrentState();
-  const KaftView v = kaftView(displayText, g);
+  const FieldView v = fieldView(displayText, g);
   if (x <= g.textLeft) {
     position = static_cast<size_t>(v.rtl ? v.end : v.start);
     return true;
@@ -1005,8 +1001,8 @@ bool KeyboardEntryActivity::kaftCursorFromPoint(const int x, const int y, size_t
 }
 
 // Box, clear button, one line of text with its caret, and the password toggle.
-void KeyboardEntryActivity::drawKaftField(std::string& displayText) {
-  const KaftField g = kaftField();
+void KeyboardEntryActivity::drawField(std::string& displayText) {
+  const FieldLayout g = fieldLayout();
   const bool isPassword = inputType == InputType::Password;
   GUI.drawTextField(renderer, Rect{g.box.x, g.box.y, g.box.width, g.box.height}, 0, cursorMode);
   if (showsClearButton()) {
@@ -1017,7 +1013,7 @@ void KeyboardEntryActivity::drawKaftField(std::string& displayText) {
   const EpdFontFamily::Style style = fieldStyle();
   const int lineHeight = renderer.getLineHeight(font);
   const int lineY = g.box.y + (g.box.height - lineHeight) / 2;
-  const KaftView v = kaftView(displayText, g);
+  const FieldView v = fieldView(displayText, g);
   const std::string lineText = displayText.substr(v.start, v.end - v.start);
 
   const size_t cursor = std::min(cursorPos, displayText.length());
@@ -1061,14 +1057,14 @@ void KeyboardEntryActivity::drawKaftField(std::string& displayText) {
     if (cursorBytes > 0) renderer.drawText(font, cursorX, lineY, cursorChar, false, style);
   } else {
     // Figma: 2 x 28 design px bar.
-    const int caretH = designToLogical(renderer, KAFT_CARET_HEIGHT);
+    const int caretH = designToLogical(renderer, CARET_HEIGHT);
     renderer.fillRect(cursorX, g.box.y + (g.box.height - caretH) / 2, designToLogical(renderer, 2), caretH, true);
   }
 
   if (isPassword) {
     const char* label = passwordVisible ? "[***]" : "[abc]";
     const int w = renderer.getTextWidth(font, label, style);
-    const int x = g.box.x + g.box.width - designToLogical(renderer, KAFT_FIELD_INSET) - w;
+    const int x = g.box.x + g.box.width - designToLogical(renderer, FIELD_INSET) - w;
     if (cursorMode && togglePos) {
       renderer.fillRect(x - 2, lineY, w + 5, lineHeight, true);
       renderer.drawText(font, x, lineY, label, false, style);
@@ -1100,7 +1096,7 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
   // Key taps are the overwhelmingly common case; they land on the keyboard,
   // never the text field, so skip the wrap/measure work entirely.
   if (y >= keyboardRect().y) return false;
-  return kaftCursorFromPoint(x, y, position);
+  return fieldCursorFromPoint(x, y, position);
 }
 
 fui::Rect KeyboardEntryActivity::keyboardRect() const {
@@ -1208,8 +1204,8 @@ void KeyboardEntryActivity::holdLanded() {
     default: {
       const bool shiftedNow = shifted;
       shifted = landed.shiftedBefore;  // a capital let go of shift; its long press belongs to the capital
-      const bool hasMore =
-          (usesKaftEnglish() && accentVariants(value)) || fui::keyboardAltOutputFor(currentLayout(), value) != nullptr;
+      const bool hasMore = (usesDesignedEnglish() && accentVariants(value)) ||
+                           fui::keyboardAltOutputFor(currentLayout(), value) != nullptr;
       if (!hasMore) {
         shifted = shiftedNow;
         return;
@@ -1520,11 +1516,11 @@ void KeyboardEntryActivity::loop() {
   }
 }
 
-void KeyboardEntryActivity::labelKeys(BaseTheme::KeyboardDrawSpec& spec) const {
+void KeyboardEntryActivity::labelKeys(Theme::KeyboardDrawSpec& spec) const {
   spec.okLabel = tr(STR_DONE);
-  // Kaft English labels its mode key in the layout tables ("123").
+  // The English layout labels its mode key in the layout tables ("123").
   const bool abcLabel = symbols || (inputType == InputType::Url && urlPanel);
-  spec.modeLabel = usesKaftEnglish() ? nullptr : (abcLabel ? tr(STR_KEY_MODE_ABC) : tr(STR_KEY_MODE_SYMBOLS));
+  spec.modeLabel = usesDesignedEnglish() ? nullptr : (abcLabel ? tr(STR_KEY_MODE_ABC) : tr(STR_KEY_MODE_SYMBOLS));
   spec.langLabel = layoutCode(layoutId);
 }
 
@@ -1553,12 +1549,12 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     flashPending = false;  // the idle time starts again after this frame
     flashClearDue = false;
     std::string shownText = displayTextForCurrentState();
-    const fui::Rect box = kaftField().box;
+    const fui::Rect box = fieldLayout().box;
     renderer.fillRect(box.x, box.y, box.width, box.height, false);
-    drawKaftField(shownText);
+    drawField(shownText);
     if (flashShown != released) {
       const fui::Rect panel = keysRectIn(keyboardRect());
-      BaseTheme::KeyboardDrawSpec spec;
+      Theme::KeyboardDrawSpec spec;
       spec.layout = base.layout;
       spec.shiftActive = base.shifted;
       spec.modeActive = base.symbols;
@@ -1594,7 +1590,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     GUI.drawKeyboardHint(renderer,
                          Rect{content.x, content.y, content.width, designToLogical(renderer, LANDSCAPE_TITLE_BAND)},
                          line.c_str());
-    const fui::Rect box = kaftField().box;
+    const fui::Rect box = fieldLayout().box;
     const int back = designToLogical(renderer, LANDSCAPE_BACK_BOX);
     GUI.drawKeyboardBack(renderer, Rect{content.x + designToLogical(renderer, LANDSCAPE_BACK_LEFT),
                                         box.y + (box.height - back) / 2, back, back});
@@ -1612,7 +1608,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   std::string displayText = displayTextForCurrentState();
 
   const bool isPassword = (inputType == InputType::Password);
-  drawKaftField(displayText);
+  drawField(displayText);
 
   const fui::Rect kbRect = keyboardRect();
   const fui::Rect keysRect = keysRectIn(kbRect);
@@ -1631,7 +1627,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   // Figma: one hint in the band above the keys, where long-press letters have variants.
   // While someone speaks, that band says what is going on instead.
   if (!accentOpen && !cursorMode) {
-    const char* hint = usesKaftEnglish() && !symbols ? tr(STR_KB_HINT_SPECIAL_CHARS) : nullptr;
+    const char* hint = usesDesignedEnglish() && !symbols ? tr(STR_KB_HINT_SPECIAL_CHARS) : nullptr;
     char writing[48];
     switch (voiceView.load()) {
       case VoiceView::Starting:
@@ -1651,9 +1647,9 @@ void KeyboardEntryActivity::render(RenderLock&&) {
         break;
     }
     if (hint) {
-      int band = designToLogical(renderer, KAFT_HINT_BAND);
+      int band = designToLogical(renderer, HINT_BAND);
       if (landscapeTools) {
-        const fui::Rect box = kaftField().box;
+        const fui::Rect box = fieldLayout().box;
         band = std::min(band, kbRect.y - (box.y + box.height));
       }
       GUI.drawKeyboardHint(renderer, Rect{content.x, kbRect.y - band, content.width, band}, hint);
@@ -1667,7 +1663,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   // render build into the OTHER generation, so loop() never sees a
   // half-rebuilt table no matter when it runs relative to this.
   interactions.beginPublishCycle();
-  // The Kaft path builds hits without a Frame, which is what normally clears the table.
+  // This path builds hits without a Frame, which is what normally clears the table.
   interactions.clear();
   const fui::KeyboardLayout& layout = *base.layout;
   const int bottomEdge = mappedInput.hasTouch() ? renderer.getScreenHeight() : renderer.getScreenHeight();
@@ -1686,7 +1682,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     flashShown = NO_FLASH_KEY;
   }
 
-  BaseTheme::KeyboardDrawSpec spec;
+  Theme::KeyboardDrawSpec spec;
   spec.layout = &layout;
   spec.accent = accentOpen ? &accentLayout : nullptr;
   spec.keyAction = ACTION_KEY;
@@ -1700,11 +1696,11 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   spec.shiftActive = base.shifted;
   spec.modeActive = base.symbols;
   spec.flashValue = flashShown;
-  BaseTheme::KeyboardTool tools[TOOLS_MAX];
+  Theme::KeyboardTool tools[TOOLS_MAX];
   if (hasTools()) {
-    if (hasVoice()) tools[spec.toolCount++] = {VOICE_KEY, BaseTheme::KeyboardToolIcon::Microphone, voiceBusy()};
-    tools[spec.toolCount++] = {
-        ROTATE_KEY, landscapeTools ? BaseTheme::KeyboardToolIcon::Portrait : BaseTheme::KeyboardToolIcon::Landscape};
+    if (hasVoice()) tools[spec.toolCount++] = {VOICE_KEY, Theme::KeyboardToolIcon::Microphone, voiceBusy()};
+    tools[spec.toolCount++] = {ROTATE_KEY,
+                               landscapeTools ? Theme::KeyboardToolIcon::Portrait : Theme::KeyboardToolIcon::Landscape};
     spec.tools = tools;
     if (landscapeTools) {
       const fui::Rect area = landscapeToolArea();

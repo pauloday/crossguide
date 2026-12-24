@@ -12,7 +12,7 @@
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 #include "fontIds.h"
 
 namespace {
@@ -257,7 +257,7 @@ void drawCard(const GfxRenderer& renderer, const Box card, const int layout, con
   for (int i = 0; i < parts.lineCount; ++i) drawDivider(renderer, parts.lines[i], ink);
   for (int i = 0; i < parts.zoneCount; ++i) {
     const Box& z = parts.zones[i].box;
-    drawMaskArt(renderer, iconFor(parts.zones[i].zone), KAFT_ICON_SRC, z.x + (z.w - icon) / 2, z.y + (z.h - icon) / 2,
+    drawMaskArt(renderer, iconFor(parts.zones[i].zone), UI_ICON_SRC, z.x + (z.w - icon) / 2, z.y + (z.h - icon) / 2,
                 icon, ink);
   }
 }

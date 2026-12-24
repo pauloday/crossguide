@@ -15,8 +15,8 @@
 #include "components/InputFeedback.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
-#include "components/icons/kaftIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/icons/uiIcons.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -71,9 +71,9 @@ bool AudioRowsActivity::rowMuted(const int index) const {
   return r && r->muted;
 }
 
-BaseTheme::ListRowSpec::Cover AudioRowsActivity::rowCover(const int index, const char*& path) const {
+Theme::ListRowSpec::Cover AudioRowsActivity::rowCover(const int index, const char*& path) const {
   const Row* r = row(index);
-  if (!r || !r->picture) return BaseTheme::ListRowSpec::Cover::None;
+  if (!r || !r->picture) return Theme::ListRowSpec::Cover::None;
   path = r->coverPath;
   return r->coverState;
 }
@@ -141,7 +141,7 @@ void AudioRowsActivity::drawNowBar() {
   const Rect area = listArea();
   const Rect bar{area.x, area.y + area.height, area.width, nowBarHeight()};
   renderer.fillRect(bar.x, bar.y, bar.width, bar.height, false);
-  kaftGrayFill(renderer, bar.x, bar.y, bar.width, d(1), KaftShade::DIVIDER);
+  themeGrayFill(renderer, bar.x, bar.y, bar.width, d(1), Shade::DIVIDER);
 
   const int side = d(BAR_COVER);
   const int y = bar.y + (bar.height - side) / 2;
@@ -153,7 +153,7 @@ void AudioRowsActivity::drawNowBar() {
   const int target = d(BAR_HEIGHT);
   barButton_ = Rect{bar.x + bar.width - target, bar.y, target, bar.height};
   const int icon = d(24);
-  drawMaskArt(renderer, np.state == audio::PlayState::Playing ? icon_k_pause : icon_k_play, KAFT_ICON_SRC,
+  drawMaskArt(renderer, np.state == audio::PlayState::Playing ? icon_k_pause : icon_k_play, UI_ICON_SRC,
               bar.x + bar.width - d(BAR_PAD) - icon, bar.y + (bar.height - icon) / 2, icon);
 
   const int tx = bar.x + d(BAR_PAD) + side + d(12);
@@ -161,10 +161,10 @@ void AudioRowsActivity::drawNowBar() {
   const int lh = d(20);
   const char* second = np.artist[0] ? np.artist : np.album;
   int ty = bar.y + (bar.height - (second[0] ? 2 : 1) * lh) / 2 + (lh - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
-  audioui::drawLine(renderer, UI_10_FONT_ID, np.title, tx, ty, tw, true, KaftShade::INK);
+  audioui::drawLine(renderer, UI_10_FONT_ID, np.title, tx, ty, tw, true, Shade::INK);
   if (second[0]) {
     ty += lh;
-    audioui::drawLine(renderer, UI_10_FONT_ID, second, tx, ty, tw, false, KaftShade::SECONDARY);
+    audioui::drawLine(renderer, UI_10_FONT_ID, second, tx, ty, tw, false, Shade::SECONDARY);
   }
   barHit_ = bar;
   inputfeedback::target(renderer, bar);

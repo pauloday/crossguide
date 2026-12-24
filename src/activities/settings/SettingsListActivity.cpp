@@ -92,7 +92,7 @@ void SettingsListActivity::rebuildRows() {
     rowSections_[i] = SettingsSection::End;
     return item;
   };
-  // Kaft has no Home menu, so this row is the only way into Plugins.
+  // There is no Home menu, so this row is the only way into Plugins.
   if (SETTINGS.pluginsEnabled) {
     auto& plugins = add(Row::Plugins, tr(STR_PLUGINS));
     plugins.value = pluginCount_.c_str();
@@ -154,7 +154,7 @@ bool SettingsListActivity::handleCustomInput() {
   int x = 0;
   int y = 0;
   if (mappedInput.wasScreenTapped(x, y)) {
-    BaseTheme::LibraryHeaderLayout header;
+    Theme::LibraryHeaderLayout header;
     {
       RenderLock lock(*this);
       header = headerHits_;

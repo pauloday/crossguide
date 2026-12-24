@@ -1,4 +1,4 @@
-// Kaft option picker, from the Figma "Settings - option picker" frame: a
+// Option picker, from the Figma "Settings - option picker" frame: a
 // bottom sheet on paper with a title block, a description and a stack of
 // light pills. The current value is the dark pill; the button cursor is an
 // outline around a pill. Sizes are design pixels (designToLogical).
@@ -12,8 +12,8 @@
 
 #include "components/MaskIcon.h"
 #include "components/StripTapTarget.h"
-#include "components/icons/kaftIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/icons/uiIcons.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace {
@@ -23,7 +23,7 @@ constexpr int TITLE_FONT = UI_12_FONT_ID;
 constexpr int SUBTITLE_FONT = SMALL_FONT_ID;
 constexpr int BODY_FONT = UI_10_FONT_ID;
 constexpr int PILL_FONT = UI_10_FONT_ID;
-constexpr int SUBTITLE_LEVEL = KaftShade::SECONDARY;  // text/secondary
+constexpr int SUBTITLE_LEVEL = Shade::SECONDARY;  // text/secondary
 
 int D(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 
@@ -42,7 +42,7 @@ struct Header {
   std::vector<std::string> title, subtitle, message;
 };
 
-Header wrapHeader(const GfxRenderer& r, const BaseTheme::OptionPickerSpec& spec, const int width) {
+Header wrapHeader(const GfxRenderer& r, const Theme::OptionPickerSpec& spec, const int width) {
   Header h;
   if (spec.title && *spec.title) h.title = r.wrappedText(TITLE_FONT, spec.title, width, 2, EpdFontFamily::BOLD);
   if (spec.subtitle && *spec.subtitle) h.subtitle = r.wrappedText(SUBTITLE_FONT, spec.subtitle, width, 3);
@@ -65,8 +65,8 @@ void centered(const GfxRenderer& r, const int font, const int x, const int w, co
 }
 }  // namespace
 
-void BaseTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
-                                   OptionPickerLayout& layout) const {
+void Theme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
+                               OptionPickerLayout& layout) const {
   layout = OptionPickerLayout();
   int t, rt, b, l;
   renderer.getOrientedViewableTRBL(&t, &rt, &b, &l);
@@ -109,8 +109,8 @@ void BaseTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPick
   }
 }
 
-void BaseTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
-                                 const OptionPickerLayout& layout) const {
+void Theme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
+                             const OptionPickerLayout& layout) const {
   StripTapTarget::clear();  // a tap above the sheet closes it
   int t, rt, b, l;
   renderer.getOrientedViewableTRBL(&t, &rt, &b, &l);
@@ -120,7 +120,7 @@ void BaseTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
   const Rect& sheet = layout.sheet;
 
   renderer.fillRect(sheet.x, sheet.y, sheet.width, sheet.height, false);
-  kaftGrayFill(renderer, sheet.x, sheet.y, sheet.width, std::max(1, D(renderer, 1)), KaftShade::INTERACTION_BORDER);
+  themeGrayFill(renderer, sheet.x, sheet.y, sheet.width, std::max(1, D(renderer, 1)), Shade::INTERACTION_BORDER);
 
   const int x = l + pad;
   const int width = W - l - rt - 2 * pad;
@@ -150,9 +150,9 @@ void BaseTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
     const Rect& rc = layout.option[row];
     const bool current = index == spec.current;
     if (current) {
-      kaftPlateLevel(renderer, rc, radius, true, true, KaftShade::SELECTED);
+      plateLevel(renderer, rc, radius, true, true, Shade::SELECTED);
     } else if (spec.current < 0) {  // actions, not a choice
-      kaftPlate(renderer, rc, radius, true, true, false);
+      themePlate(renderer, rc, radius, true, true, false);
     }
     const int textY = rc.y + (rc.height - renderer.getLineHeight(PILL_FONT)) / 2;
     if (isDeleteAction(spec.options[index])) {
@@ -163,7 +163,7 @@ void BaseTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
                                                        labelWidth - icon - gap, EpdFontFamily::BOLD);
       const int groupW = icon + gap + renderer.getTextWidth(PILL_FONT, label.c_str(), EpdFontFamily::BOLD);
       const int gx = rc.x + (rc.width - groupW) / 2;
-      drawMaskArt(renderer, icon_k_trash, KAFT_ICON_SRC, gx, rc.y + (rc.height - icon) / 2, icon, true);
+      drawMaskArt(renderer, icon_k_trash, UI_ICON_SRC, gx, rc.y + (rc.height - icon) / 2, icon, true);
       renderer.drawText(PILL_FONT, gx + icon + gap, textY, label.c_str(), true, EpdFontFamily::BOLD);
     } else {
       const std::string label =

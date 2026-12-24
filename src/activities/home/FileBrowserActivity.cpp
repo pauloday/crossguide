@@ -452,7 +452,7 @@ void FileBrowserActivity::deleteSelected() {
     requestUpdate(true);
   };
 
-  // Kaft deletes a file at once. A folder asks in a second sheet, because
+  // A file is deleted at once. A folder asks in a second sheet, because
   // everything inside goes with it.
   if (entry.back() != '/') {
     handler(ActivityResult{});
@@ -677,7 +677,7 @@ void FileBrowserActivity::showFolder(const std::string& path) {
   requestUpdate();
 }
 
-// Kaft rows (Figma "SD card" / "Examples"): folder, book, image, font or any other file.
+// Rows (Figma "SD card" / "Examples"): folder, book, image, font or any other file.
 UIIcon FileBrowserActivity::rowIcon(const int index) const {
   const std::string& name = files[index];
   if (name.empty()) return UIIcon::FileOther;
@@ -692,7 +692,7 @@ UIIcon FileBrowserActivity::rowIcon(const int index) const {
   return UIIcon::FileOther;
 }
 
-// Kaft: folder rows end in a right-pointing triangle in icon/tertiary.
+// Folder rows end in a right-pointing triangle in icon/tertiary.
 UIIcon FileBrowserActivity::rowTrailingIcon(const int index) const {
   const std::string& name = files[index];
   return !name.empty() && name.back() == '/' ? UIIcon::NextTertiary : UIIcon::None;
@@ -726,7 +726,7 @@ bool FileBrowserActivity::handleStripTap() {
   int x = 0;
   int y = 0;
   if (!mappedInput.wasScreenTapped(x, y)) return false;
-  BaseTheme::LibraryHeaderLayout strip;
+  Theme::LibraryHeaderLayout strip;
   {
     RenderLock lock(*this);
     strip = stripHits;
@@ -872,7 +872,7 @@ void FileBrowserActivity::drawChrome() {
       ((basepath == "/") ? std::string(tr(STR_SD_CARD)) : basepath.substr(basepath.rfind('/') + 1));
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
-  stripHits = BaseTheme::LibraryHeaderLayout();
+  stripHits = Theme::LibraryHeaderLayout();
   if (hasStrip()) {
     GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, pageWidth, headerHeight()}, nullptr, /*divider=*/true,
                           navstrip::Place::Files, stripHits);
@@ -888,7 +888,7 @@ void FileBrowserActivity::drawChrome() {
   GUI.drawBreadcrumbBar(renderer, Rect{0, barY, pageWidth, barH}, tr(STR_SD_CARD), basepath.c_str(), crumbs);
   if (files.empty()) {
     const int top = metrics.topPadding + headerHeight();
-    GUI.drawEmptyState(renderer, Rect{content.x, top, content.width, barY - top}, BaseTheme::EmptyIcon::File,
+    GUI.drawEmptyState(renderer, Rect{content.x, top, content.width, barY - top}, Theme::EmptyIcon::File,
                        mode == Mode::PickFirmware ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND), nullptr);
   }
 }

@@ -8,7 +8,7 @@
 #include "activities/RenderLock.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 
 namespace {
 // Material 3's floating action button, in design px. An outline of paper stands in for its shadow.
@@ -35,7 +35,7 @@ void FloatingButton::draw(const GfxRenderer& renderer, const Rect& area, const M
     const int inset = (size - square) / 2;
     renderer.fillRoundedRect(box.x + inset, box.y + inset, square, square, d(2), Color::White);
   } else {
-    drawMaskArt(renderer, *icon, KAFT_ICON_SRC, box.x + (size - side) / 2, box.y + (size - side) / 2, side, false);
+    drawMaskArt(renderer, *icon, UI_ICON_SRC, box.x + (size - side) / 2, box.y + (size - side) / 2, side, false);
   }
   inputfeedback::target(renderer, box);
   hit_ = box;

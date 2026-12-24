@@ -11,7 +11,7 @@
 
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace sleeppage {
@@ -58,7 +58,7 @@ Layout layoutOf(const GfxRenderer& r) {
   int top, right, bottom, left;
   r.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   Layout l;
-  const int height = kaftFootLineHeight();
+  const int height = footLineHeight();
   l.top = r.getScreenHeight() - bottom - height;
   const int side = designToLogical(r, SIDE);
   l.left = left + side;
@@ -101,7 +101,7 @@ void show(GfxRenderer& r, const std::string& title, const State state) {
   const Layout l = layoutOf(r);
   inFrame(r, [&] {
     r.fillRect(0, l.top, r.getScreenWidth(), r.getScreenHeight() - l.top, false);
-    kaftGrayFill(r, 0, l.top, r.getScreenWidth(), std::max(1, designToLogical(r, 1)), KaftShade::INTERACTION_BORDER);
+    themeGrayFill(r, 0, l.top, r.getScreenWidth(), std::max(1, designToLogical(r, 1)), Shade::INTERACTION_BORDER);
     if (!title.empty()) {
       const std::string shown =
           r.truncatedText(FONT, title.c_str(), l.stateLeft - designToLogical(r, GAP) - l.left, BOLD);

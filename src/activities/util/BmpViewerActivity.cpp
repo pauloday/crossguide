@@ -22,7 +22,7 @@
 #include "util/BookCacheUtils.h"
 
 namespace {
-// Image that cannot be read: Kaft draws the message screen (image icon, title; Figma 484:32155).
+// Image that cannot be read: the message screen (image icon, title; Figma 484:32155).
 void showImageError(GfxRenderer& renderer, const int pageHeight, const char* text) {
   drawMessageScreen(renderer, MessageIcon::Image, text, nullptr);
 }

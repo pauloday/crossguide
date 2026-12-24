@@ -14,7 +14,7 @@
 // reference gets a dotted background and outline without redrawing its text.
 // Direction buttons move between markers, Confirm jumps to that footnote,
 // Back returns to the reader.
-// A theme with a selection toolbar (Kaft) draws it like the text selection instead: the same flat
+// It is drawn like the text selection: the same flat
 // highlight on the chosen link and a bar of Previous link / Open / Next link tiles at the bottom (top
 // when the link is low on the page). A tap on a link chooses it; a tap elsewhere goes back.
 class EpubReaderFootnoteSelectActivity final : public Activity {

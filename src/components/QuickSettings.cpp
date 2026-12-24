@@ -35,43 +35,43 @@ bool contains(const Rect& r, const int x, const int y) {
 bool warmthFollowsSchedule() { return autowarmth::target() >= 0; }
 }  // namespace
 
-BaseTheme::ControlCenterSpec QuickSettings::parts(const int menuTop) {
-  BaseTheme::ControlCenterSpec spec;
+Theme::ControlCenterSpec QuickSettings::parts(const int menuTop) {
+  Theme::ControlCenterSpec spec;
   spec.top = menuTop;
   spec.brightness = Frontlight.present();
   spec.warmth = spec.brightness && Frontlight.hasColorTemperature();
   spec.lamp = true;
   if (menuTop < 0) {
-    spec.tileCount = bleturner::status().compiledIn ? BaseTheme::CC_TILES : BaseTheme::CC_TILES - 1;
+    spec.tileCount = bleturner::status().compiledIn ? Theme::CC_TILES : Theme::CC_TILES - 1;
   }
   return spec;
 }
 
 int QuickSettings::bottom(const GfxRenderer& renderer) {
-  BaseTheme::ControlCenterLayout layout;
+  Theme::ControlCenterLayout layout;
   GUI.layoutControlCenter(renderer, parts(-1), layout);
   return layout.bottom;
 }
 
 int QuickSettings::menuHeight(const GfxRenderer& renderer) {
-  BaseTheme::ControlCenterLayout layout;
+  Theme::ControlCenterLayout layout;
   GUI.layoutControlCenter(renderer, parts(0), layout);
   return layout.bottom;
 }
 
 void QuickSettings::draw() const {
   const auto what = spec();
-  BaseTheme::ControlCenterLayout layout;
+  Theme::ControlCenterLayout layout;
   GUI.layoutControlCenter(renderer_, what, layout);
-  BaseTheme::ControlCenterState state;
+  Theme::ControlCenterState state;
   state.percent[BRIGHTNESS] = std::max<int>(MIN_BRIGHTNESS, Frontlight.brightness());
   state.percent[WARMTH] = Frontlight.warmth();
   state.toggleOn[BRIGHTNESS] = Frontlight.isOn();
   state.toggleOn[WARMTH] = Frontlight.warmth() > 0;
   state.autoWarmth = warmthFollowsSchedule();
-  state.tileOn[BaseTheme::CC_TILE_WIFI] = wifiswitch::isOn();
-  state.tileOn[BaseTheme::CC_TILE_INVERTED] = SETTINGS.screenInverted != 0;
-  state.tileOn[BaseTheme::CC_TILE_BLUETOOTH] = SETTINGS.ble.enabled != 0;
+  state.tileOn[Theme::CC_TILE_WIFI] = wifiswitch::isOn();
+  state.tileOn[Theme::CC_TILE_INVERTED] = SETTINGS.screenInverted != 0;
+  state.tileOn[Theme::CC_TILE_BLUETOOTH] = SETTINGS.ble.enabled != 0;
   GUI.drawControlCenter(renderer_, what, layout, state);
   for (int i = 0; i < SLIDERS; ++i) {
     const bool locked = i == WARMTH && state.autoWarmth;
@@ -122,7 +122,7 @@ QuickSettings::Result QuickSettings::handleInput(const MappedInputManager& input
   int x = 0;
   int y = 0;
   if (dragging_ >= 0) {
-    BaseTheme::ControlCenterLayout layout;
+    Theme::ControlCenterLayout layout;
     GUI.layoutControlCenter(renderer_, spec(), layout);
     const Rect& track = layout.track[dragging_];
     if (input.isScreenTouchHeld(x, y)) {
@@ -134,7 +134,7 @@ QuickSettings::Result QuickSettings::handleInput(const MappedInputManager& input
     return Result::Redraw;
   }
   if (input.wasScreenTouchPressed(x, y)) {
-    BaseTheme::ControlCenterLayout layout;
+    Theme::ControlCenterLayout layout;
     GUI.layoutControlCenter(renderer_, spec(), layout);
     for (int i = 0; i < SLIDERS; ++i) {
       if (!contains(layout.track[i], x, y) || (i == WARMTH && warmthFollowsSchedule())) continue;
@@ -150,7 +150,7 @@ QuickSettings::Result QuickSettings::handleInput(const MappedInputManager& input
 
 QuickSettings::Result QuickSettings::tapped(const int x, const int y) {
   const auto what = spec();
-  BaseTheme::ControlCenterLayout layout;
+  Theme::ControlCenterLayout layout;
   GUI.layoutControlCenter(renderer_, what, layout);
   if (y >= layout.bottom) return Result::None;
   const int level[SLIDERS] = {Frontlight.brightness(), Frontlight.warmth()};
@@ -188,7 +188,7 @@ QuickSettings::Result QuickSettings::tapped(const int x, const int y) {
 QuickSettings::Result QuickSettings::runTile(const int tile) {
   haptic_feedback::touchAction();
   switch (tile) {
-    case BaseTheme::CC_TILE_WIFI:
+    case Theme::CC_TILE_WIFI:
       if (wifiswitch::isOn()) {
         wifiswitch::turnOff();
         return Result::Redraw;
@@ -205,7 +205,7 @@ QuickSettings::Result QuickSettings::runTile(const int tile) {
           break;
       }
       return Result::Redraw;
-    case BaseTheme::CC_TILE_INVERTED:
+    case Theme::CC_TILE_INVERTED:
       SETTINGS.screenInverted = SETTINGS.screenInverted ? 0 : 1;
       // Every pixel changes: the clean waveform leaves no ghost of the old colors.
       renderer_.promoteNextRefresh(HalDisplay::HALF_REFRESH);

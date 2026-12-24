@@ -908,10 +908,10 @@ void ClipSelectionActivity::drawHighlight(const int first, const int last, const
 
 void ClipSelectionActivity::drawToolbar() const {
   if (wordCount == 0 || rangeStart < 0 || !mappedInput.hasTouch() || touchDragSelecting) return;
-  const BaseTheme::SelectionTool tools[3] = {
-      {tr(STR_LOOKUP), BaseTheme::SelectionIcon::Lookup, toolEnabled(0)},
-      {tr(STR_CLIP), BaseTheme::SelectionIcon::Clip, toolEnabled(1)},
-      {tr(STR_BOOKMARK_OPTION), BaseTheme::SelectionIcon::Bookmark, toolEnabled(2)},
+  const Theme::SelectionTool tools[3] = {
+      {tr(STR_LOOKUP), Theme::SelectionIcon::Lookup, toolEnabled(0)},
+      {tr(STR_CLIP), Theme::SelectionIcon::Clip, toolEnabled(1)},
+      {tr(STR_BOOKMARK_OPTION), Theme::SelectionIcon::Bookmark, toolEnabled(2)},
   };
   GUI.drawSelectionToolbar(renderer, toolbarAtTop(), tools, 3);
 }

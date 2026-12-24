@@ -10,7 +10,7 @@
 #include "components/MaskIcon.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
-#include "components/icons/kaftIcons.h"
+#include "components/icons/uiIcons.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -159,7 +159,7 @@ void EpubReaderChapterSelectionActivity::buildScreen(UiScreen& screen) {
 void EpubReaderChapterSelectionActivity::drawChrome() {
   GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer), tr(STR_CHAPTERS));
   const CloseGeom close = closeGeom(renderer);
-  drawMaskArt(renderer, icon_k_x, KAFT_ICON_SRC, close.iconX, close.iconY, close.iconSize);
+  drawMaskArt(renderer, icon_k_x, UI_ICON_SRC, close.iconX, close.iconY, close.iconSize);
 }
 
 void EpubReaderChapterSelectionActivity::closeTrampoline(const fui::ActionEvent&, void* user) {

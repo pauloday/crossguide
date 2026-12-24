@@ -443,7 +443,7 @@ bool MappedInputManager::wasHeaderBackTap() const {
 }
 
 bool MappedInputManager::wasBackGesture() const {
-  // Tap on the header back button (rect recorded by BaseTheme::drawHeader;
+  // Tap on the header back button (rect recorded by Theme::drawHeader;
   // empty on screens without one). Folded into Button::Back alongside the
   // swipe so every activity's existing Back handling picks it up.
   float nx = 0.0f;

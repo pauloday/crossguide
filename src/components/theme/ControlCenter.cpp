@@ -10,13 +10,13 @@
 #include <cstring>
 
 #include "CrossPointSettings.h"
-#include "KaftReaderMenu.h"
 #include "UiFontIds.h"
 #include "components/MaskIcon.h"
 #include "components/icons/controlCenterIcons.h"
-#include "components/icons/kaftIcons.h"
 #include "components/icons/statusBarIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/icons/uiIcons.h"
+#include "components/theme/ReaderMenu.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace {
@@ -43,7 +43,7 @@ void textAt(const GfxRenderer& r, const int x, const Rect& rc, const char* text,
 // Disabled warmth row (auto warmth on). Figma 269:61240: the track fill is fill/track (#acaaa7,
 // level 5), the minus and plus icon/tertiary, label and value text/primary.
 constexpr int DISABLED_FILL_LEVEL = 5;
-constexpr int DISABLED_ICON_LEVEL = KaftShade::TERTIARY;  // icon/tertiary
+constexpr int DISABLED_ICON_LEVEL = Shade::TERTIARY;  // icon/tertiary
 
 // A flat gray block: black, then tinted (the plate way); a dither where there are no grays.
 void grayBlock(const GfxRenderer& r, const int x, const int y, const int w, const int h, const int level) {
@@ -86,11 +86,11 @@ void disabledTrack(const GfxRenderer& r, const Rect& tr, const char* label, cons
 }
 }  // namespace
 
-constexpr int KAFT_PLATE_LEVEL = KaftShade::PLACEHOLDER;  // surface/placeholder on paper
+constexpr int PLATE_LEVEL = Shade::PLACEHOLDER;  // surface/placeholder on paper
 
 // Gray frames draw black for smooth corners, then tint it to the design's gray.
-void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right,
-                    const int level) {
+void plateLevel(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right,
+                const int level) {
   if (rc.width <= 0) return;
   const bool round = left || right;
   if (r.isGrayFrame()) {
@@ -99,10 +99,10 @@ void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, const int radius, cons
     } else {
       r.fillRect(rc.x, rc.y, rc.width, rc.height, true);
     }
-    if (level < KaftShade::INK) r.tintGray(rc.x, rc.y, rc.width, rc.height, level);
+    if (level < Shade::INK) r.tintGray(rc.x, rc.y, rc.width, rc.height, level);
     return;
   }
-  const Color color = level >= KaftShade::INK ? Color::Black : Color::LightGray;
+  const Color color = level >= Shade::INK ? Color::Black : Color::LightGray;
   if (round) {
     r.fillRoundedRect(rc.x, rc.y, rc.width, rc.height, radius, left, right, left, right, color);
   } else {
@@ -111,24 +111,24 @@ void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, const int radius, cons
 }
 
 // A rounded plate in black (`dark`) or the light button gray.
-void kaftPlate(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right,
-               const bool dark) {
-  kaftPlateLevel(r, rc, radius, left, right, dark ? KaftShade::INK : KAFT_PLATE_LEVEL);
+void themePlate(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right,
+                const bool dark) {
+  plateLevel(r, rc, radius, left, right, dark ? Shade::INK : PLATE_LEVEL);
 }
 
-void kaftCell(const GfxRenderer& r, const Rect& rc, const bool on) {
-  kaftPlateLevel(r, rc, 0, false, false, on ? KaftShade::SELECTED : KaftShade::PAPER);
+void themeCell(const GfxRenderer& r, const Rect& rc, const bool on) {
+  plateLevel(r, rc, 0, false, false, on ? Shade::SELECTED : Shade::PAPER);
 }
 
-void BaseTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
-                                    ControlCenterLayout& layout) const {
+void Theme::layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
+                                ControlCenterLayout& layout) const {
   layout = ControlCenterLayout();
   const int width = renderer.getScreenWidth();
   const int h = D(renderer, 48);
 
-  int y = spec.top >= 0 ? spec.top : kaftStripHeaderHeight(renderer);
+  int y = spec.top >= 0 ? spec.top : stripHeaderHeight(renderer);
   const bool landscape = renderer.getScreenWidth() > renderer.getScreenHeight();  // the two sliders side by side
-  const int columns = kaftColumns(renderer);  // the buttons take one each, the track the rest
+  const int columns = themeColumns(renderer);  // the buttons take one each, the track the rest
   const int rowColumns = landscape && spec.brightness && spec.warmth ? columns / 2 : columns;
   int first = 0;
   const bool want[2] = {spec.brightness, spec.warmth};
@@ -136,8 +136,8 @@ void BaseTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCe
     if (!want[i]) continue;
     const bool toggle = i == 1 || spec.lamp;
     const auto cell = [&](const int from, const int to) {
-      const int x = kaftColumnX(renderer, from);
-      return Rect(x, y, kaftColumnX(renderer, to) - x, h);
+      const int x = themeColumnX(renderer, from);
+      return Rect(x, y, themeColumnX(renderer, to) - x, h);
     };
     const bool beside = i == 0 && rowColumns < columns;
     const int end = beside ? rowColumns : columns;
@@ -154,7 +154,7 @@ void BaseTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCe
   }
   if (spec.tileCount > 0) {
     // Without Bluetooth the other two stretch to fill the row (Figma comment on the auto warmth panel, 17 Dec).
-    const int side = D(renderer, KAFT_CELL_HEIGHT);
+    const int side = D(renderer, CELL_HEIGHT);
     for (int i = 0; i < spec.tileCount; ++i) {
       const int left = width * i / spec.tileCount;
       layout.tile[i] = Rect(left, y, width * (i + 1) / spec.tileCount - left, side);
@@ -164,14 +164,14 @@ void BaseTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCe
   layout.bottom = y;
 }
 
-void BaseTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& spec,
-                                  const ControlCenterLayout& layout, const ControlCenterState& state) const {
+void Theme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& spec, const ControlCenterLayout& layout,
+                              const ControlCenterState& state) const {
   const MaskArt rowIcon[2] = {icon_cc_light, icon_cc_warmth};
   for (int i = 0; i < 2; ++i) {
     if (layout.track[i].width <= 0) continue;
-    kaftCell(renderer, layout.minus[i], false);
-    kaftCell(renderer, layout.track[i], false);
-    kaftCell(renderer, layout.plus[i], false);
+    themeCell(renderer, layout.minus[i], false);
+    themeCell(renderer, layout.track[i], false);
+    themeCell(renderer, layout.plus[i], false);
     // Lower than its cell, so that the two tracks stay apart.
     const int inset = D(renderer, 6);
     const Rect tr{layout.track[i].x, layout.track[i].y + inset, layout.track[i].width, layout.track[i].height - 2 * inset};
@@ -190,7 +190,7 @@ void BaseTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec
     const auto& tg = layout.toggle[i];
     if (tg.width > 0) {
       // Off, and with auto warmth: paper, like the tiles.
-      kaftCell(renderer, tg, state.toggleOn[i] && !locked);
+      themeCell(renderer, tg, state.toggleOn[i] && !locked);
       icon(renderer, locked ? icon_cc_autoWarmth : rowIcon[i], tg);
     }
   }
@@ -202,6 +202,6 @@ void BaseTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec
   const MaskArt tileIcon[CC_TILES] = {state.tileOn[CC_TILE_WIFI] ? icon_k_wifi : wifiOff, icon_cc_inverted,
                                       state.tileOn[CC_TILE_BLUETOOTH] ? icon_bluetooth : bluetoothOff};
   for (int i = 0; i < spec.tileCount; ++i) {
-    kaftMenuCell(renderer, layout.tile[i], &tileIcon[i], labels[i], state.tileOn[i]);
+    menuCell(renderer, layout.tile[i], &tileIcon[i], labels[i], state.tileOn[i]);
   }
 }

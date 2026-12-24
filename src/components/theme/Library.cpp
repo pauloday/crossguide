@@ -1,4 +1,4 @@
-// Kaft Library, Reading tab (Figma "Library - Reading"): the front book's cover
+// Library, Reading tab (Figma "Library - Reading"): the front book's cover
 // with up to two covers peeking out behind it, a progress bar, and the title,
 // author and progress text. Also the empty states of the Reading tab.
 #include <GfxRenderer.h>
@@ -19,8 +19,8 @@
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
 #include "components/icons/emptyStateIcons.h"
-#include "components/icons/kaftIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/icons/uiIcons.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace {
@@ -33,10 +33,10 @@ constexpr int GAP = 16;      // cover to bar, bar to text
 constexpr int BAR_H = 8;     // thick progress bar
 constexpr int TEXT_W = 278;  // text block width
 constexpr int TEXT_GAP = 4;
-constexpr int GRAY_TEXT_LEVEL = KaftShade::SECONDARY;  // text/secondary, the list rows' value gray
+constexpr int GRAY_TEXT_LEVEL = Shade::SECONDARY;  // text/secondary, the list rows' value gray
 constexpr int COVER_RADIUS = 8;
-constexpr int BAR_TRACK_LEVEL = KaftShade::TRACK;  // fill/track
-constexpr int BAR_FILL_LEVEL = KaftShade::STRONG;  // fill/strong
+constexpr int BAR_TRACK_LEVEL = Shade::TRACK;  // fill/track
+constexpr int BAR_FILL_LEVEL = Shade::STRONG;  // fill/strong
 // Cover art reads darker on the panel than on screen: a tone curve
 // (level^1.5, 0 white .. 15 black) lifts the mid-tones and keeps black and
 // paper. Neighbours then fade toward paper as in Figma ("Faded 1" 25%,
@@ -127,23 +127,23 @@ const ShelfCover* shelfCover(const GfxRenderer& renderer, const std::string& pat
 }
 }  // namespace
 
-void BaseTheme::releaseReadingShelf() const {
+void Theme::releaseReadingShelf() const {
   for (ShelfCover& slot : shelfCache) dropShelfCover(slot);
 }
 
-const uint8_t* kaftCoverToneLut() { return coverLuts().lut[0]; }
+const uint8_t* coverToneLut() { return coverLuts().lut[0]; }
 
 // Thumb generation fits the art in a box 0.6 x the requested height, so ask for
 // enough height that a 2:3 cover is as wide as the front slot; smaller slots
 // scale the art down.
-int BaseTheme::readingShelfThumbHeight(const GfxRenderer& renderer) const { return (D(renderer, COVER_W) * 5 + 2) / 3; }
+int Theme::readingShelfThumbHeight(const GfxRenderer& renderer) const { return (D(renderer, COVER_W) * 5 + 2) / 3; }
 
 // Figma "Unread: empty" and friends: the content area is a centred column with 32 px padding,
 // a 96 px icon, 16 px, then a 18 px SemiBold title and a 14 px Regular line in text/secondary 4 px
 // below it; both centred and wrapped to the column.
 // A `lead` line (USB drive connected) sits between them: 15 px Regular in ink, 4 px under the title.
-int BaseTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const EmptyIcon icon, const char* title,
-                              const char* body, const char* lead, const int reserveBelow) const {
+int Theme::drawEmptyState(GfxRenderer& renderer, const Rect area, const EmptyIcon icon, const char* title,
+                          const char* body, const char* lead, const int reserveBelow) const {
   const int iconSize = D(renderer, 96);
   const int textW = std::min(D(renderer, TEXT_W), area.width);
   const int lineTitle = D(renderer, 24);  // Figma line heights, not the font's
@@ -251,8 +251,8 @@ int BaseTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const Empt
   return y;
 }
 
-void BaseTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const ReadingShelfSpec& spec,
-                                 ReadingShelfLayout& layout) const {
+void Theme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const ReadingShelfSpec& spec,
+                             ReadingShelfLayout& layout) const {
   layout = ReadingShelfLayout();
   const int lineTitle = renderer.getLineHeight(UI_12_FONT_ID);
   const int lineSmall = renderer.getLineHeight(UI_10_FONT_ID);
@@ -276,12 +276,12 @@ void BaseTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
   }
 
   if (spec.mode == ReadingShelfSpec::Mode::Welcome) {
-    const auto body = renderer.wrappedText(UI_10_FONT_ID, tr(STR_KAFT_WELCOME_BODY), textW, 6);
+    const auto body = renderer.wrappedText(UI_10_FONT_ID, tr(STR_WELCOME_BODY), textW, 6);
     const int iconSize = D(renderer, 18);
     const int textH = lineTitle + textGap + static_cast<int>(body.size()) * lineSmall;
     const int blockH = textH + D(renderer, 32) + std::max(iconSize, lineSmall);
     int y = area.y + (area.height - blockH) / 2;
-    centred(UI_12_FONT_ID, y, tr(STR_KAFT_WELCOME_TITLE), EpdFontFamily::BOLD);
+    centred(UI_12_FONT_ID, y, tr(STR_WELCOME_TITLE), EpdFontFamily::BOLD);
     y += lineTitle + textGap;
     for (const auto& line : body) {
       centred(UI_10_FONT_ID, y, line.c_str(), EpdFontFamily::REGULAR, true);
@@ -289,8 +289,8 @@ void BaseTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
     }
     // "Tap [+] to start adding books": the whole line is the tap target.
     y += D(renderer, 32);
-    const char* tap = tr(STR_KAFT_TAP);
-    const char* rest = tr(STR_KAFT_TO_ADD_BOOKS);
+    const char* tap = tr(STR_WELCOME_TAP);
+    const char* rest = tr(STR_WELCOME_TO_ADD_BOOKS);
     const int gap = D(renderer, 4);
     const int lineW =
         renderer.getTextWidth(UI_10_FONT_ID, tap) + gap + iconSize + gap + renderer.getTextWidth(UI_10_FONT_ID, rest);
@@ -298,7 +298,7 @@ void BaseTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
     const int rowH = std::max(iconSize, lineSmall);
     renderer.drawText(UI_10_FONT_ID, x, y + (rowH - lineSmall) / 2, tap, true);
     x += renderer.getTextWidth(UI_10_FONT_ID, tap) + gap;
-    drawMaskArt(renderer, icon_k_add, KAFT_ICON_SRC, x, y + (rowH - iconSize) / 2, iconSize, true);
+    drawMaskArt(renderer, icon_k_add, UI_ICON_SRC, x, y + (rowH - iconSize) / 2, iconSize, true);
     x += iconSize + gap;
     renderer.drawText(UI_10_FONT_ID, x, y + (rowH - lineSmall) / 2, rest, true);
     layout.addLine = Rect(area.x + (area.width - lineW) / 2, y, lineW, rowH);
@@ -486,14 +486,14 @@ int gridCellHeight(const GfxRenderer& r, const int cellWidth) {
 }
 }  // namespace
 
-int BaseTheme::bookGridPageSize(const GfxRenderer& r, const Rect& area) const {
+int Theme::bookGridPageSize(const GfxRenderer& r, const Rect& area) const {
   const int w = gridCellWidth(r, area);
   if (w <= 0) return 0;
   const int rows = (area.height - D(r, GRID_PAD) + D(r, GRID_GAP)) / (gridCellHeight(r, w) + D(r, GRID_GAP));
   return std::max(1, rows) * GRID_COLUMNS;
 }
 
-Rect BaseTheme::bookGridCell(const GfxRenderer& r, const Rect& area, const int slot) const {
+Rect Theme::bookGridCell(const GfxRenderer& r, const Rect& area, const int slot) const {
   const int w = gridCellWidth(r, area);
   const int h = gridCellHeight(r, w);
   const int col = slot % GRID_COLUMNS;
@@ -503,19 +503,19 @@ Rect BaseTheme::bookGridCell(const GfxRenderer& r, const Rect& area, const int s
 }
 
 // As listCoverThumbHeight: 5/3 of the cover width makes thumbs at least the cover's size.
-int BaseTheme::bookGridThumbHeight(const GfxRenderer& r, const Rect& area) const {
+int Theme::bookGridThumbHeight(const GfxRenderer& r, const Rect& area) const {
   return (gridCellWidth(r, area) * 5 + 2) / 3;
 }
 
-void BaseTheme::drawBookGridCell(const GfxRenderer& r, const Rect& cell, const ListRowSpec& spec,
-                                 const bool highlight) const {
+void Theme::drawBookGridCell(const GfxRenderer& r, const Rect& cell, const ListRowSpec& spec,
+                             const bool highlight) const {
   if (highlight) {
     const int pad = D(r, GRID_FOCUS_PAD);
-    kaftPlate(r, Rect(cell.x - pad, cell.y - pad, cell.width + 2 * pad, cell.height + 2 * pad), D(r, GRID_FOCUS_PAD),
-              true, true, false);
+    themePlate(r, Rect(cell.x - pad, cell.y - pad, cell.width + 2 * pad, cell.height + 2 * pad), D(r, GRID_FOCUS_PAD),
+               true, true, false);
   }
   const int coverH = gridCoverHeight(cell.width);
-  kaftBookCover(r, Rect(cell.x, cell.y, cell.width, coverH), spec.cover, spec.coverPath);
+  bookCover(r, Rect(cell.x, cell.y, cell.width, coverH), spec.cover, spec.coverPath);
   const int lineH = r.getLineHeight(UI_10_FONT_ID);
   int y = cell.y + coverH + D(r, GRID_LABEL_GAP);
   const auto line = [&](const char* text, const EpdFontFamily::Style style) {

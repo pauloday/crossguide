@@ -580,7 +580,7 @@ void AudioFindActivity::subscribe(const int index) {
 
 void AudioFindActivity::drawEmpty(const Rect& area) {
   if (next_ != Ask::None || busy_) return;
-  using Icon = BaseTheme::EmptyIcon;
+  using Icon = Theme::EmptyIcon;
   if (failed_) {
     GUI.drawEmptyState(renderer, area, Icon::Cloud, tr(STR_AUDIO_NO_ANSWER), tr(STR_AUDIO_NO_ANSWER_BODY));
   } else {

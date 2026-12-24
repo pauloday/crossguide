@@ -42,7 +42,7 @@ constexpr int READING_TAB = 0;
 constexpr int UNREAD_TAB = 1;
 constexpr int FINISHED_TAB = 2;
 
-using Cover = BaseTheme::ListRowSpec::Cover;
+using Cover = Theme::ListRowSpec::Cover;
 
 // Books that get cover thumbs.
 bool hasCoverThumb(const std::string& book) {
@@ -499,7 +499,7 @@ void LibraryListActivity::drawGrid(UiScreen& screen, const fui::ListProps& props
     const int bottom = area.y + area.height;
     if (cell.y >= bottom) break;
     const bool partial = cell.y + cell.height > bottom;
-    BaseTheme::ListRowSpec spec;
+    Theme::ListRowSpec spec;
     spec.title = item.label;
     spec.description = item.subtitle;
     spec.cover = rowCover(index, spec.coverPath);
@@ -844,9 +844,9 @@ bool LibraryListActivity::handleScreenTap() {
     return false;
   }
 
-  BaseTheme::LibraryHeaderLayout header;
-  BaseTheme::SegmentedHeaderLayout footer;
-  BaseTheme::ReadingShelfLayout shelf;
+  Theme::LibraryHeaderLayout header;
+  Theme::SegmentedHeaderLayout footer;
+  Theme::ReadingShelfLayout shelf;
   {
     // The render task writes these while it draws the chrome.
     RenderLock lock(*this);
@@ -971,32 +971,32 @@ void LibraryListActivity::drawChrome() {
                         navstrip::Place::Books, libraryHits);
 
   const char* labels[3] = {tr(STR_LIBRARY_TAB_READING), tr(STR_LIBRARY_TAB_UNREAD), tr(STR_LIBRARY_TAB_FINISHED)};
-  BaseTheme::SegmentedHeaderSpec spec;
+  Theme::SegmentedHeaderSpec spec;
   spec.labels = labels;
   spec.count = 3;
   spec.selected = activeTabIndex;
   GUI.drawSegmentedFooter(renderer, Rect{0, footerY, width, footerH}, spec, footerHits);
 
   if (!readingTab()) {
-    shelfHits = BaseTheme::ReadingShelfLayout();
+    shelfHits = Theme::ReadingShelfLayout();
     if (listCount() == 0 && !filterFailed) {
       const int top = metrics.topPadding + headerH;
       const bool unread = activeTabIndex == UNREAD_TAB;
       GUI.drawEmptyState(renderer, Rect{content.x, top, content.width, footerY - top},
-                         unread ? BaseTheme::EmptyIcon::Unread : BaseTheme::EmptyIcon::Finished,
+                         unread ? Theme::EmptyIcon::Unread : Theme::EmptyIcon::Finished,
                          unread ? tr(STR_LIBRARY_NO_UNREAD) : tr(STR_LIBRARY_NO_FINISHED),
                          unread ? tr(STR_LIBRARY_NO_UNREAD_BODY) : tr(STR_LIBRARY_NO_FINISHED_BODY));
     }
     return;
   }
   const auto& books = RECENT_BOOKS.getBooks();
-  BaseTheme::ReadingShelfSpec shelf;
+  Theme::ReadingShelfSpec shelf;
   const bool noBooks = !index.isOpen() ? books.empty() : index.bookCount() == 0;
   const size_t frontIdx = readingCount > 0 ? readingIdx[readingFront] : 0;
   if (noBooks) {
-    shelf.mode = BaseTheme::ReadingShelfSpec::Mode::Welcome;
+    shelf.mode = Theme::ReadingShelfSpec::Mode::Welcome;
   } else if (readingCount == 0 || frontIdx >= books.size()) {
-    shelf.mode = BaseTheme::ReadingShelfSpec::Mode::NothingReading;
+    shelf.mode = Theme::ReadingShelfSpec::Mode::NothingReading;
   } else {
     shelf.front = &books[frontIdx];
     shelf.progressText = progressText[0] ? progressText : nullptr;

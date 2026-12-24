@@ -46,7 +46,7 @@ class LibraryListActivity final : public UiListActivity {
   void onRowLongPress(int index) override;
   // Each shelf keeps its own selection and place.
   freeink::ui::ListNav& activeNav() override { return shelfNavs[static_cast<size_t>(activeTabIndex)]; }
-  BaseTheme::ListRowSpec::Cover rowCover(int index, const char*& path) const override;
+  Theme::ListRowSpec::Cover rowCover(int index, const char*& path) const override;
   uint8_t rowSubtitleLines() const override { return 1; }
   // The grid moves by whole rows of covers.
   int swipeRows(int travel) override;
@@ -116,7 +116,7 @@ class LibraryListActivity final : public UiListActivity {
   struct WinCover {
     std::string book;
     std::string thumb;  // empty: the book has no cover thumb
-    BaseTheme::ListRowSpec::Cover state = BaseTheme::ListRowSpec::Cover::None;
+    Theme::ListRowSpec::Cover state = Theme::ListRowSpec::Cover::None;
   };
   std::vector<WinCover> winCovers;
   int winCoverCount = 0;
@@ -173,8 +173,8 @@ class LibraryListActivity final : public UiListActivity {
   int progressPercent = -1;  // front book, -1 unknown
   // Hit rects of the icon strip, bottom band and shelf (render writes,
   // loop reads, under RenderLock).
-  BaseTheme::LibraryHeaderLayout libraryHits;
+  Theme::LibraryHeaderLayout libraryHits;
   FloatingButton addButton;
-  BaseTheme::SegmentedHeaderLayout footerHits;
-  BaseTheme::ReadingShelfLayout shelfHits;
+  Theme::SegmentedHeaderLayout footerHits;
+  Theme::ReadingShelfLayout shelfHits;
 };

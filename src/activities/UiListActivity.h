@@ -6,7 +6,7 @@
 
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 #include "util/ButtonNavigator.h"
 
 // Base for activities hosting a single FreeInkUI list screen. UiAppHost owns
@@ -96,8 +96,8 @@ class UiListActivity : public Activity, protected UiAppHost {
   virtual bool hasRowMarks() const { return false; }
   virtual UIIcon rowMark(int index) const { return UIIcon::None; }
   // Book cover of row `index`; sets `path` for Art.
-  virtual BaseTheme::ListRowSpec::Cover rowCover(int index, const char*& path) const {
-    return BaseTheme::ListRowSpec::Cover::None;
+  virtual Theme::ListRowSpec::Cover rowCover(int index, const char*& path) const {
+    return Theme::ListRowSpec::Cover::None;
   }
   virtual bool squareCovers() const { return false; }
   virtual bool lastRowDivider() const { return true; }

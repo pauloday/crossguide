@@ -46,7 +46,7 @@ class NotesActivity final : public AudioRowsActivity {
   void watchTranscriber();
   void say(const char* text);
 
-  BaseTheme::LibraryHeaderLayout headerHits_;
+  Theme::LibraryHeaderLayout headerHits_;
   FloatingButton recordButton_;
   std::vector<voice::Note> notes_;
   voice::recorder::State recording_ = voice::recorder::State::Idle;

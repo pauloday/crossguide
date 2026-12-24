@@ -58,9 +58,9 @@ bool Maker::step() {
   return redraw;
 }
 
-BaseTheme::ListRowSpec::Cover find(const GfxRenderer& r, const audio::CoverRef& ref, const int design, Maker& maker,
-                                   char* path, const size_t cap) {
-  using Cover = BaseTheme::ListRowSpec::Cover;
+Theme::ListRowSpec::Cover find(const GfxRenderer& r, const audio::CoverRef& ref, const int design, Maker& maker,
+                               char* path, const size_t cap) {
+  using Cover = Theme::ListRowSpec::Cover;
   if (cap) path[0] = '\0';
   if (!ref.valid()) return Cover::Missing;
   const int size = panelPixels(r, design);

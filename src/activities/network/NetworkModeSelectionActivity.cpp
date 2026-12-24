@@ -33,7 +33,7 @@ static_assert(sizeof(MODE_ROWS) / sizeof(MODE_ROWS[0]) == NetworkModeSelectionAc
 
 NetworkModeSelectionActivity::NetworkModeSelectionActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
     : UiListActivity("NetworkModeSelection", renderer, mappedInput) {
-  // Kaft has no Home menu, so OPDS is listed here whenever a server exists.
+  // There is no Home menu, so OPDS is listed here whenever a server exists.
   const bool hideOpds = !OPDS_STORE.hasServers();
   // Static for the screen's lifetime, so built once here rather than every
   // buildScreen() call.

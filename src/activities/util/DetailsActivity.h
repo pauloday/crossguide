@@ -9,7 +9,7 @@
 
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 
 // Content for the shared details page (fui::publicationPage layout).
 struct DetailsSpec {
@@ -28,7 +28,7 @@ struct DetailsSpec {
   std::string description;         // plain text, or HTML when descriptionHtml
   bool descriptionHtml = false;
   std::string actionLabel;  // primary button; confirming finishes with a non-cancelled result
-  // Kaft page without a cover (Figma "Plugin details" 509:40128): label and value rows under a header
+  // The page without a cover (Figma "Plugin details" 509:40128): label and value rows under a header
   // with `title`, then the description.
   std::vector<std::pair<std::string, std::string>> facts;
 };
@@ -59,9 +59,9 @@ class DetailsActivity final : public Activity, private UiAppHost {
   void cancel();
   void openMore();
 
-  void renderKaft();
-  void renderKaftFacts();
-  void drawKaftButtons();
+  void renderDesigned();
+  void renderFacts();
+  void drawButtons();
   void buildExcerpt();
   std::string excerpt;
   Rect primaryRect{};

@@ -115,9 +115,9 @@ bool isAutoWarmthLevel(const SettingInfo& s) {
   return s.valuePtr == &CrossPointSettings::autoWarmthDayLevel || s.valuePtr == &CrossPointSettings::autoWarmthPeakLevel;
 }
 
-// Kaft's sleep screen labels, indexed by SLEEP_SCREEN_MODE. Only Book cover, Your own picture
-// and Leave the page are offered (kaftSleepScreenChoices); the others never stay saved on Kaft.
-std::vector<StrId> kaftSleepScreenLabels() {
+// The sleep screen labels, indexed by SLEEP_SCREEN_MODE. Only Book cover, Your own picture
+// and Leave the page are offered (offeredSleepScreens); the others never stay saved.
+std::vector<StrId> sleepScreenLabels() {
   std::vector<StrId> labels(CrossPointSettings::SLEEP_SCREEN_MODE_COUNT, StrId::STR_SLEEP_BOOK_COVER);
   labels[CrossPointSettings::CUSTOM] = StrId::STR_SLEEP_OWN_PICTURE;
   labels[CrossPointSettings::TRANSPARENT_CUSTOM] = StrId::STR_SLEEP_OWN_PICTURE;
@@ -125,8 +125,8 @@ std::vector<StrId> kaftSleepScreenLabels() {
   return labels;
 }
 
-constexpr uint8_t kaftSleepScreenChoices[] = {CrossPointSettings::COVER, CrossPointSettings::CUSTOM,
-                                              CrossPointSettings::QUICK_RESUME};
+constexpr uint8_t offeredSleepScreens[] = {CrossPointSettings::COVER, CrossPointSettings::CUSTOM,
+                                           CrossPointSettings::QUICK_RESUME};
 
 bool isCoverSleepScreen() {
   return SETTINGS.sleepScreen == CrossPointSettings::COVER || SETTINGS.sleepScreen == CrossPointSettings::COVER_CUSTOM ||
@@ -242,7 +242,7 @@ void SettingsActivity::rebuildSettings() {
       if (!used[i] && owned(all[i])) used[i] = true;
     }
   };
-  // Any other shared-list row of this section, after the designed ones. Kaft shows only the
+  // Any other shared-list row of this section, after the designed ones. The device shows only the
   // designed rows: a new shared setting needs a design first (it is logged here).
   const auto takeRest = [&]() {
     for (size_t i = 0; i < all.size(); ++i) {
@@ -301,7 +301,7 @@ void SettingsActivity::rebuildSettings() {
           take(&CrossPointSettings::sleepScreen);
           if (!settings.empty() && settings.back().valuePtr == &CrossPointSettings::sleepScreen) {
             settings.back().staticEnumValues = {};
-            settings.back().enumValues = kaftSleepScreenLabels();
+            settings.back().enumValues = sleepScreenLabels();
           }
             if (SETTINGS.sleepScreen != CrossPointSettings::QUICK_RESUME) {
               take(&CrossPointSettings::sleepScreenCoverMode, StrId::STR_PICTURE_SIZE);
@@ -346,11 +346,11 @@ void SettingsActivity::rebuildSettings() {
       break;
 
     case SettingsSection::Library:
-      // takeRest() adds no undesigned rows on Kaft, so the list/grid choice is taken by name.
+      // takeRest() adds no undesigned rows, so the list/grid choice is taken by name.
       take(&CrossPointSettings::libraryView);
       take(&CrossPointSettings::libraryUseMetadata);
       addAction(StrId::STR_LIBRARY_REBUILD, SettingAction::RefreshLibrary);
-      // No rows on Kaft (still saved and on the web page): the Library shelves ignore the two recent-list
+      // No rows on the device (still saved and on the web page): the Library shelves ignore the two recent-list
       // options, and moving finished books to /read is hidden until the owner decides on it.
       skip([](const SettingInfo& s) {
         return s.valuePtr == &CrossPointSettings::libraryRecentOpenedOnly ||
@@ -523,12 +523,12 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
   if (sleepScreenChanged) {
     std::vector<StrId> labels;
     int current = 0;
-    for (size_t i = 0; i < std::size(kaftSleepScreenChoices); ++i) {
-      labels.push_back(kaftSleepScreenLabels()[kaftSleepScreenChoices[i]]);
-      if (SETTINGS.sleepScreen == kaftSleepScreenChoices[i]) current = static_cast<int>(i);
+    for (size_t i = 0; i < std::size(offeredSleepScreens); ++i) {
+      labels.push_back(sleepScreenLabels()[offeredSleepScreens[i]]);
+      if (SETTINGS.sleepScreen == offeredSleepScreens[i]) current = static_cast<int>(i);
     }
     openChoice(setting.nameId, std::move(labels), current, [this](const int idx) {
-      SETTINGS.sleepScreen = kaftSleepScreenChoices[idx];
+      SETTINGS.sleepScreen = offeredSleepScreens[idx];
       syncQuickResumeTimeoutForSleepScreen(/*sleepScreenChanged=*/true, /*quickResumeTimeoutChanged=*/false);
     });
     return;
@@ -680,7 +680,7 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
         break;
       case SettingAction::Language: {
         // A radio list of every language in its own name; the language changes once the list has closed.
-        // On Kaft, a language whose own name Allo cannot draw is listed by its English name at the
+        // A language whose own name Allo cannot draw is listed by its English name at the
         // bottom, not selectable. The active language always stays in the list proper.
         std::vector<std::string> names;
         std::vector<std::string> englishNames;

@@ -1,4 +1,4 @@
-// Kaft screen header, from the Figma "Header" component: the status bar, then
+// Screen header, from the Figma "Header" component: the status bar, then
 // a 52 design px title row (16 left, 8 right, 12 below, 40 of content) and a
 // 1 design px divider. Sizes are design px (designToLogical).
 #include <BoardConfig.h>
@@ -20,8 +20,8 @@
 #include "components/StripTapTarget.h"
 #include "components/UITheme.h"
 #include "components/icons/controlCenterIcons.h"
-#include "components/icons/kaftIcons.h"
-#include "components/themes/BaseTheme.h"
+#include "components/icons/uiIcons.h"
+#include "components/theme/Theme.h"
 #include "fontIds.h"
 
 namespace {
@@ -29,8 +29,8 @@ namespace {
 constexpr int TITLE_FONT = UI_12_FONT_ID;
 constexpr int PILL_FONT = UI_10_FONT_ID;  // Medium 14 as bold, like the status bar
 constexpr auto BOLD = EpdFontFamily::BOLD;
-constexpr int DIVIDER_LEVEL = KaftShade::DIVIDER;  // border/subtle
-constexpr int VALUE_LEVEL = KaftShade::SECONDARY;  // text/secondary
+constexpr int DIVIDER_LEVEL = Shade::DIVIDER;  // border/subtle
+constexpr int VALUE_LEVEL = Shade::SECONDARY;  // text/secondary
 int D(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 
 constexpr int CONTENT = 40;  // design px
@@ -59,7 +59,7 @@ Band drawBand(const GfxRenderer& r, const Rect& rect, const int belowDesign, con
 
   const int bottom = rect.y + rect.height;
   const int divider = D(r, 1);
-  if (withDivider) kaftGrayFill(r, rect.x, bottom - divider, rect.width, divider, DIVIDER_LEVEL);
+  if (withDivider) themeGrayFill(r, rect.x, bottom - divider, rect.width, divider, DIVIDER_LEVEL);
   const int height = D(r, CONTENT);
   return Band{rect.x + left + D(r, 16), rect.x + rect.width - right - D(r, 8),
               bottom - divider - D(r, padDesign) - D(r, belowDesign) - height, height};
@@ -96,8 +96,8 @@ bool nextSegment(const char*& p, const char*& start, int& len) {
 
 void drawChevron(const GfxRenderer& r, const Band& band, const int x) {
   const int size = D(r, CHEVRON);
-  drawMaskIcon(r, icon_k_chevronRight.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, band.top + (band.height - size) / 2,
-               size, size, true, MASK_SECONDARY_LEVEL);
+  drawMaskIcon(r, icon_k_chevronRight.ink, UI_ICON_SRC, UI_ICON_SRC, true, x, band.top + (band.height - size) / 2, size,
+               size, true, MASK_SECONDARY_LEVEL);
 }
 }  // namespace
 
@@ -110,8 +110,8 @@ int drawBackBox(const GfxRenderer& renderer, const Band& band, const bool backBu
     const int box = D(renderer, CONTENT);
     const int boxX = band.x0 - D(renderer, 16) + D(renderer, 8);
     const int icon = D(renderer, 24);
-    drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, boxX + (box - icon) / 2, band.top + (band.height - icon) / 2,
-                icon, true);
+    drawMaskArt(renderer, icon_k_back, UI_ICON_SRC, boxX + (box - icon) / 2, band.top + (band.height - icon) / 2, icon,
+                true);
     HeaderBackTapTarget::set(boxX, band.top, box, box);
     inputfeedback::target(renderer, Rect(boxX, band.top, box, box));
     return boxX + box + D(renderer, 4);
@@ -138,7 +138,7 @@ void drawTitleRow(const GfxRenderer& renderer, const Band& band, const char* tit
   const int titleRight = textX + renderer.getTextWidth(TITLE_FONT, title, BOLD) + D(renderer, 12);
   const Rect beside(titleRight, band.top, std::max(0, textRight - titleRight), band.height);
   const Rect over(textX, band.top, std::max(0, textRight - textX), band.height);
-  kaftSetStatusSlots(beside, over);
+  setStatusSlots(beside, over);
   if (statusline::text()) {
     const Rect slot = GUI.statusLineSlot(renderer);
     statusline::drawText(renderer, slot, GUI.statusLineFont(), statusline::text(), statusline::tone());
@@ -149,14 +149,14 @@ void drawTitleRow(const GfxRenderer& renderer, const Band& band, const char* tit
 }
 }  // namespace
 
-void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
-                           const bool backButton) const {
+void Theme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
+                       const bool backButton) const {
   drawTitleRow(renderer, drawBand(renderer, rect, 0, true, 4), title, subtitle, backButton, 0);
 }
 
 // The reader sub-header's value style (16 SemiBold, secondary gray), ending 16
 // design px from the edge like the row values below it.
-void BaseTheme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* title, const char* value) const {
+void Theme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* title, const char* value) const {
   const Band band = drawBand(r, rect, 0, true, 4);
   const int w = r.getTextWidth(UI_HEADING_FONT_ID, value, BOLD);
   const int h = r.getLineHeight(UI_HEADING_FONT_ID);
@@ -176,15 +176,15 @@ constexpr int FILTER_CELLS = 41;  // the grid at the header's bottom edge
 
 // One row of a grid that fills `band` from edge to edge, a cell for each label, the selected one
 // gray, a ring in the one with the button cursor.
-void drawSegments(const GfxRenderer& r, const Rect& band, const BaseTheme::SegmentedHeaderSpec& spec,
-                  BaseTheme::SegmentedHeaderLayout& layout) {
-  const int count = std::min(spec.count, BaseTheme::SEGMENTED_HEADER_MAX);
+void drawSegments(const GfxRenderer& r, const Rect& band, const Theme::SegmentedHeaderSpec& spec,
+                  Theme::SegmentedHeaderLayout& layout) {
+  const int count = std::min(spec.count, Theme::SEGMENTED_HEADER_MAX);
   if (count <= 0) return;
   const int ring = D(r, 3);
   layout.count = count;
   // Equal cells, unless a label would be cut and there is room elsewhere: then each gets its label's width and an
   // equal part of what is left.
-  int need[BaseTheme::SEGMENTED_HEADER_MAX];
+  int need[Theme::SEGMENTED_HEADER_MAX];
   int spare = band.width;
   bool cut = false;
   for (int i = 0; i < count; ++i) {
@@ -201,7 +201,7 @@ void drawSegments(const GfxRenderer& r, const Rect& band, const BaseTheme::Segme
     const Rect rc(sx, band.y, ex - sx, band.height);
     layout.segment[i] = rc;
     const bool selected = i == spec.selected;
-    kaftCell(r, rc, selected);
+    themeCell(r, rc, selected);
     const std::string text = r.truncatedText(PILL_FONT, spec.labels[i], rc.width - 2 * D(r, 8), BOLD);
     r.drawText(PILL_FONT, rc.x + (rc.width - r.getTextWidth(PILL_FONT, text.c_str(), BOLD)) / 2,
                rc.y + (rc.height - r.getLineHeight(PILL_FONT)) / 2, text.c_str(), true, BOLD);
@@ -213,7 +213,7 @@ void drawSegments(const GfxRenderer& r, const Rect& band, const BaseTheme::Segme
 }
 }  // namespace
 
-int BaseTheme::segmentedHeaderHeight(const GfxRenderer& renderer) const {
+int Theme::segmentedHeaderHeight(const GfxRenderer& renderer) const {
   return UITheme::getMetrics().headerHeight + D(renderer, FILTER_ROW + FILTER_GAP);
 }
 
@@ -226,12 +226,12 @@ constexpr int TALL_CELLS = 49;                       // the grid at the header's
 constexpr int TALL_EXTRA = 56;                       // Figma: 105 px header less the 49 px plain one
 }  // namespace
 
-int BaseTheme::tallSegmentedHeaderHeight(const GfxRenderer& renderer) const {
+int Theme::tallSegmentedHeaderHeight(const GfxRenderer& renderer) const {
   return UITheme::getMetrics().headerHeight + D(renderer, TALL_EXTRA);
 }
 
-void BaseTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
-                                    SegmentedHeaderLayout& layout) const {
+void Theme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
+                                SegmentedHeaderLayout& layout) const {
   layout = SegmentedHeaderLayout();
   const Band band = drawBand(r, rect, spec.tall ? TALL_BELOW : FILTER_ROW + FILTER_GAP, true, spec.tall ? 8 : 4);
 
@@ -242,7 +242,7 @@ void BaseTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const Segme
   const auto action = [&](const MaskArt& art, Rect& hit) {
     x -= box;
     hit = Rect(x, band.top, box, band.height);
-    drawMaskArt(r, art, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
+    drawMaskArt(r, art, UI_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
     inputfeedback::target(r, hit);
   };
   if (spec.online) action(icon_k_cloud, layout.online);
@@ -256,8 +256,8 @@ void BaseTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const Segme
 }
 
 // Catalog screens: the Header title row with back, plus a 40 px search box at the right.
-void BaseTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* title, const bool search,
-                                 Rect& searchHit) const {
+void Theme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* title, const bool search,
+                             Rect& searchHit) const {
   searchHit = Rect();
   const Band band = drawBand(r, rect, 0, true, 4);
   int reserve = 0;
@@ -266,7 +266,7 @@ void BaseTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* ti
     const int icon = D(r, 24);
     const int x = band.x1 - box;
     searchHit = Rect(x, band.top, box, band.height);
-    drawMaskArt(r, icon_k_search, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
+    drawMaskArt(r, icon_k_search, UI_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
     inputfeedback::target(r, searchHit);
     reserve = box + D(r, 8);  // 8 px between a long title and the icon
   }
@@ -274,7 +274,7 @@ void BaseTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* ti
 }
 
 // OPDS servers: the Header title row with back, plus a 40 px box with the 24 px plus at the right.
-void BaseTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title, Rect& addHit) const {
+void Theme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title, Rect& addHit) const {
   const Band band = drawBand(r, rect, 0, true, 4);
   const int box = D(r, CONTENT);
   const int icon = D(r, 24);
@@ -284,18 +284,18 @@ void BaseTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title
   drawTitleRow(r, band, title ? title : "", nullptr, true, box + D(r, 8));
 }
 
-int BaseTheme::libraryHeaderHeight(const GfxRenderer& r) const {
-  return kaftStripHeaderHeight(r) - UITheme::getMetrics().topPadding;
+int Theme::libraryHeaderHeight(const GfxRenderer& r) const {
+  return stripHeaderHeight(r) - UITheme::getMetrics().topPadding;
 }
 
 // The top row of the screens the icon strip leads to. It takes the status bar's place.
-void BaseTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* title, const bool divider,
-                                  const navstrip::Place here, LibraryHeaderLayout& layout) const {
+void Theme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* title, const bool divider,
+                              const navstrip::Place here, LibraryHeaderLayout& layout) const {
   layout = LibraryHeaderLayout();
   HeaderBackTapTarget::clear();
   StripTapTarget::clear();  // these screens take the taps themselves
-  const Band band{0, 0, kaftStripRowTop(r), D(r, CONTENT)};
-  const KaftStripRow row = kaftStripRow(r, here);
+  const Band band{0, 0, stripRowTop(r), D(r, CONTENT)};
+  const StripRow row = stripRow(r, here);
   std::copy(std::begin(row.place), std::end(row.place), layout.place);
   // Left out where it is too long: better than a word cut to a letter.
   if (title && row.freeLeft + D(r, 16) + r.getTextWidth(TITLE_FONT, title, BOLD) <= row.freeRight) {
@@ -309,10 +309,10 @@ namespace {
 constexpr int FOOTER_HEIGHT = 57;  // design px
 }  // namespace
 
-int BaseTheme::segmentedFooterHeight(const GfxRenderer& renderer) const { return D(renderer, FOOTER_HEIGHT); }
+int Theme::segmentedFooterHeight(const GfxRenderer& renderer) const { return D(renderer, FOOTER_HEIGHT); }
 
-void BaseTheme::drawSegmentedFooter(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
-                                    SegmentedHeaderLayout& layout) const {
+void Theme::drawSegmentedFooter(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
+                                SegmentedHeaderLayout& layout) const {
   layout = SegmentedHeaderLayout();
   drawSegments(r, rect, spec, layout);
 }
@@ -327,12 +327,12 @@ constexpr int CRUMB_PAD = 16;
 constexpr int CRUMB_GAP = 8;
 constexpr int CRUMB_SHOWN = 5;  // root, first folder, more, parent, current
 
-int BaseTheme::breadcrumbBarHeight(const GfxRenderer& r) const { return D(r, CRUMB_BAR); }
+int Theme::breadcrumbBarHeight(const GfxRenderer& r) const { return D(r, CRUMB_BAR); }
 
-void BaseTheme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* root, const char* path,
-                                  BreadcrumbLayout& layout) const {
+void Theme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* root, const char* path,
+                              BreadcrumbLayout& layout) const {
   layout.count = 0;
-  kaftGrayFill(r, rect.x, rect.y, rect.width, D(r, 1), DIVIDER_LEVEL);
+  themeGrayFill(r, rect.x, rect.y, rect.width, D(r, 1), DIVIDER_LEVEL);
 
   struct Piece {
     char text[160] = "";  // empty for the "more" icon
@@ -396,7 +396,7 @@ void BaseTheme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* r
     if (!fits && !pieces[i].more && !last) w = share;
     if (last) w = std::min(w, x0 + avail - x);
     if (pieces[i].more) {
-      drawMaskIcon(r, icon_k_more.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, iconY, chevron, chevron, true,
+      drawMaskIcon(r, icon_k_more.ink, UI_ICON_SRC, UI_ICON_SRC, true, x, iconY, chevron, chevron, true,
                    MASK_SECONDARY_LEVEL);
     } else {
       const std::string shown = r.truncatedText(PILL_FONT, pieces[i].text, w, BOLD);
@@ -414,7 +414,7 @@ void BaseTheme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* r
     x += w;
     if (!last) {
       x += D(r, CRUMB_GAP);
-      drawMaskIcon(r, icon_k_chevronRight.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, iconY, chevron, chevron, true,
+      drawMaskIcon(r, icon_k_chevronRight.ink, UI_ICON_SRC, UI_ICON_SRC, true, x, iconY, chevron, chevron, true,
                    MASK_SECONDARY_LEVEL);
       x += chevron + D(r, CRUMB_GAP);
     }

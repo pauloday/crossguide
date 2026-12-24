@@ -66,7 +66,7 @@ class WikiActivity final : public UiListActivity {
   std::vector<std::string> titles_;
   std::vector<freeink::ui::ListItem> items_;
   Rect searchHit_;
-  BaseTheme::LibraryHeaderLayout headerHits_;
+  Theme::LibraryHeaderLayout headerHits_;
   FloatingButton searchButton_;
-  BaseTheme::SegmentedHeaderLayout footerHits_;
+  Theme::SegmentedHeaderLayout footerHits_;
 };

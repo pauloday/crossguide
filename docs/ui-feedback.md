@@ -32,11 +32,11 @@ colors were changed after a device test and have to be looked at again.
   keep their own faster path. Tracks that follow the finger (scrubbing, sliders, maps) are left out, and so
   is the page beside a menu, where a tap closes the menu (`UiAppHost::quietAction`).
 - The icon strip, the quick settings, the settings screen and the menu tiles are grids from edge to edge: cells
-  (`kaftCell()`) without lines between them. So are the bars of tabs at the bottom of the library, audio, wiki
+  (`themeCell()`) without lines between them. So are the bars of tabs at the bottom of the library, audio, wiki
   and player screens and in the book details. A cell that is on or selected is light gray
-  (`KaftShade::SELECTED`, level 3), as is the chosen option of a picker. The first cell of the strip holds the battery
+  (`Shade::SELECTED`, level 3), as is the chosen option of a picker. The first cell of the strip holds the battery
   and the wrench.
-- The icon strip and the light sliders share their columns (`kaftColumns()`): 8, of which the battery and wrench take
+- The icon strip and the light sliders share their columns (`themeColumns()`): 8, of which the battery and wrench take
   two and every other icon, minus, plus and toggle one. A landscape screen has 12, four of them for the title.
 - The menu over a book, map or wiki article has from top to bottom: the icon strip, the light sliders, the page, its
   tiles, and title and progress. The Wi-Fi and invert tiles are on the main settings screen. The text settings sheets,

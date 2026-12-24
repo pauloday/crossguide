@@ -11,15 +11,15 @@
 #include <utility>
 
 #include "CrossPointSettings.h"
+#include "HapticFeedback.h"
 #include "MappedInputManager.h"
+#include "UiFontIds.h"
 #include "activities/reader/DictionaryDefinitionActivity.h"
 #include "components/CatalogScreens.h"
-#include "HapticFeedback.h"
-#include "components/KaftShade.h"
 #include "components/MaskIcon.h"
 #include "components/StatusMessage.h"
 #include "components/UITheme.h"
-#include "UiFontIds.h"
+#include "components/theme/Shade.h"
 #include "fontIds.h"
 #include "util/DictHtmlPages.h"
 #include "util/HtmlToPlainText.h"
@@ -258,9 +258,9 @@ void DetailsActivity::buildExcerpt() {
 // Figma "OPDS book" (342 x 608 design px): the cover 163 x 245, 32 below the header and centred; 16 below
 // it the title (18 SemiBold) and author (14, secondary), 4 further the excerpt (15, two lines, ellipsis),
 // all centred in a 278 wide column. Buttons: Details (gray plate) 10 above the primary (black plate).
-void DetailsActivity::renderKaft() {
+void DetailsActivity::renderDesigned() {
   if (!spec.showCover) {
-    renderKaftFacts();
+    renderFacts();
     return;
   }
   const auto& metrics = UITheme::getMetrics();
@@ -307,7 +307,7 @@ void DetailsActivity::renderKaft() {
     const int x = safe.x + (safe.width - w) / 2;
     const int ty = y + (lineH - renderer.getLineHeight(fontId)) / 2;
     renderer.drawText(fontId, x, ty, shown.c_str(), true, style);
-    if (gray) renderer.tintGray(x, ty, w, renderer.getLineHeight(fontId), KaftShade::SECONDARY);
+    if (gray) renderer.tintGray(x, ty, w, renderer.getLineHeight(fontId), Shade::SECONDARY);
     y += lineH;
   };
   centred(UI_12_FONT_ID, D(24), spec.title.c_str(), EpdFontFamily::BOLD, false);
@@ -320,12 +320,12 @@ void DetailsActivity::renderKaft() {
     }
   }
 
-  drawKaftButtons();
+  drawButtons();
 }
 
 // Details (gray plate) 10 above the primary (black plate) in the bottom band, then the hints and the
 // display update.
-void DetailsActivity::drawKaftButtons() {
+void DetailsActivity::drawButtons() {
   primaryRect = statusButtonRect(renderer);
   moreRect = Rect{};
   if (!spec.description.empty()) {
@@ -341,7 +341,7 @@ void DetailsActivity::drawKaftButtons() {
 
 // Figma "Plugin details" (509:40128): the item's name in the header, a list row per fact (label 15
 // SemiBold, value 15 Regular), then the description (15, up to four lines) 16 px in, and the buttons.
-void DetailsActivity::renderKaftFacts() {
+void DetailsActivity::renderFacts() {
   const auto& metrics = UITheme::getMetrics();
   const int pageWidth = renderer.getScreenWidth();
   const auto D = [this](const int px) { return designToLogical(renderer, px); };
@@ -350,7 +350,7 @@ void DetailsActivity::renderKaftFacts() {
   const Rect safe = UITheme::getContentArea(renderer);
   int y = metrics.topPadding + metrics.headerHeight;
   for (const auto& fact : spec.facts) {
-    BaseTheme::ListRowSpec row;
+    Theme::ListRowSpec row;
     row.title = fact.first.c_str();
     row.description = fact.second.c_str();
     row.descriptionLines = 1;
@@ -377,10 +377,10 @@ void DetailsActivity::renderKaftFacts() {
       }
     }
   }
-  drawKaftButtons();
+  drawButtons();
 }
 
 void DetailsActivity::render(RenderLock&&) {
   renderer.clearScreen();
-  renderKaft();
+  renderDesigned();
 }

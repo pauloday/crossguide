@@ -34,7 +34,7 @@ class CrossPointWebServerActivity final : public Activity {
   // Network mode
   NetworkMode networkMode = NetworkMode::JOIN_NETWORK;
   bool isApMode = false;
-  bool ownsStatusLine = false;  // render() set the Kaft status line ("Starting hotspot")
+  bool ownsStatusLine = false;  // render() set the status line ("Starting hotspot")
   // Set when re-entered after the heap-defrag reboot: skip mode selection, go
   // straight to Join Network, and don't reboot again.
 
@@ -60,7 +60,7 @@ class CrossPointWebServerActivity final : public Activity {
   int lastWifiBars = 0;
 
   void renderServerRunning() const;
-  void renderServerRunningKaft() const;
+  void renderRunningPage() const;
   void renderWifiIndicator(int subHeaderTop) const;
 
   void onNetworkModeSelected(NetworkMode mode);

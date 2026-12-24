@@ -136,7 +136,7 @@ void OpdsServerListActivity::onBackButton() {
   }
 }
 
-// Kaft draws its own header with the "+" from buildScreen().
+// buildScreen() draws the header with the "+".
 const char* OpdsServerListActivity::headerTitle() const { return nullptr; }
 
 void OpdsServerListActivity::onAddEvent(const fui::ActionEvent&, void* user) {

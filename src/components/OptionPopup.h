@@ -271,14 +271,14 @@ class OptionPopup {
   template <typename FrameT>
   void renderThemed(const GfxRenderer& renderer, FrameT& frame, const int count) const {
     namespace fui = freeink::ui;
-    BaseTheme::OptionPickerSpec spec;
+    Theme::OptionPickerSpec spec;
     spec.title = !title.empty() ? title.c_str() : (!headline.empty() ? headline.c_str() : nullptr);
     spec.subtitle = !title.empty() && !headline.empty() ? headline.c_str() : nullptr;
     spec.message = message.empty() ? nullptr : message.c_str();
     spec.options = ownedStrings.data();
     spec.optionCount = count;
     spec.current = currentValue;
-    BaseTheme::OptionPickerLayout layout;
+    Theme::OptionPickerLayout layout;
     GUI.layoutOptionPicker(renderer, spec, layout);
 
     const int visibleCount = std::clamp(layout.visible, 1, std::min(count, MAX_VISIBLE_OPTIONS));

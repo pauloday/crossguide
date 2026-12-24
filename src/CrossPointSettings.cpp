@@ -488,7 +488,7 @@ int CrossPointSettings::getRefreshFrequency() const {
   }
 }
 
-void CrossPointSettings::useKaftSleepScreens() {
+void CrossPointSettings::keepOfferedSleepScreen() {
   switch (sleepScreen) {
     case CUSTOM:
     case QUICK_RESUME:

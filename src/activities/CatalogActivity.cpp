@@ -42,21 +42,21 @@ bool CatalogActivity::wifiConnected() {
   return WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0);
 }
 
-BaseTheme::EmptyIcon CatalogActivity::errorIconFor(const StrId message) const {
+Theme::EmptyIcon CatalogActivity::errorIconFor(const StrId message) const {
   switch (message) {
     case StrId::STR_SET_CREDENTIALS_FIRST:
     case StrId::STR_OPDS_AUTH_FAILED:
     case StrId::STR_FEED_UNAUTHORIZED:
     case StrId::STR_PLUGIN_AUTH_FAILED:
-      return BaseTheme::EmptyIcon::Lock;
+      return Theme::EmptyIcon::Lock;
     case StrId::STR_WIFI_CONN_FAILED:
-      return BaseTheme::EmptyIcon::WifiFailed;
+      return Theme::EmptyIcon::WifiFailed;
     case StrId::STR_NO_ENTRIES:
-      return BaseTheme::EmptyIcon::List;
+      return Theme::EmptyIcon::List;
     case StrId::STR_PLUGIN_MANIFEST_INVALID:
-      return BaseTheme::EmptyIcon::Plugins;
+      return Theme::EmptyIcon::Plugins;
     default:
-      return BaseTheme::EmptyIcon::Cloud;
+      return Theme::EmptyIcon::Cloud;
   }
 }
 
@@ -137,7 +137,7 @@ bool CatalogActivity::handleCustomInput() {
   if (state == State::ERROR) {
     // Back first: a header back tap is also a screen tap, which means Retry here.
     int x = 0, y = 0;
-    // Kaft shows a Retry button: only it (or Confirm) retries, a tap elsewhere does nothing.
+    // The error screen shows a Retry button: only it (or Confirm) retries, a tap elsewhere does nothing.
     const StatusConfirm answer = statusConfirmInput(renderer, mappedInput);
     if (answer == StatusConfirm::Cancel) {
       onBackButton();
@@ -191,7 +191,7 @@ void CatalogActivity::onDownloadProgress(const size_t downloaded, const size_t t
   inputfeedback::pressTarget(renderer, mappedInput);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) cancelDownload = true;
   if (mappedInput.wasHomeGesture()) cancelDownload = goHomeAfterCancel = true;
-  // The Kaft download screen's Cancel is drawn, not a ui-kit button.
+  // The download screen's Cancel is drawn, not a ui-kit button.
   int tx = 0, ty = 0;
   if (mappedInput.wasScreenTapped(tx, ty)) {
     const Rect b = statusButtonRect(renderer);
@@ -252,12 +252,12 @@ void CatalogActivity::finishDownload(const HttpDownloader::DownloadError result,
   }
 }
 
-// Kaft has no loading screen: while the catalog connects or loads, the message shows in the header's
+// There is no loading screen: while the catalog connects or loads, the message shows in the header's
 // status line (without the trailing "...") over an empty page.
-bool CatalogActivity::kaftLoading() const { return state == State::CHECK_WIFI || state == State::LOADING; }
+bool CatalogActivity::showsLoading() const { return state == State::CHECK_WIFI || state == State::LOADING; }
 
 void CatalogActivity::syncStatusLine() {
-  if (kaftLoading()) {
+  if (showsLoading()) {
     std::string text = statusMessage;
     while (!text.empty() && text.back() == '.') text.pop_back();
     if (text.size() >= 3 && text.compare(text.size() - 3, 3, "\xE2\x80\xA6") == 0) text.resize(text.size() - 3);
@@ -324,7 +324,7 @@ bool CatalogActivity::buildStatusScreen(UiScreen& screen, const bool boldError, 
     case State::WIFI_SELECTION:
     case State::SEARCH_INPUT:
     case State::LOADING:
-      if (kaftLoading()) break;  // the status line carries it
+      if (showsLoading()) break;  // the status line carries it
       screen.centeredText(statusMessage.c_str(), screen.theme().bodyText);
       break;
     default:

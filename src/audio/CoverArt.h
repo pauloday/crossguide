@@ -19,7 +19,7 @@ namespace audio::cover {
 // c.9.10.2: while sound plays from the card, making one waits for the audio ring before every step that writes to
 // the card (audio::CoverGate); the thumbnail is built in memory and written at the end, not row by row. When the ring
 // does not refill in time the cover is put off: false, no failure mark, wasPutOff() true until the next call.
-// `size` is in panel pixels. On gray panels the file also holds an 8-bit copy after the 1-bit picture, which Kaft's
+// `size` is in panel pixels. On gray panels the file also holds an 8-bit copy after the 1-bit picture, which the
 // covers are drawn from. minInternal: the internal RAM that must be free to try (0: the usual 20 KB).
 bool thumbnail(const CoverRef& ref, int size, char* outPath, size_t cap, bool create, size_t minInternal = 0);
 bool wasPutOff();

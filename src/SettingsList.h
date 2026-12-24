@@ -87,7 +87,7 @@ inline SettingInfo buildFontFamilySetting(const SdCardFontRegistry* registry) {
 inline SettingInfo buildFontSizeSetting(const SdCardFontRegistry* registry) {
   // Captured by copy so the indexes keep matching the option labels built here,
   // even if the family changes later.
-  // The reader's size sheet steps: on Kaft, one per real point.
+  // The reader's size sheet steps: one per real point.
   const std::vector<uint8_t> sizes = readerSizeSteps(readerFontPointSizes(registry, SETTINGS.sdFontFamilyName));
 
   // "pt" is deliberately not translated — see the matching note in

@@ -178,7 +178,7 @@ void EpubReaderClippingListActivity::buildScreen(UiScreen& screen) {
       static_cast<int16_t>(safe.y + metrics.topPadding + metrics.headerHeight),
       static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
       static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), static_cast<int16_t>(safe.x)});
-  // Kaft rows start directly under the header divider (Figma Clippings 488:35540).
+  // Rows start directly under the header divider (Figma Clippings 488:35540).
   if (listCount() == 0) {
     screen.centeredText(tr(STR_NO_CLIPPINGS), screen.theme().bodyText);
     return;

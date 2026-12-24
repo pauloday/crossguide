@@ -2,7 +2,6 @@
 
 This firmware combines code and design work from several earlier projects. Their names and notices are retained for attribution; their repository structures and release processes are not part of this standalone project.
 
-- [Kaft](https://github.com/maxvoltar/kaft-crosspoint): interface design, icons, and reading-screen concepts.
 - [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader): application framework, reader, networking, settings, and device support.
 - [FreeInk SDK](https://github.com/maxvoltar/freeink-sdk): display, input, storage, font, network, and hardware libraries. See `freeink-sdk/LICENSE` and `freeink-sdk/NOTICE`.
 - Crossfade: audio engines and playback components.

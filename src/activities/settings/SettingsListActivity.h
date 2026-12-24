@@ -25,7 +25,7 @@ class SettingsListActivity final : public UiListActivity {
   std::array<SettingsSection, MAX_ROWS> rowSections_{};
   int rowCount_ = 0;
   std::string pluginCount_;  // rows only
-  BaseTheme::LibraryHeaderLayout headerHits_;
+  Theme::LibraryHeaderLayout headerHits_;
   QuickSettings quick_{renderer};
 
   void rebuildRows();

@@ -329,9 +329,8 @@ void AudioDevicesActivity::activateIndex(const int index) {
 }
 
 void AudioDevicesActivity::drawEmpty(const Rect& area) {
-  GUI.drawEmptyState(renderer, area, BaseTheme::EmptyIcon::Music,
-                     searching_ ? tr(STR_AUDIO_LOOKING) : tr(STR_AUDIO_DEVICE_NOT_FOUND),
-                     tr(STR_AUDIO_PAIRING_HINT));
+  GUI.drawEmptyState(renderer, area, Theme::EmptyIcon::Music,
+                     searching_ ? tr(STR_AUDIO_LOOKING) : tr(STR_AUDIO_DEVICE_NOT_FOUND), tr(STR_AUDIO_PAIRING_HINT));
 }
 
 void AudioDevicesActivity::work() {

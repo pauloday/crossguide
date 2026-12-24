@@ -33,11 +33,12 @@
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/DetailsActivity.h"
 #include "components/CatalogScreens.h"
-#include "components/KaftShade.h"
 #include "components/MaskIcon.h"
 #include "components/StatusMessage.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
+#include "components/theme/Shade.h"
+#include "fontIds.h"
 #include "network/HttpDownloader.h"
 #include "network/ProtectedPaths.h"
 #include "util/BookCacheUtils.h"
@@ -49,7 +50,6 @@
 #include "util/QrUtils.h"
 #include "util/StringUtils.h"
 #include "util/UrlUtils.h"
-#include "fontIds.h"
 
 namespace fui = freeink::ui;
 
@@ -762,7 +762,7 @@ void PluginCatalogActivity::openList(const int index) {
     return;
   }
   // A plugin's notice is text to read before going on: a page, not a sheet.
-  confirmation->showAsPage(tr(STR_PLUGINS), BaseTheme::EmptyIcon::Plugins);
+  confirmation->showAsPage(tr(STR_PLUGINS), Theme::EmptyIcon::Plugins);
   startActivityForResult(std::move(confirmation), [this, index](const ActivityResult& result) {
     if (result.isCancelled) {
       if (manifest.browseLists.size() == 1) exitCatalog();
@@ -1867,7 +1867,7 @@ void PluginCatalogActivity::showItemDetails(const int itemIndex) {
   if (!item.version.empty()) addFact(std::string(tr(STR_VERSION)) + " " + item.version);
   addFact(item.status);
 
-  // Kaft: label and value rows (Figma "Plugin details").
+  // Label and value rows (Figma "Plugin details").
   if (!details.author.empty()) spec.facts.emplace_back(tr(STR_AUTHOR), details.author);
   if (!details.repository.empty()) spec.facts.emplace_back(tr(STR_REPOSITORY), details.repository);
   std::string version = item.version;
@@ -1933,11 +1933,11 @@ void PluginCatalogActivity::buildScreen(UiScreen& screen) {
 
 // Device-code sign-in: verification URL (text + QR) and the user code. The QR
 // bitmap itself is painted by drawFooter() into the rect measured here.
-void PluginCatalogActivity::buildAuthScreen(UiScreen& screen) { buildKaftAuthScreen(); }
+void PluginCatalogActivity::buildAuthScreen(UiScreen& screen) { buildAuthRows(); }
 
 // Figma "Sign-in sample" (509:40350): a 278 px QR, 24 px, then the address (15 px), the code (18 px
 // SemiBold) and "Waiting for authorization..." (14 px, secondary), 4 px apart, centred as one block.
-void PluginCatalogActivity::buildKaftAuthScreen() {
+void PluginCatalogActivity::buildAuthRows() {
   const auto D = [this](const int px) { return designToLogical(renderer, px); };
   const Rect area = statusMessageArea(renderer, false, true);
   const int textW = std::min(D(278), area.width);
@@ -1954,7 +1954,7 @@ void PluginCatalogActivity::buildKaftAuthScreen() {
     const int x = area.x + (area.width - w) / 2;
     const int ty = y + (lineH - renderer.getLineHeight(fontId)) / 2;
     renderer.drawText(fontId, x, ty, shown.c_str(), true, style);
-    if (gray) renderer.tintGray(x, ty, w, renderer.getLineHeight(fontId), KaftShade::SECONDARY);
+    if (gray) renderer.tintGray(x, ty, w, renderer.getLineHeight(fontId), Shade::SECONDARY);
     y += lineH + D(4);
   };
   centred(UI_10_FONT_ID, D(20), authVerifyUrl.c_str(), EpdFontFamily::REGULAR, false);
@@ -2054,7 +2054,7 @@ void PluginCatalogActivity::buildBrowsingScreen(UiScreen& screen) {
     props.subtitleText = screen.theme().smallText;
     props.subtitleText.maxLines = 3;
   }
-  // Kaft rows for the installed plugins, the list picker and catalog pages (Figma "Plugins").
+  // Rows for the installed plugins, the list picker and catalog pages (Figma "Plugins").
   const bool themedState = state == State::PLUGIN_PICKER || state == State::LIST_PICKER ||
                            (state == State::BROWSING && !manifest.isXmlList());
   if (themedState) {
@@ -2086,7 +2086,7 @@ void PluginCatalogActivity::rebuildRowItems() {
     rowItems.push_back(row);
   };
   if (state == State::PLUGIN_PICKER) {
-    // Kaft draws the trailing triangle itself (rowTrailingIcon), so it gets no ">" value.
+    // The row draws the trailing triangle (rowTrailingIcon), so it gets no ">" value.
     const char* const chevron = nullptr;
     if (showPluginHubInstallRow) addRow(tr(STR_PLUGIN_HUB), tr(STR_PLUGIN_HUB_DESCRIPTION), chevron);
     for (const auto& plugin : installedPlugins) {
@@ -2109,7 +2109,7 @@ void PluginCatalogActivity::rebuildRowItems() {
   } else if (state == State::LIST_PICKER) {
     for (const auto& list : manifest.browseLists) addRow(list.title.c_str());
   } else {
-    // Kaft draws the folder and next-page triangles itself (rowTrailingIcon).
+    // The rows draw the folder and next-page triangles (rowTrailingIcon).
 
     if (prevRowVisible()) addRow(tr(STR_PREV_PAGE), nullptr, nullptr);
     for (const auto& entry : items) {

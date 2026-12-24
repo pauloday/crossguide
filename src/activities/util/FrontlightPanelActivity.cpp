@@ -51,7 +51,7 @@ void FrontlightPanelActivity::loop() {
   int x = 0;
   int y = 0;
   if (mappedInput.wasScreenTapped(x, y)) {
-    BaseTheme::LibraryHeaderLayout strip;
+    Theme::LibraryHeaderLayout strip;
     {
       RenderLock lock(*this);
       strip = stripHits_;

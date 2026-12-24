@@ -195,7 +195,7 @@ struct SettingInfo {
 // the small screens a row of it opens.
 enum class SettingsGroup : uint8_t { Root, Haptic, UiFont, SleepScreen, AutoWarmth };
 
-// The rows of one SettingsSection (Figma "Settings / <section>"): Kaft list rows
+// The rows of one SettingsSection (Figma "Settings / <section>"): list rows
 // with the value or a toggle at the right. A toggle flips on tap; a row with
 // choices opens a full-screen radio list (ButtonChoiceActivity); other rows open
 // their screen. The list scrolls.

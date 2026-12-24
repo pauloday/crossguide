@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "audio/BookLibrary.h"
-#include "components/themes/BaseTheme.h"
+#include "components/theme/Theme.h"
 
 // Album, book and podcast pictures on the audio screens. A picture is cached as a thumbnail at each size it is drawn
 // in (audio::cover). A frame only draws thumbnails that are there and asks for the others; the screen's loop then
@@ -44,8 +44,8 @@ class Maker {
 
 // The thumbnail of `ref` for a square of `design` px: Art with its path in `path`, Pending when `maker` will make it,
 // Missing when there is none.
-BaseTheme::ListRowSpec::Cover find(const GfxRenderer& r, const audio::CoverRef& ref, int design, Maker& maker,
-                                   char* path, size_t cap);
+Theme::ListRowSpec::Cover find(const GfxRenderer& r, const audio::CoverRef& ref, int design, Maker& maker, char* path,
+                               size_t cap);
 
 }  // namespace audioart
 
