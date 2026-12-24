@@ -185,14 +185,12 @@ constexpr int FILTER_ROW = 36;  // 32 control + 4 below
 constexpr int FILTER_GAP = 8;   // title row to filter row
 constexpr int FILTER_CELLS = 41;  // the grid at the header's bottom edge
 
-// One row of a grid that fills `band` from edge to edge, with a line above it: a cell for each label, the selected one
-// black, a ring in the one with the button cursor.
+// One row of a grid that fills `band` from edge to edge, a cell for each label, the selected one
+// gray, a ring in the one with the button cursor.
 void drawSegments(const GfxRenderer& r, const Rect& band, const BaseTheme::SegmentedHeaderSpec& spec,
                   BaseTheme::SegmentedHeaderLayout& layout) {
   const int count = std::min(spec.count, BaseTheme::SEGMENTED_HEADER_MAX);
   if (count <= 0) return;
-  const int line = std::max(1, D(r, 1));
-  kaftGrayFill(r, band.x, band.y, band.width, line, KaftShade::INTERACTION_BORDER);
   const int ring = D(r, 3);
   layout.count = count;
   // Equal cells, unless a label would be cut and there is room elsewhere: then each gets its label's width and an
@@ -211,16 +209,16 @@ void drawSegments(const GfxRenderer& r, const Rect& band, const BaseTheme::Segme
     const int sx = band.x + (byLabel ? before + spare * i / count : band.width * i / count);
     before += need[i];
     const int ex = band.x + (byLabel ? before + spare * (i + 1) / count : band.width * (i + 1) / count);
-    const Rect rc(sx, band.y + line, ex - sx, band.height - line);
+    const Rect rc(sx, band.y, ex - sx, band.height);
     layout.segment[i] = rc;
     const bool selected = i == spec.selected;
     kaftCell(r, rc, selected);
     const std::string text = r.truncatedText(PILL_FONT, spec.labels[i], rc.width - 2 * D(r, 8), BOLD);
     r.drawText(PILL_FONT, rc.x + (rc.width - r.getTextWidth(PILL_FONT, text.c_str(), BOLD)) / 2,
-               rc.y + (rc.height - r.getLineHeight(PILL_FONT)) / 2, text.c_str(), !selected, BOLD);
+               rc.y + (rc.height - r.getLineHeight(PILL_FONT)) / 2, text.c_str(), true, BOLD);
     inputfeedback::target(r, rc);
     if (i == spec.focused) {
-      r.drawRoundedRect(rc.x + ring, rc.y + ring, rc.width - 2 * ring, rc.height - 2 * ring, 2, D(r, 8), !selected);
+      r.drawRoundedRect(rc.x + ring, rc.y + ring, rc.width - 2 * ring, rc.height - 2 * ring, 2, D(r, 8), true);
     }
   }
 }
@@ -256,7 +254,7 @@ void KaftTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const Segme
     x -= box;
     hit = Rect(x, band.top, box, band.height);
     drawMaskArt(r, art, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
-    inputfeedback::target(r, hit, /*border=*/true);
+    inputfeedback::target(r, hit);
   };
   if (spec.online) action(icon_k_cloud, layout.online);
   if (spec.search) action(icon_k_search, layout.search);
@@ -280,7 +278,7 @@ bool KaftTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* ti
     const int x = band.x1 - box;
     searchHit = Rect(x, band.top, box, band.height);
     drawMaskArt(r, icon_k_search, KAFT_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
-    inputfeedback::target(r, searchHit, /*border=*/true);
+    inputfeedback::target(r, searchHit);
     reserve = box + D(r, 8);  // 8 px between a long title and the icon
   }
   drawTitleRow(r, band, title ? title : "", nullptr, true, reserve);
@@ -295,7 +293,6 @@ bool KaftTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title
   const int x = band.x1 - box;
   addHit = Rect(x, band.top, box, band.height);
   drawMaskArt(r, icon_cc_plus, CC_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
-  inputfeedback::drawBorder(r, addHit);
   drawTitleRow(r, band, title ? title : "", nullptr, true, box + D(r, 8));
   return true;
 }
@@ -424,7 +421,7 @@ void KaftTheme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* r
       const int hitRight = last ? rect.x + rect.width : x + w + pad;
       layout.rect[layout.count] = Rect(hitLeft, rect.y, hitRight - hitLeft, rect.height);
       // The last name is the folder that is open: nothing to tap.
-      if (!last) inputfeedback::target(r, layout.rect[layout.count], /*border=*/true);
+      if (!last) inputfeedback::target(r, layout.rect[layout.count]);
       layout.depth[layout.count++] = pieces[i].depth;
     }
     x += w;

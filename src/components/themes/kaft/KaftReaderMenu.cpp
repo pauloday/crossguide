@@ -42,8 +42,8 @@ constexpr int SLIDER_THUMB_MIN = 33;  // the 0% fill is this wide, so the min la
 // Text drawn in ink, then lightened to `level` in gray frames (the gray is in
 // the tint, the same way the Kaft subtitles are drawn).
 void levelText(const GfxRenderer& r, const int font, const int x, const int y, const char* text, const int level,
-               const EpdFontFamily::Style style, const bool ink = true) {
-  r.drawText(font, x, y, text, ink, style);
+               const EpdFontFamily::Style style) {
+  r.drawText(font, x, y, text, true, style);
 #if CROSSPOINT_GRAY_UI
   if (level > 0 && r.isGrayFrame()) r.tintGray(x, y, r.getTextWidth(font, text, style), r.getLineHeight(font), level);
 #else
@@ -124,20 +124,21 @@ void icon(const GfxRenderer& r, const MaskArt& art, const Rect& slot, const int 
 
 // Paper over the half of `rc` at the control's end, then that half with the 8 px
 // outer radius: a group clipped to 8 px with 2 px between parts.
-void groupPlate(const GfxRenderer& r, const Rect& rc, const bool first, const bool last, const bool dark) {
+void groupPlate(const GfxRenderer& r, const Rect& rc, const bool first, const bool last,
+                const int level = KaftShade::PLACEHOLDER) {
   const int outer = kaftReaderPx(r, PLATE_RADIUS);
   const int inner = std::max(1, kaftReaderPx(r, 2));
-  kaftPlate(r, rc, inner, true, true, dark);
+  kaftPlateLevel(r, rc, inner, true, true, level);
   const int half = rc.width / 2;
   if (first) {
     const Rect side(rc.x, rc.y, half, rc.height);
     kaftReaderPaper(r, side);
-    kaftPlate(r, side, outer, true, false, dark);
+    kaftPlateLevel(r, side, outer, true, false, level);
   }
   if (last) {
     const Rect side(rc.x + half, rc.y, rc.width - half, rc.height);
     kaftReaderPaper(r, side);
-    kaftPlate(r, side, outer, false, true, dark);
+    kaftPlateLevel(r, side, outer, false, true, level);
   }
 }
 
@@ -162,8 +163,7 @@ void kaftReaderPaper(const GfxRenderer& r, const Rect& rc) { r.fillRect(rc.x, rc
 
 namespace {
 // Icon over label, centred.
-void tileContent(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const bool enabled,
-                 const bool on) {
+void tileContent(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const bool enabled) {
   const int textW = rc.width - 2 * kaftReaderPx(r, 8);
   // One long word may run closer to the edge rather than break.
   const bool wideWord = !strchr(label, ' ') && r.getTextWidth(TILE_FONT, label, BOLD) > textW;
@@ -177,13 +177,13 @@ void tileContent(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const
   if (art) {
     MaskArt solid = *art;
     if (!solid.ink && !solid.gray) solid.ink = solid.dark;  // icons of one gray layer: ink, like the others
-    icon(r, solid, Rect(rc.x, y, rc.width, iconSize), enabled ? 0 : DISABLED_LEVEL, !on);
+    icon(r, solid, Rect(rc.x, y, rc.width, iconSize), enabled ? 0 : DISABLED_LEVEL);
   }
   y += iconSize + gap;
   for (int i = 0; i < labelLines.count; ++i) {
     const char* line = labelLines.line[i];
     levelText(r, TILE_FONT, rc.x + (rc.width - r.getTextWidth(TILE_FONT, line, BOLD)) / 2, y, line,
-              enabled ? 0 : DISABLED_LEVEL, BOLD, !on);
+              enabled ? 0 : DISABLED_LEVEL, BOLD);
     y += lh;
   }
 }
@@ -191,12 +191,12 @@ void tileContent(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const
 
 void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const bool enabled) {
   kaftPlate(r, rc, kaftReaderPx(r, PLATE_RADIUS), true, true, false);
-  tileContent(r, rc, art, label, enabled, false);
+  tileContent(r, rc, art, label, enabled);
 }
 
 void kaftMenuCell(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const bool on) {
   kaftCell(r, rc, on);
-  tileContent(r, rc, art, label, true, on);
+  tileContent(r, rc, art, label, true);
 }
 
 // Header block: a 40 px first line, 8 px padding, then the 1 px border. The
@@ -246,9 +246,9 @@ void kaftReaderSlider(const GfxRenderer& r, const Rect& rc, const char* minLabel
                       const int permille, const bool divider) {
   Rect minus, track, plus;
   kaftReaderSliderRects(r, rc, minus, track, plus);
-  groupPlate(r, minus, true, false, false);
-  groupPlate(r, track, false, false, false);
-  groupPlate(r, plus, false, true, false);
+  groupPlate(r, minus, true, false);
+  groupPlate(r, track, false, false);
+  groupPlate(r, plus, false, true);
   icon(r, icon_cc_minus, minus, 0);
   icon(r, icon_cc_plus, plus, 0);
 
@@ -460,19 +460,18 @@ void kaftReaderPager(const GfxRenderer& r, const Rect& rc, const char* text, con
 
 void kaftReaderSegment(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected, const bool first,
                        const bool last, const MaskArt* art) {
-  groupPlate(r, rc, first, last, selected);
-  kaftReaderSegmentLabel(r, rc, label, selected, art);
+  if (selected) groupPlate(r, rc, first, last, KaftShade::SELECTED);
+  kaftReaderSegmentLabel(r, rc, label, art);
 }
 
-void kaftReaderSegmentLabel(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected,
-                            const MaskArt* art) {
+void kaftReaderSegmentLabel(const GfxRenderer& r, const Rect& rc, const char* label, const MaskArt* art) {
   if (art && (!label || !*label)) {
-    icon(r, *art, rc, 0, !selected);  // paper ink on the dark selected plate
+    icon(r, *art, rc, 0);
     return;
   }
   const int w = r.getTextWidth(SMALL, label, BOLD);
   const int x = rc.x + (rc.width - w) / 2;
-  r.drawText(SMALL, x, rc.y + (rc.height - r.getLineHeight(SMALL)) / 2, label, !selected, BOLD);
+  r.drawText(SMALL, x, rc.y + (rc.height - r.getLineHeight(SMALL)) / 2, label, true, BOLD);
 }
 
 void kaftReaderCaption(const GfxRenderer& r, const Rect& rc, const char* text) {

@@ -24,11 +24,9 @@ constexpr int FONT = UI_10_FONT_ID;
 constexpr auto BOLD = EpdFontFamily::BOLD;
 int D(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 
-// `ink` false is paper ink on a dark plate; the secondary gray of two-tone icons
-// then lands at the same fraction toward the plate (level 6 of 15 either way).
-void icon(const GfxRenderer& r, const MaskArt& art, const Rect& rc, const bool ink) {
+void icon(const GfxRenderer& r, const MaskArt& art, const Rect& rc) {
   const int s = D(r, 24);
-  drawMaskArt(r, art, CC_ICON_SRC, rc.x + (rc.width - s) / 2, rc.y + (rc.height - s) / 2, s, ink);
+  drawMaskArt(r, art, CC_ICON_SRC, rc.x + (rc.width - s) / 2, rc.y + (rc.height - s) / 2, s, true);
 }
 
 // A single-layer icon at a flat gray level (the disabled minus and plus).
@@ -98,10 +96,9 @@ void disabledTrack(const GfxRenderer& r, const Rect& tr, const char* label, cons
 
 constexpr int KAFT_PLATE_LEVEL = KaftShade::PLACEHOLDER;  // surface/placeholder on paper
 
-// A rounded plate in black (`dark`) or the light button gray. Gray frames draw
-// black for smooth corners, then tint it to the design's gray.
-void kaftPlate(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right,
-               const bool dark) {
+// Gray frames draw black for smooth corners, then tint it to the design's gray.
+void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right,
+                    const int level) {
   if (rc.width <= 0) return;
   const bool round = left || right;
 #if CROSSPOINT_GRAY_UI
@@ -111,11 +108,11 @@ void kaftPlate(const GfxRenderer& r, const Rect& rc, const int radius, const boo
     } else {
       r.fillRect(rc.x, rc.y, rc.width, rc.height, true);
     }
-    if (!dark) r.tintGray(rc.x, rc.y, rc.width, rc.height, KAFT_PLATE_LEVEL);
+    if (level < KaftShade::INK) r.tintGray(rc.x, rc.y, rc.width, rc.height, level);
     return;
   }
 #endif
-  const Color color = dark ? Color::Black : Color::LightGray;
+  const Color color = level >= KaftShade::INK ? Color::Black : Color::LightGray;
   if (round) {
     r.fillRoundedRect(rc.x, rc.y, rc.width, rc.height, radius, left, right, left, right, color);
   } else {
@@ -123,14 +120,14 @@ void kaftPlate(const GfxRenderer& r, const Rect& rc, const int radius, const boo
   }
 }
 
+// A rounded plate in black (`dark`) or the light button gray.
+void kaftPlate(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right,
+               const bool dark) {
+  kaftPlateLevel(r, rc, radius, left, right, dark ? KaftShade::INK : KAFT_PLATE_LEVEL);
+}
+
 void kaftCell(const GfxRenderer& r, const Rect& rc, const bool on) {
-  r.fillRect(rc.x, rc.y, rc.width, rc.height, on);
-  const int line = std::max(1, D(r, 1));
-  if (rc.y + rc.height < r.getScreenHeight()) {
-    kaftGrayFill(r, rc.x, rc.y + rc.height - line, rc.width, line, KaftShade::INTERACTION_BORDER);
-  }
-  if (rc.x + rc.width >= r.getScreenWidth()) return;
-  kaftGrayFill(r, rc.x + rc.width - line, rc.y, line, rc.height, KaftShade::INTERACTION_BORDER);
+  kaftPlateLevel(r, rc, 0, false, false, on ? KaftShade::SELECTED : KaftShade::PAPER);
 }
 
 void KaftTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
@@ -154,11 +151,11 @@ void KaftTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCe
     };
     const bool beside = i == 0 && rowColumns < columns;
     const int end = beside ? rowColumns : columns;
-    const int plus = end - (toggle ? 2 : 1);
-    layout.minus[i] = cell(first, first + 1);
-    layout.track[i] = cell(first + 1, plus);
-    layout.plus[i] = cell(plus, plus + 1);
-    layout.toggle[i] = toggle ? cell(end - 1, end) : Rect();
+    const int minus = first + (toggle ? 1 : 0);
+    layout.toggle[i] = toggle ? cell(first, minus) : Rect();
+    layout.minus[i] = cell(minus, minus + 1);
+    layout.track[i] = cell(minus + 1, end - 1);
+    layout.plus[i] = cell(end - 1, end);
     if (beside) {
       first = rowColumns;
     } else {
@@ -185,9 +182,9 @@ void KaftTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec
     kaftCell(renderer, layout.minus[i], false);
     kaftCell(renderer, layout.track[i], false);
     kaftCell(renderer, layout.plus[i], false);
-    // Inside the cell's lines.
-    const int line = std::max(1, D(renderer, 1));
-    const Rect tr{layout.track[i].x, layout.track[i].y, layout.track[i].width - line, layout.track[i].height - line};
+    // Lower than its cell, so that the two tracks stay apart.
+    const int inset = D(renderer, 6);
+    const Rect tr{layout.track[i].x, layout.track[i].y + inset, layout.track[i].width, layout.track[i].height - 2 * inset};
     const bool locked = i == 1 && state.autoWarmth;
     if (locked) {
       disabledTrack(renderer, tr, tr(STR_AUTO_WARMTH), state.percent[i]);
@@ -197,20 +194,19 @@ void KaftTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec
       const int fill = tr.width * std::clamp(state.percent[i], 0, 100) / 100;
       if (fill > 0) renderer.fillRect(tr.x, tr.y, fill, tr.height, true);
       trackText(renderer, tr, i == 0 ? tr(STR_BRIGHTNESS) : tr(STR_WARMTH), state.percent[i]);
-      icon(renderer, icon_cc_minus, layout.minus[i], true);
-      icon(renderer, icon_cc_plus, layout.plus[i], true);
+      icon(renderer, icon_cc_minus, layout.minus[i]);
+      icon(renderer, icon_cc_plus, layout.plus[i]);
     }
     const auto& tg = layout.toggle[i];
     if (tg.width > 0) {
-      // On: black, with the icon in paper. Off, and with auto warmth: paper, like the tiles.
-      const bool on = state.toggleOn[i] && !locked;
-      kaftCell(renderer, tg, on);
-      icon(renderer, locked ? icon_cc_autoWarmth : rowIcon[i], tg, !on);
+      // Off, and with auto warmth: paper, like the tiles.
+      kaftCell(renderer, tg, state.toggleOn[i] && !locked);
+      icon(renderer, locked ? icon_cc_autoWarmth : rowIcon[i], tg);
     }
   }
 
   const char* labels[CC_TILES] = {tr(STR_WIFI), tr(STR_INVERT), tr(STR_BLUETOOTH)};
-  // A radio that is off is gray, hollow (Wi-Fi) or crossed out (Bluetooth), and its cell is not black.
+  // A radio that is off is gray, hollow (Wi-Fi) or crossed out (Bluetooth), and its cell is not gray.
   const MaskArt wifiOff{icon_wifiOff.gray, nullptr, nullptr};
   const MaskArt bluetoothOff{icon_bluetoothOff.gray, nullptr, nullptr};
   const MaskArt tileIcon[CC_TILES] = {state.tileOn[CC_TILE_WIFI] ? icon_k_wifi : wifiOff, icon_cc_inverted,

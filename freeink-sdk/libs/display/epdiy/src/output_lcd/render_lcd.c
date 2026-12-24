@@ -93,8 +93,6 @@ static void IRAM_ATTR handle_lcd_frame_done(RenderContext_t* ctx) {
 #ifndef EPD_MIN_PHASE_US
 #define EPD_MIN_PHASE_US 12000
 #endif
-static int s_min_phase_us = EPD_MIN_PHASE_US;
-void epd_set_min_phase_us(int us) { s_min_phase_us = us > EPD_MIN_PHASE_US ? us : EPD_MIN_PHASE_US; }
 static int s_prefill_lines = 192;
 static StaticSemaphore_t s_scan_lock_storage;
 static SemaphoreHandle_t s_scan_lock;
@@ -140,7 +138,7 @@ void epd_lcd_get_timing(int* average,int* minimum,int* maximum) {
 
 static void pace_phase(int64_t phase_start_us) {
     for (;;) {
-        if (esp_timer_get_time() - phase_start_us >= s_min_phase_us) {
+        if (esp_timer_get_time() - phase_start_us >= EPD_MIN_PHASE_US) {
             break;
         }
         vTaskDelay(0);

@@ -206,6 +206,8 @@ class HalDisplay {
   bool displayGray16Image(const uint8_t* levels, bool fast) {
     return einkDisplay.displayGray16Image(levels, true, fast);
   }
+  // For a menu over a page: a shorter frame, whose grays may be less exact.
+  bool displayGray16Menu(const uint8_t* levels) { return einkDisplay.displayGray16Menu(levels); }
   // For typing: changed pixels go straight to black or white in a few frames.
   // False when the panel cannot now; nothing was drawn.
   bool displayGray16Quick(const uint8_t* levels) { return einkDisplay.displayGray16Quick(levels); }

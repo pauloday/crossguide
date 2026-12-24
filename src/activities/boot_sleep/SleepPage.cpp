@@ -11,17 +11,16 @@
 
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
+#include "components/themes/kaft/KaftTheme.h"
 #include "fontIds.h"
 
 namespace sleeppage {
 namespace {
 
 constexpr char FILE_PATH[] = "/.crosspoint/sleep_frame.bin";
-constexpr uint32_t FILE_MAGIC = 0x32504C53;  // "SLP2"
+constexpr uint32_t FILE_MAGIC = 0x33504C53;  // "SLP3"
 
 // Design px.
-constexpr int PAGE_HEIGHT = 34;    // the book's own status bar: 8, a row of 18, 8
-constexpr int SCREEN_HEIGHT = 50;  // the status row of the other screens
 constexpr int SIDE = 16;
 constexpr int GAP = 12;
 constexpr int FONT = UI_10_FONT_ID;
@@ -33,10 +32,8 @@ struct FileHeader {
   uint8_t gray;
   uint8_t orientation;
   uint8_t inverted;
-  uint8_t fullPage;
+  uint8_t unused;
 };
-
-bool fullPageShown = false;
 
 const char* word(const State state) {
   switch (state) {
@@ -50,7 +47,7 @@ const char* word(const State state) {
 }
 
 struct Layout {
-  int height;
+  int top;
   int left;
   int right;
   int stateLeft;  // room for the longest of the three words
@@ -61,7 +58,8 @@ Layout layoutOf(const GfxRenderer& r) {
   int top, right, bottom, left;
   r.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   Layout l;
-  l.height = top + designToLogical(r, fullPageShown ? PAGE_HEIGHT : SCREEN_HEIGHT);
+  const int height = kaftFootLineHeight();
+  l.top = r.getScreenHeight() - bottom - height;
   const int side = designToLogical(r, SIDE);
   l.left = left + side;
   l.right = r.getScreenWidth() - right - side;
@@ -70,7 +68,7 @@ Layout layoutOf(const GfxRenderer& r) {
     widest = std::max(widest, r.getTextWidth(FONT, word(s), BOLD));
   }
   l.stateLeft = l.right - widest;
-  l.textY = top + (l.height - top - r.getLineHeight(FONT)) / 2;
+  l.textY = l.top + (height - r.getLineHeight(FONT)) / 2;
   return l;
 }
 
@@ -88,7 +86,7 @@ void inFrame(GfxRenderer& r, Draw&& draw) {
 
 void drawState(GfxRenderer& r, const Layout& l, const State state) {
   const int x = l.stateLeft - designToLogical(r, 2);
-  r.fillRect(x, 0, r.getScreenWidth() - x, l.height, true);
+  r.fillRect(x, l.top, r.getScreenWidth() - x, r.getScreenHeight() - l.top, true);
   const char* text = word(state);
   const int width = r.getTextWidth(FONT, text, BOLD);
   r.drawText(FONT, l.right - width, l.textY, text, false, BOLD);
@@ -102,12 +100,11 @@ bool wanted(const bool fromTimeout) {
           SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
 }
 
-void show(GfxRenderer& r, const std::string& title, const bool fullPage, const State state) {
-  fullPageShown = fullPage;
+void show(GfxRenderer& r, const std::string& title, const State state) {
   const Layout l = layoutOf(r);
   inFrame(r, [&] {
     // White on black, so that it is not taken for a part of the screen under it.
-    r.fillRect(0, 0, r.getScreenWidth(), l.height, true);
+    r.fillRect(0, l.top, r.getScreenWidth(), r.getScreenHeight() - l.top, true);
     if (!title.empty()) {
       const std::string shown =
           r.truncatedText(FONT, title.c_str(), l.stateLeft - designToLogical(r, GAP) - l.left, BOLD);
@@ -148,7 +145,7 @@ bool save(const GfxRenderer& r) {
                           static_cast<uint8_t>(gray),
                           static_cast<uint8_t>(r.getOrientation()),
                           static_cast<uint8_t>(display.isInverted()),
-                          static_cast<uint8_t>(fullPageShown)};
+                          0};
   HalFile file;
   if (!Storage.openFileForWrite("SLP", FILE_PATH, file)) return false;
   const bool ok = file.write(&header, sizeof(header)) == sizeof(header) && file.write(data, size) == size;
@@ -196,7 +193,6 @@ bool restore(GfxRenderer& r) {
 #endif
   display.setInverted(header.inverted != 0);
   r.setOrientation(static_cast<GfxRenderer::Orientation>(header.orientation));
-  fullPageShown = header.fullPage != 0;
   r.adoptShownFrame();
   LOG_INF("SLP", "Page restored in %lu ms", millis() - start);
   return true;

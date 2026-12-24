@@ -464,15 +464,14 @@ int kaftColumns(const GfxRenderer& r) { return r.getScreenWidth() > r.getScreenH
 
 int kaftColumnX(const GfxRenderer& r, const int column) { return r.getScreenWidth() * column / kaftColumns(r); }
 
-KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, const bool withMessage, const int top) {
+KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, const bool withMessage) {
   using navstrip::Place;
   const auto D = [&r](const int px) { return designToLogical(r, px); };
   KaftStripRow row;
   const int height = kaftStripHeaderHeight(r);
-  const int centerY = top + kaftStripRowTop(r) + D(20);
+  const int centerY = kaftStripRowTop(r) + D(20);
   const int icon = D(24);
   const int gap = D(8);
-  const int line = std::max(1, D(1));
   // Tools shares its cell with the battery.
   const BatteryLabel battery = batteryLabel();
   const int firstPlace = kaftColumns(r) - (stripPlaces() - 1);  // the others are at the right
@@ -480,38 +479,38 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, cons
   const int free = kaftColumnX(r, firstPlace) - first;
 
   const bool onTools = here == Place::Settings;
-  const Rect tools(0, top, first, height);
+  const Rect tools(0, 0, first, height);
   row.place[static_cast<int>(Place::Settings)] = tools;
   if (free > 0) {
-    kaftCell(r, Rect(first, top, free, height), false);
+    kaftCell(r, Rect(first, 0, free, height), false);
     row.freeLeft = first + gap;
-    row.freeRight = first + free - line - gap;
+    row.freeRight = first + free - gap;
   }
   int column = firstPlace;
   for (int i = 0; i < navstrip::COUNT; ++i) {
     const auto place = static_cast<Place>(i);
     if (place == Place::Settings || !navstrip::available(place)) continue;
     const int x = kaftColumnX(r, column++);
-    const Rect cell(x, top, kaftColumnX(r, column) - x, height);
+    const Rect cell(x, 0, kaftColumnX(r, column) - x, height);
     kaftCell(r, cell, place == here);
     drawMaskArt(r, navstrip::icon(place), KAFT_ICON_SRC, cell.x + (cell.width - icon) / 2, centerY - icon / 2, icon,
-                place != here);
+                true);
     row.place[i] = cell;
     inputfeedback::target(r, cell);
   }
 
-  const int slotTop = top + kaftStripRowTop(r);
-  const Rect over(D(4), slotTop, first + free - line - 2 * D(4), D(40));
+  const int slotTop = kaftStripRowTop(r);
+  const Rect over(D(4), slotTop, first + free - 2 * D(4), D(40));
   kaftSetStatusSlots(free > 0 ? Rect(row.freeLeft, slotTop, row.freeRight - row.freeLeft, D(40)) : over, over);
   const char* const message = withMessage ? statusline::text() : nullptr;
   const Rect slot = message ? GUI.statusLineSlot(r) : Rect();
   const bool coversTools = message && slot.x == over.x;
   kaftCell(r, tools, onTools && !coversTools);
   if (!coversTools) {
-    const int width = icon + D(4) + batteryLabelRow(r, battery, 0, 0, /*draw=*/false);
-    const int x = (first - width) / 2;
-    drawMaskArt(r, navstrip::icon(Place::Settings), KAFT_ICON_SRC, x, centerY - icon / 2, icon, !onTools);
-    batteryLabelRow(r, battery, x + icon + D(4), centerY, /*draw=*/true, !onTools);
+    const int label = batteryLabelRow(r, battery, 0, 0, /*draw=*/false) + D(4);
+    const int x = (first - label - icon) / 2;
+    batteryLabelRow(r, battery, x, centerY, /*draw=*/true);
+    drawMaskArt(r, navstrip::icon(Place::Settings), KAFT_ICON_SRC, x + label, centerY - icon / 2, icon, true);
   }
   inputfeedback::target(r, tools);
   if (message) {

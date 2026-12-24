@@ -711,10 +711,10 @@ void SleepActivity::onEnter() {
   // A choice Kaft doesn't offer can still arrive from the web settings page.
   if (UITheme::getInstance().isKaft()) SETTINGS.useKaftSleepScreens();
 
-  // The current frame stays as it is, in its own polarity (night mode too), under a header.
+  // The current frame stays as it is, in its own polarity (night mode too), over a title line.
   if (sleeppage::wanted(fromTimeout)) {
     renderer.setOrientation(orientation);
-    return sleeppage::show(renderer, title, fullPage, sleeppage::State::Off);
+    return sleeppage::show(renderer, title, sleeppage::State::Off);
   }
 
   const bool frameWasInverted = display.isInverted();

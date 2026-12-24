@@ -1115,7 +1115,11 @@ void loop() {
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
   mappedInputManager.update();
-  if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity()) renderer.powerUpSoon();
+  if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity()) {
+    // Full speed first: a clock change while the panel powers up can break its I2C transfers, and the frame fails.
+    powerManager.setPowerSaving(false);
+    renderer.powerUpSoon();
+  }
 
   // Bluetooth page turner, before the USB drive's early return: a card handed to USB stops the radio
   // before anything else.
@@ -1137,7 +1141,10 @@ void loop() {
   if (audioHoldsRadio) scene.storageBusy = true;
 #endif
   bool remoteActed = bleturner::tick(scene);
-  if (remoteActed) renderer.powerUpSoon();
+  if (remoteActed) {
+    powerManager.setPowerSaving(false);
+    renderer.powerUpSoon();
+  }
 #if CROSSFADE_AUDIO_LE
   if (audioHoldsRadio) {
     const auto turner = bleturner::status();
@@ -1350,7 +1357,6 @@ void loop() {
     audioJustWoke = false;
     lastActivityTime = millis();
   }
-  if (mappedInputManager.hasRemoteClick()) renderer.powerUpSoon();
   const bool userInput = gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() ||
                          halTiltSensor.hadActivity() || remoteActed || mappedInputManager.hasRemoteClick();
   if (userInput) lastInputTime = millis();
@@ -1359,6 +1365,7 @@ void loop() {
       (debugWebServer && debugWebServer->isRunning())) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
+    if (mappedInputManager.hasRemoteClick()) renderer.powerUpSoon();
   }
 
   static bool screenshotButtonsReleased = true;

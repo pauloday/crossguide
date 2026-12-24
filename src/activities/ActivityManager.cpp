@@ -529,10 +529,8 @@ navstrip::Place ActivityManager::place() const {
   return navstrip::Place::Settings;  // Tools leads to every other screen
 }
 
-bool ActivityManager::fillsScreen() const { return currentActivity && currentActivity->fillsScreen(); }
-
 bool ActivityManager::goToSleep(bool fromTimeout) {
-  auto sleep = std::make_unique<SleepActivity>(renderer, mappedInput, contentTitle(), fillsScreen(), fromTimeout);
+  auto sleep = std::make_unique<SleepActivity>(renderer, mappedInput, contentTitle(), fromTimeout);
   auto* screen = sleep.get();
   replaceActivity(std::move(sleep));
   if (pendingAction == PendingAction::Replace) pendingAction = PendingAction::ReplaceForSleep;
