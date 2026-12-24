@@ -1,5 +1,3 @@
-// mbedTLS 4 (ESP-IDF 6) moved the plain hash functions behind this opt-in.
-#define MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
 #include "CardSync.h"
 
 // HttpDownloader.h first: see OtaUpdater.cpp.
@@ -12,8 +10,7 @@
 #include <Logging.h>
 #include <SecureHttpClient.h>
 #include <StreamingJsonParser.h>
-#include <mbedtls/private/sha1.h>
-#include <mbedtls/private/sha256.h>
+#include <psa/crypto.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -125,56 +122,56 @@ std::string hex(const uint8_t* bytes, const size_t len) {
   return out;
 }
 
-// The hash git gives a file: SHA-1 over "blob <size>", a zero byte and the content.
-class GitHash {
+class Hash {
  public:
-  explicit GitHash(const size_t size) {
-    mbedtls_sha1_init(&sha_);
-    restart(size);
+  explicit Hash(const psa_algorithm_t algorithm) : algorithm_(algorithm) {
+    psa_crypto_init();
+    restart();
   }
-  ~GitHash() { mbedtls_sha1_free(&sha_); }
-  GitHash(const GitHash&) = delete;
-  GitHash& operator=(const GitHash&) = delete;
+  ~Hash() { psa_hash_abort(&operation_); }
+  Hash(const Hash&) = delete;
+  Hash& operator=(const Hash&) = delete;
 
+  void restart() {
+    psa_hash_abort(&operation_);
+    psa_hash_setup(&operation_, algorithm_);
+  }
+  void add(const uint8_t* data, const size_t len) { psa_hash_update(&operation_, data, len); }
+  // Empty when the hash could not be made, which matches no file.
+  std::string finish() {
+    uint8_t out[32];
+    size_t len = 0;
+    if (psa_hash_finish(&operation_, out, sizeof(out), &len) != PSA_SUCCESS) return {};
+    return hex(out, len);
+  }
+
+ private:
+  psa_algorithm_t algorithm_;
+  psa_hash_operation_t operation_ = PSA_HASH_OPERATION_INIT;
+};
+
+// The hash git gives a file: SHA-1 over "blob <size>", a zero byte and the content.
+class GitHash : public Hash {
+ public:
+  explicit GitHash(const size_t size) : Hash(PSA_ALG_SHA_1) { addHead(size); }
   void restart(const size_t size) {
-    mbedtls_sha1_starts(&sha_);
+    Hash::restart();
+    addHead(size);
+  }
+
+ private:
+  void addHead(const size_t size) {
     const std::string head = "blob " + std::to_string(size);
     add(reinterpret_cast<const uint8_t*>(head.c_str()), head.size() + 1);
   }
-  void add(const uint8_t* data, const size_t len) { mbedtls_sha1_update(&sha_, data, len); }
-  std::string finish() {
-    uint8_t out[20];
-    mbedtls_sha1_finish(&sha_, out);
-    return hex(out, sizeof(out));
-  }
-
- private:
-  mbedtls_sha1_context sha_;
 };
 
-class Sha256 {
+class Sha256 : public Hash {
  public:
-  Sha256() {
-    mbedtls_sha256_init(&sha_);
-    mbedtls_sha256_starts(&sha_, 0);
-  }
-  ~Sha256() { mbedtls_sha256_free(&sha_); }
-  Sha256(const Sha256&) = delete;
-  Sha256& operator=(const Sha256&) = delete;
-
-  void add(const uint8_t* data, const size_t len) { mbedtls_sha256_update(&sha_, data, len); }
-  std::string finish() {
-    uint8_t out[32];
-    mbedtls_sha256_finish(&sha_, out);
-    return hex(out, sizeof(out));
-  }
-
- private:
-  mbedtls_sha256_context sha_;
+  Sha256() : Hash(PSA_ALG_SHA_256) {}
 };
 
 // Whether the card's file already has this content: a run that was cut off, or a card filled on a computer.
-template <typename Hash>
 bool fileHas(const std::string& path, const size_t size, Hash& hash, const std::string& expected) {
   if (!Storage.exists(path.c_str())) return false;
   HalFile file = Storage.open(path.c_str(), O_RDONLY);
