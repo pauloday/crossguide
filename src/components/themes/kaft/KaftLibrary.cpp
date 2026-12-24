@@ -7,14 +7,12 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
-
 #include <esp_heap_caps.h>
 
 #include <algorithm>
 #include <cmath>
 #include <string>
 
-#include "KaftTheme.h"
 #include "RecentBooksStore.h"
 #include "UiFontIds.h"
 #include "components/InputFeedback.h"
@@ -22,6 +20,7 @@
 #include "components/UITheme.h"
 #include "components/icons/emptyStateIcons.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -128,7 +127,7 @@ const ShelfCover* shelfCover(const GfxRenderer& renderer, const std::string& pat
 }
 }  // namespace
 
-void KaftTheme::releaseReadingShelf() const {
+void BaseTheme::releaseReadingShelf() const {
   for (ShelfCover& slot : shelfCache) dropShelfCover(slot);
 }
 
@@ -137,13 +136,13 @@ const uint8_t* kaftCoverToneLut() { return coverLuts().lut[0]; }
 // Thumb generation fits the art in a box 0.6 x the requested height, so ask for
 // enough height that a 2:3 cover is as wide as the front slot; smaller slots
 // scale the art down.
-int KaftTheme::readingShelfThumbHeight(const GfxRenderer& renderer) const { return (D(renderer, COVER_W) * 5 + 2) / 3; }
+int BaseTheme::readingShelfThumbHeight(const GfxRenderer& renderer) const { return (D(renderer, COVER_W) * 5 + 2) / 3; }
 
 // Figma "Unread: empty" and friends: the content area is a centred column with 32 px padding,
 // a 96 px icon, 16 px, then a 18 px SemiBold title and a 14 px Regular line in text/secondary 4 px
 // below it; both centred and wrapped to the column.
 // A `lead` line (USB drive connected) sits between them: 15 px Regular in ink, 4 px under the title.
-int KaftTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const EmptyIcon icon, const char* title,
+int BaseTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const EmptyIcon icon, const char* title,
                               const char* body, const char* lead, const int reserveBelow) const {
   const int iconSize = D(renderer, 96);
   const int textW = std::min(D(renderer, TEXT_W), area.width);
@@ -252,7 +251,7 @@ int KaftTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const Empt
   return y;
 }
 
-void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const ReadingShelfSpec& spec,
+void BaseTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const ReadingShelfSpec& spec,
                                  ReadingShelfLayout& layout) const {
   layout = ReadingShelfLayout();
   const int lineTitle = renderer.getLineHeight(UI_12_FONT_ID);
@@ -487,14 +486,14 @@ int gridCellHeight(const GfxRenderer& r, const int cellWidth) {
 }
 }  // namespace
 
-int KaftTheme::bookGridPageSize(const GfxRenderer& r, const Rect& area) const {
+int BaseTheme::bookGridPageSize(const GfxRenderer& r, const Rect& area) const {
   const int w = gridCellWidth(r, area);
   if (w <= 0) return 0;
   const int rows = (area.height - D(r, GRID_PAD) + D(r, GRID_GAP)) / (gridCellHeight(r, w) + D(r, GRID_GAP));
   return std::max(1, rows) * GRID_COLUMNS;
 }
 
-Rect KaftTheme::bookGridCell(const GfxRenderer& r, const Rect& area, const int slot) const {
+Rect BaseTheme::bookGridCell(const GfxRenderer& r, const Rect& area, const int slot) const {
   const int w = gridCellWidth(r, area);
   const int h = gridCellHeight(r, w);
   const int col = slot % GRID_COLUMNS;
@@ -504,11 +503,11 @@ Rect KaftTheme::bookGridCell(const GfxRenderer& r, const Rect& area, const int s
 }
 
 // As listCoverThumbHeight: 5/3 of the cover width makes thumbs at least the cover's size.
-int KaftTheme::bookGridThumbHeight(const GfxRenderer& r, const Rect& area) const {
+int BaseTheme::bookGridThumbHeight(const GfxRenderer& r, const Rect& area) const {
   return (gridCellWidth(r, area) * 5 + 2) / 3;
 }
 
-void KaftTheme::drawBookGridCell(const GfxRenderer& r, const Rect& cell, const ListRowSpec& spec,
+void BaseTheme::drawBookGridCell(const GfxRenderer& r, const Rect& cell, const ListRowSpec& spec,
                                  const bool highlight) const {
   if (highlight) {
     const int pad = D(r, GRID_FOCUS_PAD);

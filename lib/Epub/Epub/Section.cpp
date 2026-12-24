@@ -573,7 +573,7 @@ int Section::getTocIndexForPage(const int page) const {
     size_t hash;
     int index;
   };
-  // Bound scratch space to 512 bytes on C3; anchor text stays in the existing caches.
+  // Bound scratch space to 512 bytes; anchor text stays in the existing caches.
   constexpr size_t BATCH_SIZE = 64;
   auto targets = makeUniqueNoThrow<TocAnchor[]>(BATCH_SIZE);
   if (!targets) {

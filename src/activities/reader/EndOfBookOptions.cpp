@@ -17,7 +17,7 @@
 #include "components/FocusVisibility.h"
 #include "components/MaskIcon.h"
 #include "components/UITheme.h"
-#include "components/themes/kaft/KaftTheme.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 #include "util/ButtonNavigator.h"
 #include "util/NextBookFinder.h"
@@ -44,18 +44,16 @@ void EndOfBookOptions::loadOnce(const std::string& currentBookPath) {
   names = NextBookFinder::findNextBooks(currentBookPath, MAX_SUGGESTIONS);
   // Kaft draws the covers only in portrait; a landscape page offers just Home, so no hidden
   // cover can take the cursor or a Confirm.
-  if (GUI.hasRowList() && renderer.getScreenWidth() >= renderer.getScreenHeight()) {
+  if (renderer.getScreenWidth() >= renderer.getScreenHeight()) {
     names.clear();
   }
   selector.store(0, std::memory_order_relaxed);
-  if (!names.empty() || GUI.hasRowList()) {
-    // One-time app setup on the render task, before the first render/route. Kaft always shows
-    // the designed screen, which has its Home button even with no books to suggest.
-    resetUi();
-    app.on(ACTION_ROW, &EndOfBookOptions::onRowEvent, this);
-    app.setScreen(&EndOfBookOptions::listScreen, this);
-    buildRowItems();
-  }
+  // One-time app setup on the render task, before the first render/route. Kaft always shows
+  // the designed screen, which has its Home button even with no books to suggest.
+  resetUi();
+  app.on(ACTION_ROW, &EndOfBookOptions::onRowEvent, this);
+  app.setScreen(&EndOfBookOptions::listScreen, this);
+  buildRowItems();
   // Release-publish so the main task, which gates all access on isLoaded, never
   // observes a partially built list (rowItems/rowLabels included)
   isLoaded.store(true, std::memory_order_release);
@@ -84,9 +82,7 @@ void EndOfBookOptions::buildRowItems() {
   }
 }
 
-bool EndOfBookOptions::menuActive() const {
-  return isLoaded.load(std::memory_order_acquire) && (!names.empty() || GUI.hasRowList());
-}
+bool EndOfBookOptions::menuActive() const { return isLoaded.load(std::memory_order_acquire); }
 
 std::string EndOfBookOptions::fullPath(const size_t index) const {
   if (index >= names.size()) {
@@ -170,44 +166,20 @@ void EndOfBookOptions::listScreen(UiScreen& screen, void* user) {
 }
 
 void EndOfBookOptions::buildListScreen(UiScreen& screen) {
-  if (GUI.hasRowList()) {
-    // Kaft draws the screen itself in renderKaft(); here the covers and Home button take taps.
-    for (size_t i = 0; i < kaftHitCount; ++i) {
-      const Rect& r = kaftHits[i];
-      screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y),
-                                   static_cast<int16_t>(r.width), static_cast<int16_t>(r.height)},
-                         ACTION_ROW, static_cast<int16_t>(i), fui::InputTouch);
-    }
-    return;
+  // Kaft draws the screen itself in renderKaft(); here the covers and Home button take taps.
+  for (size_t i = 0; i < kaftHitCount; ++i) {
+    const Rect& r = kaftHits[i];
+    screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
+                                 static_cast<int16_t>(r.height)},
+                       ACTION_ROW, static_cast<int16_t>(i), fui::InputTouch);
   }
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  // Same layout math as render(): the list band starts under the title/subtitle it
-  // draws, and stops above the button hints (the safe-area bottom edge).
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const int titleY = safe.y + safe.height / 8;
-  const int subtitleY = titleY + renderer.getLineHeight(UI_12_FONT_ID) + metrics.verticalSpacing;
-  const int listTop = subtitleY + renderer.getLineHeight(UI_10_FONT_ID) + metrics.verticalSpacing * 2;
-  screen.setContentMarginFromScreen(fui::Insets{
-      static_cast<int16_t>(listTop), static_cast<int16_t>(renderer.getScreenWidth() - (safe.x + safe.width)),
-      static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height) + metrics.verticalSpacing),
-      static_cast<int16_t>(safe.x)});
-
-  // rowLabels/rowItems were built once in loadOnce() (see buildRowItems())
-  // and reused here on every repaint.
-  fui::ListProps props;
-  props.items = rowItems;
-  props.count = static_cast<uint16_t>(rowCount);
-  props.selectedIndex = static_cast<int16_t>(selector.load(std::memory_order_relaxed));
-  props.action = ACTION_ROW;
-  props.inputMask = fui::InputTouch;  // physical buttons stay in handleMenuInput()
-  screen.list(props);
 }
 
 // Figma "End of book" (479:24354, 479:24390, 479:24426): the finished mark with "Finished reading" and
 // "On to the next one!", up to three of the next books as covers with their titles, and a bottom band
 // with one full-width button. Hit rects: covers 0..n-1, then Home (index names.size()).
 void EndOfBookOptions::renderKaft(GfxRenderer& r) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const auto D = [&](const int px) { return designToLogical(r, px); };
   const Rect content = UITheme::getContentArea(r);
   const int width = r.getScreenWidth();
@@ -217,11 +189,7 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
   for (auto& hit : kaftHits) hit = Rect();
 
   // Battery and icon strip, as every Kaft screen has it.
-  // At HEADER_STATUS_TOP below the bezel offset, where every other Kaft screen has it.
-  const int bandY = BoardConfig::ACTIVE.headerOffsetY + BaseTheme::HEADER_STATUS_TOP;
-  GUI.drawHeaderStatusRow(r, fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(bandY),
-                                       static_cast<int16_t>(content.width),
-                                       static_cast<int16_t>(GUI.headerStatusRowStrip())});
+  GUI.drawHeaderStatusRow(r);
 
   // Bottom band: one cell with the Home action, the same band as the Library's footer.
   const int footerH = GUI.segmentedFooterHeight(r);
@@ -238,7 +206,7 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
   // Covers need the portrait layout; a landscape page keeps the message and the button.
   const bool covers = !names.empty() && r.getScreenWidth() < r.getScreenHeight();
   const int coversH = covers ? D(203) : 0;  // 139 cover + 8 + 40 text + 16
-  const int top = D(48) + BoardConfig::ACTIVE.headerOffsetY;  // under the icon strip, which the bezel offset lowers
+  const int top = D(48);                    // under the icon strip
   // Landscape has no room for the big mark: the two lines alone.
   const bool landscape = r.getScreenWidth() >= r.getScreenHeight();
   GUI.drawEmptyState(r, Rect{content.x, top, content.width, footerY - coversH - top},
@@ -294,38 +262,7 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
 }
 
 void EndOfBookOptions::render(GfxRenderer& renderer, const MappedInputManager& input) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
 
-  if (GUI.hasRowList()) {
-    renderKaft(renderer);
-    return;
-  }
-
-  if (!menuActive()) {
-    // No suggestions: the historical plain end screen. 3/8 of the screen height matches
-    // the previous fixed position on the 480x800 panel and scales to other resolutions.
-    renderer.drawCenteredText(UI_12_FONT_ID, renderer.getScreenHeight() * 3 / 8, tr(STR_END_OF_BOOK), true,
-                              EpdFontFamily::BOLD);
-    return;
-  }
-
-  // Suggestion menu: title, list (+ Home entry) and button hints. The hints are drawn at
-  // the physical front buttons, which is a logical side/top edge in the rotated
-  // orientations — lay out inside the safe area so nothing hides behind them. Vertical
-  // positions derive from the safe-area height and font line heights so other panel
-  // resolutions scale (review request on #2532).
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const int titleY = safe.y + safe.height / 8;
-  const int subtitleY = titleY + renderer.getLineHeight(UI_12_FONT_ID) + metrics.verticalSpacing;
-
-  UITheme::drawCenteredText(renderer, safe, UI_12_FONT_ID, titleY, tr(STR_END_OF_BOOK), true, EpdFontFamily::BOLD);
-  UITheme::drawCenteredText(renderer, safe, UI_10_FONT_ID, subtitleY, tr(STR_EOB_CONTINUE_WITH));
-
-  // The list renders through the FreeInkApp so its rows register touch hit
-  // rects; renderUi re-derives the device context, picking up any rotation
-  // since construction (reader menu rotate).
-  renderUi();
-
-  const auto labels = input.mapLabels(tr(STR_BACK), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  renderKaft(renderer);
 }

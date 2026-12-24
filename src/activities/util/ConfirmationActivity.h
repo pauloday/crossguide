@@ -28,7 +28,7 @@ class ConfirmationActivity : public Activity {
                        const std::string& body, const std::string& cancelLabel = {},
                        const std::string& confirmLabel = {});
 
-  // Shows the confirmation as a full page on Kaft (see asPage()); other themes keep the sheet.
+  // Shows the confirmation as a full page (see asPage()).
   void showAsPage(const char* title, BaseTheme::EmptyIcon icon) {
     pageTitle = title;
     pageIcon = icon;

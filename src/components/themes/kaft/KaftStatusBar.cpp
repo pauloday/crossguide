@@ -14,7 +14,6 @@
 #include <string>
 
 #include "CrossPointSettings.h"
-#include "KaftTheme.h"
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/StatusLine.h"
@@ -23,6 +22,7 @@
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
 #include "components/icons/statusBarIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -170,7 +170,7 @@ int batteryLabelRow(const GfxRenderer& renderer, const BatteryLabel& label, cons
 }
 }  // namespace
 
-int KaftTheme::statusBarReserve(const bool textLane, const int barPx) const {
+int BaseTheme::statusBarReserve(const bool textLane, const int barPx) const {
   if (!textLane && barPx <= 0) return 0;
   // Every thickness reserves the Medium bar, so a new thickness keeps the page
   // area and the book is not laid out again. Thick takes 3 px of the gap above.
@@ -274,30 +274,25 @@ void kaftBookmarkCorner(const GfxRenderer& renderer) {
   }
 }
 
-void KaftTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
-                              const int pageCount, std::string title, const int paddingBottom, const int, const bool,
-                              const bool, const bool pageCountEstimated, const StatusBarExtras* extras) const {
+void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
+                              const int pageCount, std::string title, const int paddingBottom, const bool,
+                              const bool pageCountEstimated, const StatusBarExtras* extras) const {
   const auto sb = SETTINGS.statusBarSpec();
   const bool clockOn = sb.showsClock() && halClock.isAvailable();
   const bool bar = sb.showsProgressBar();
   const int thickness = bar ? barThickness(sb.progressBarHeightPx) : 0;
-  const int corner = BoardConfig::ACTIVE.bottomCornerRadius != 0 ? BoardConfig::ACTIVE.bottomCornerRadius
-                                                                 : BoardConfig::ACTIVE.cornerRadius;
   int orientedTop, orientedRight, orientedBottom, orientedLeft;
   renderer.getOrientedViewableTRBL(&orientedTop, &orientedRight, &orientedBottom, &orientedLeft);
-  const int x0 = std::max(orientedLeft, corner) + PAD;
-  const int x1 = renderer.getScreenWidth() - std::max(orientedRight, corner) - PAD;
+  const int x0 = orientedLeft + PAD;
+  const int x1 = renderer.getScreenWidth() - orientedRight - PAD;
   // The reader's bar (no padding) is measured from the glass edge like the nav
   // bar: the board's bottom inset would lift it above the design's 8 px
-  // padding. Callers that place it themselves (XTC top bar, settings preview)
+  // padding. Callers that place it themselves (settings preview)
   // count from the inset.
   const int bottom = renderer.getScreenHeight() - paddingBottom - (paddingBottom > 0 ? orientedBottom : 0);
 
   const int barY = bottom - PAD - thickness;
-  // statusBarOffsetY lowers the text row toward the edge; the reader takes the
-  // same amount off the reserve (EpubReaderActivity).
-  const int offsetY = sb.textLaneVisible(true) ? std::min<int>(BoardConfig::ACTIVE.statusBarOffsetY, PAD) : 0;
-  const int rowY = (bar ? barY - ROW_BAR_GAP : bottom - PAD) - ROW + offsetY;
+  const int rowY = (bar ? barY - ROW_BAR_GAP : bottom - PAD) - ROW;
   const int top = textTop(renderer, rowY + ROW / 2);
 
   const auto drawProgress = [&]() {
@@ -402,12 +397,6 @@ void KaftTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
   drawProgress();
 }
 
-int KaftTheme::headerStatusRowStrip() const { return HEADER_STRIP; }
-
-// Kaft has no bottom tab bar: the Library is the home screen and the
-// header back arrow reaches it from Settings, Transfer and Files.
-int KaftTheme::navBarHeight(const GfxRenderer&) const { return 0; }
-
 namespace {
 // Where a status line message goes on the screen as last drawn: `beside` what is there, or `over` it when the message
 // needs more room.
@@ -419,7 +408,7 @@ struct StatusSlots {
 
 void kaftSetStatusSlots(const Rect& beside, const Rect& over) { statusSlots = StatusSlots{beside, over, false}; }
 
-Rect KaftTheme::statusLineSlot(const GfxRenderer& renderer) const {
+Rect BaseTheme::statusLineSlot(const GfxRenderer& renderer) const {
   if (statusSlots.over.width <= 0) {
     // Nothing drawn yet: the top row.
     int t, r, b, l;
@@ -433,7 +422,7 @@ Rect KaftTheme::statusLineSlot(const GfxRenderer& renderer) const {
   return statusSlots.usedOver ? statusSlots.over : statusSlots.beside;
 }
 
-int KaftTheme::statusLineFont() const { return FONT; }
+int BaseTheme::statusLineFont() const { return FONT; }
 
 namespace {
 bool headerClock(char* text, const size_t size) {
@@ -442,9 +431,9 @@ bool headerClock(char* text, const size_t size) {
 }
 }  // namespace
 
-int kaftStripRowTop(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOffsetY + designToLogical(r, 8); }
+int kaftStripRowTop(const GfxRenderer& r) { return designToLogical(r, 8); }
 
-int kaftStripHeaderHeight(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOffsetY + designToLogical(r, 57); }
+int kaftStripHeaderHeight(const GfxRenderer& r) { return designToLogical(r, 57); }
 
 namespace {
 int stripPlaces() {
@@ -527,7 +516,7 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, cons
   return row;
 }
 
-void KaftTheme::drawHeaderStatusRow(const GfxRenderer& renderer, const freeink::ui::Rect&) const {
+void BaseTheme::drawHeaderStatusRow(const GfxRenderer& renderer) const {
   // A title row under it has room for a status line message (KaftHeader.cpp), so the strip stays whole.
   const KaftStripRow row = kaftStripRow(renderer, navstrip::here(), /*withMessage=*/false);
   StripTapTarget::set(row.place, renderer.inkResetCount());

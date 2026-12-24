@@ -4,9 +4,6 @@
 
 #include <cstring>
 
-// The board name derives from the FREEINK_DEVICE_* build flags so every env
-// (and any fork built from this source) is tagged automatically. The combined
-// X3/X4 ESP32-C3 binary is one compatibility class, tagged "x4".
 #define CROSSPOINT_BOARD_NAME "metalio_eink4_plus"
 
 namespace board_tag {

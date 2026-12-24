@@ -93,7 +93,7 @@ void CrossPointWebServerActivity::onEnter() {
   // what's left of the ~380KB parts. SD-font caches retained for the CJK UI
   // fallback (mini glyph/kern arenas, ligature tables) are rebuildable on
   // demand — release them up front instead of aborting in startWebServer()
-  // when the heap comes up short (observed on X3 with a Korean SD font).
+  // when the heap comes up short.
   if (auto* fcm = renderer.getFontCacheManager()) {
     RenderLock lock;
     fcm->releaseSdFontCaches();
@@ -109,13 +109,6 @@ void CrossPointWebServerActivity::onEnter() {
   lastHandleClientTime = 0;
   requestUpdate();
 
-  if (startInJoinNetwork) {
-    // Came back from the heap-defrag reboot on a pristine heap: skip the mode
-    // picker and go straight into Join Network (onNetworkModeSelected won't
-    // reboot again while this flag is set).
-    onNetworkModeSelected(NetworkMode::JOIN_NETWORK);
-    return;
-  }
 
   // Launch network mode selection subactivity
   LOG_DBG("WEBACT", "Launching NetworkModeSelectionActivity...");
@@ -141,9 +134,8 @@ void CrossPointWebServerActivity::onExit() {
   stopDnsServer();
   MDNS.end();
 
-  // Web uploads may have installed or removed plugins. Non-touch devices
-  // reboot below (setup() re-reads everything), but touch devices end the
-  // session in place, so re-read event subscriptions here.
+  // Web uploads may have installed or removed plugins, and the
+  // session may end without a restart, so re-read event subscriptions here.
   pluginevents::refreshSubscriptions();
 
   // Skip reboot if WiFi was never activated (e.g. user backed out of mode selection).
@@ -161,15 +153,6 @@ void CrossPointWebServerActivity::onExit() {
 }
 
 void CrossPointWebServerActivity::onNetworkModeSelected(const NetworkMode mode) {
-  // Join Network brings up WiFi + the web server + TLS relays, whose working set
-  // needs a large *contiguous* block. After reading/browsing the heap is
-  // fragmented enough that tight boards (X3) abort mid-activation. Reboot once
-  // into a pristine heap and land straight back here; the flag prevents a second
-  // reboot on that return. No-op on touch boards, which fall through.
-  if (mode == NetworkMode::JOIN_NETWORK && !startInJoinNetwork) {
-    silentRestartToJoinNetwork();  // does not return on non-touch boards
-  }
-
   const char* modeName = "Join Network";
   if (mode == NetworkMode::CONNECT_CALIBRE) {
     modeName = "Connect to Calibre";
@@ -475,34 +458,29 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
   // Subactivities handle their own rendering
   if (state == WebServerActivityState::SERVER_RUNNING || state == WebServerActivityState::AP_STARTING) {
     renderer.clearScreen();
-    const auto& metrics = UITheme::getInstance().getMetrics();
+    const auto& metrics = UITheme::getMetrics();
     const auto pageWidth = renderer.getScreenWidth();
     const auto pageHeight = renderer.getScreenHeight();
 
-    const bool kaft = GUI.hasRowList();
     // Kaft has no "Starting hotspot" screen: the header's status line says it over an empty page.
-    if (kaft && state == WebServerActivityState::AP_STARTING) {
+    if (state == WebServerActivityState::AP_STARTING) {
       statusline::set(tr(STR_STATUS_STARTING_HOTSPOT));
       ownsStatusLine = true;
     } else if (ownsStatusLine) {
       statusline::clear();
       ownsStatusLine = false;
     }
-    // Kaft: the network name sits at the right of the header; other themes show it in a sub-header.
+    // The network name sits at the right of the header.
     GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
                    isApMode ? tr(STR_HOTSPOT_MODE) : tr(STR_FILE_TRANSFER),
-                   kaft && state == WebServerActivityState::SERVER_RUNNING ? connectedSSID.c_str() : nullptr);
+                   state == WebServerActivityState::SERVER_RUNNING ? connectedSSID.c_str() : nullptr);
 
-    if (state == WebServerActivityState::SERVER_RUNNING && kaft) {
+    if (state == WebServerActivityState::SERVER_RUNNING) {
       renderServerRunningKaft();
     } else if (state == WebServerActivityState::SERVER_RUNNING) {
       GUI.drawSubHeader(renderer, Rect{0, metrics.topPadding + metrics.headerHeight, pageWidth, metrics.tabBarHeight},
                         connectedSSID.c_str());
       renderServerRunning();
-    } else if (!kaft) {
-      const auto height = renderer.getLineHeight(UI_10_FONT_ID);
-      const auto top = (pageHeight - height) / 2;
-      renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_STARTING_HOTSPOT));
     }
     renderer.displayBuffer();
   }
@@ -511,9 +489,9 @@ void CrossPointWebServerActivity::render(RenderLock&&) {
 // Figma "File transfer running" (484:26539) and "Hotspot" (484:26623): no hint bar, so the content
 // runs from the header to the bottom. Positions are design px under the header.
 void CrossPointWebServerActivity::renderServerRunningKaft() const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const auto D = [this](const int px) { return designToLogical(renderer, px); };
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const Rect safe = UITheme::getContentArea(renderer);
   const int top = metrics.topPadding + metrics.headerHeight;
   const Rect column{safe.x + D(KAFT_SIDE), 0, safe.width - 2 * D(KAFT_SIDE), 0};
   constexpr auto BOLD = EpdFontFamily::BOLD;
@@ -558,7 +536,7 @@ void CrossPointWebServerActivity::renderServerRunningKaft() const {
 }
 
 void CrossPointWebServerActivity::renderServerRunning() const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
 
   if (!isApMode) {
@@ -627,8 +605,6 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     renderer.drawCenteredText(SMALL_FONT_ID, startY, hostnameUrl.c_str(), true);
   }
 
-  const auto labels = mappedInput.mapLabels(tr(STR_EXIT), "", "", "");
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
 void CrossPointWebServerActivity::renderWifiIndicator(int subHeaderTop) const {
@@ -636,7 +612,7 @@ void CrossPointWebServerActivity::renderWifiIndicator(int subHeaderTop) const {
   constexpr int BAR_WIDTH = 4;
   constexpr int BAR_GAP = 2;
   constexpr int ICON_HEIGHT = 14;
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const int iconWidth = BAR_COUNT * BAR_WIDTH + (BAR_COUNT - 1) * BAR_GAP;
   const int iconRight = renderer.getScreenWidth() - metrics.contentSidePadding;
   const int iconLeft = iconRight - iconWidth;

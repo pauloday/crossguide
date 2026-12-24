@@ -700,7 +700,7 @@ void releaseSdFontCachesForDecode(const GfxRenderer& renderer) {
 void SleepActivity::onEnter() {
   Activity::onEnter();
   // A choice Kaft doesn't offer can still arrive from the web settings page.
-  if (UITheme::getInstance().isKaft()) SETTINGS.useKaftSleepScreens();
+  SETTINGS.useKaftSleepScreens();
 
   // The current frame stays as it is, in its own polarity (night mode too), over a title line.
   if (sleeppage::wanted(fromTimeout)) {
@@ -745,10 +745,6 @@ void SleepActivity::onEnter() {
     default:
       break;
   }
-  // Under the popup, before the sleep screen replaces it (see above). Quick
-  // Resume keeps its frame, so it never measures.
-  if (gpio.isUsbConnected()) display.refreshVcom();
-
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
       return renderBlankSleepScreen();
@@ -791,8 +787,8 @@ bool SleepActivity::renderCustomSleepBmp(const std::string& path) const {
   const bool crop = SETTINGS.sleepScreenCoverMode == CrossPointSettings::SLEEP_SCREEN_COVER_MODE::CROP;
   // Without a cover filter, gray-UI panels draw the sleep image in 16 levels from 8-bit gray data, so
   // the cache is 8-bit and never needs a 2-bit pass. B/W images keep the B/W path.
-  const bool gray8 = !source.is1Bit() &&
-                     SETTINGS.sleepScreenCoverFilter == CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER;
+  const bool gray8 =
+      !source.is1Bit() && SETTINGS.sleepScreenCoverFilter == CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER;
   // Same-sized BMPs share a byte count, so the key includes mtime; |n avoids reusing old dithered caches;
   // |g marks the 8-bit gray cache.
   const std::string key = path + '|' + std::to_string(file.size()) + '|' + std::to_string(file.modificationTime()) +

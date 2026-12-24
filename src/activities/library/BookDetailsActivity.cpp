@@ -210,28 +210,28 @@ void BookDetailsActivity::drawChrome() {
   spec.selected = chapters ? 1 : 0;
   spec.back = true;
   spec.tall = true;
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   GUI.drawSegmentedHeader(
       renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), GUI.tallSegmentedHeaderHeight(renderer)}, spec,
       headerHits);
 }
 
 void BookDetailsActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, false, false);
+  const auto& metrics = UITheme::getMetrics();
+  const Rect safe = UITheme::getContentArea(renderer);
   screen.setContentMarginFromScreen(
       fui::Insets{static_cast<int16_t>(metrics.topPadding + GUI.tallSegmentedHeaderHeight(renderer)), 0,
                   static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), 0});
 
   fui::ListProps props;
-  const bool themed = prepareThemedRows(props);
+  prepareThemedRows(props);
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch;
   if (!chapters) {
     props.items = items.data();
     props.count = static_cast<uint16_t>(items.size());
     syncListViewport(screen, props);
-    drawRows(screen, props, themed);
+    drawRows(screen, props);
     return;
   }
 
@@ -244,5 +244,5 @@ void BookDetailsActivity::buildScreen(UiScreen& screen) {
   window.refresh(renderer, *epub, activeNav().top, -1);
   props.items = window.items;
   props.itemsWindowFirst = static_cast<uint16_t>(window.start);
-  drawRows(screen, props, themed);
+  drawRows(screen, props);
 }

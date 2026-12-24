@@ -823,7 +823,7 @@ OfflineMapActivity::View OfflineMapActivity::shownView() const {
 }
 
 Rect OfflineMapActivity::nameBar() const {
-  const int top = UITheme::getInstance().getMetrics().topPadding + GUI.libraryHeaderHeight(renderer);
+  const int top = UITheme::getMetrics().topPadding + GUI.libraryHeaderHeight(renderer);
   return Rect(0, top, renderer.getScreenWidth(), kaftReaderSubHeaderHeight(renderer));
 }
 
@@ -1032,7 +1032,7 @@ void OfflineMapActivity::drawPin(const View& view) const {
 }
 
 void OfflineMapActivity::drawNameBar() {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const Rect bar = nameBar();
   const Rect info = detailsButton();
   renderer.fillRect(0, 0, bar.width, bar.y + bar.height, false);
@@ -1138,15 +1138,10 @@ void OfflineMapActivity::render(RenderLock&&) {
   }
 
   renderer.clearScreen();
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  if (GUI.hasLibraryHeader()) {
-    GUI.drawLibraryHeader(renderer,
-                          Rect{0, metrics.topPadding, renderer.getScreenWidth(), GUI.libraryHeaderHeight(renderer)},
-                          nullptr, /*divider=*/true, navstrip::Place::Map, stripHits_);
-  } else {
-    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
-                   tr(STR_MAPS));
-  }
+  const auto& metrics = UITheme::getMetrics();
+  GUI.drawLibraryHeader(renderer,
+                        Rect{0, metrics.topPadding, renderer.getScreenWidth(), GUI.libraryHeaderHeight(renderer)},
+                        nullptr, /*divider=*/true, navstrip::Place::Map, stripHits_);
   if (regions_.empty()) {
     drawMessageScreen(renderer, MessageIcon::SdCard, tr(STR_MAPS_EMPTY), tr(STR_MAPS_EMPTY_BODY), nullptr, true);
   } else {

@@ -38,7 +38,7 @@ void NotesActivity::onExit() {
 int NotesActivity::headerHeight() const { return GUI.libraryHeaderHeight(renderer); }
 
 void NotesActivity::drawChrome() {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   GUI.drawLibraryHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), headerHeight()}, nullptr,
                         /*divider=*/true, navstrip::Place::Recorder, headerHits_);
 }

@@ -346,4 +346,3 @@ void AudioDevicesActivity::work() {
 }
 
 #endif  // SIMULATOR
-

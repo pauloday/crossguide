@@ -57,12 +57,11 @@ void WikiArticleActivity::onExit() {
 void WikiArticleActivity::prepareForSleep() { rememberPlace(); }
 
 Rect WikiArticleActivity::textArea() const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
   const int side = designToLogical(renderer, SIDE);
   const int top = content.y + designToLogical(renderer, ABOVE_TEXT);
   int bottom = renderer.getScreenHeight() - kaftTitleFootHeight({});
-  if (!mappedInput.hasTouch()) bottom -= metrics.buttonHintsHeight;
   return Rect{content.x + side, top, content.width - 2 * side, bottom - top};
 }
 
@@ -471,7 +470,7 @@ void WikiArticleActivity::render(RenderLock&&) {
 void WikiArticleActivity::drawPage() {
   renderer.clearScreen();
   if (failed_) {
-    const auto& metrics = UITheme::getInstance().getMetrics();
+    const auto& metrics = UITheme::getMetrics();
     GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                    title_.c_str());
     links_.clear();
@@ -495,6 +494,4 @@ void WikiArticleActivity::drawPage() {
   const KaftTitleFoot shown = foot();
   kaftTitleFoot(renderer, renderer.getScreenHeight() - kaftTitleFootHeight(shown), shown);
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), links_.empty() ? "" : tr(STR_WIKI_LINKS), "<", ">");
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }

@@ -281,7 +281,6 @@ void TtfEpdFont::initFace(Face& f) {
     // For streamed faces on PSRAM-equipped boards, allow FtFont to fetch and own
     // only the exact GPOS table (allocated via fiFontMalloc into PSRAM), keeping it
     // bounded (256 KB) so multi-megabyte CJK GPOS tables won't allocate.
-    // On boards without PSRAM (C3), keep budget 0 to protect tight DRAM.
     f.ft->setGposByteBudget(256 * 1024);
     resolveLigatures(f);
   }
@@ -297,7 +296,7 @@ void TtfEpdFont::resolveLigatures(Face& f) {
   // never keeps its (budgeted) table copy resident.
   static constexpr uint32_t kComps[5][3] = {
       {'f', 'f', 0}, {'f', 'i', 0}, {'f', 'l', 0}, {'f', 'f', 'i'}, {'f', 'f', 'l'}};
-  f.ft->setGsubByteBudget(48 * 1024);  // C3 DRAM discipline: oversized GSUB → no ligatures, not OOM
+  f.ft->setGsubByteBudget(48 * 1024);  // oversized GSUB → no ligatures, not OOM
   for (int i = 0; i < 5; ++i) f.ligGid[i] = f.ft->ligatureGlyphId(kComps[i], kComps[i][2] ? 3 : 2);
   f.ft->releaseLigatureTable();
 

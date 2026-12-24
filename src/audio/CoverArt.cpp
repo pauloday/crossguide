@@ -3,9 +3,11 @@
 #if __has_include(<HalDisplay.h>)  // not in the audio host tests
 #include <HalDisplay.h>
 #endif
+#include <Controls.h>
 #include <HalStorage.h>
 #include <JpegToBmpConverter.h>
 #include <PngToBmpConverter.h>
+#include <esp_heap_caps.h>
 #include <strings.h>
 
 #include <algorithm>
@@ -13,18 +15,11 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "CoverArt.h"
-
-#if 1
-#include <esp_heap_caps.h>
-#endif
-
-#include <Controls.h>
-
 #include "AudioEngine.h"
 #include "AudioLog.h"
 #include "AudioOutput.h"
 #include "AudioPlayer.h"
+#include "CoverArt.h"
 
 namespace audio::cover {
 
@@ -467,7 +462,7 @@ bool thumbnail(const CoverRef& ref, const int size, char* outPath, const size_t 
     // Remembered only when memory was not the reason (it may have run short during the decode).
     const bool memoryNow = decoderMemoryOk();
     if (memoryNow) {
-      // The mark holds why, for whyNone(): the next screens say it without trying the picture again.
+      // The mark holds why it failed, so the picture is not tried again.
       HalFile mark = Storage.open(failMark, O_WRONLY | O_CREAT | O_TRUNC);
       if (mark) {
         mark.write(reinterpret_cast<const uint8_t*>(why), strlen(why));
@@ -483,52 +478,6 @@ bool thumbnail(const CoverRef& ref, const int size, char* outPath, const size_t 
       size, millis() - t0, static_cast<unsigned long>(ms[0]), static_cast<unsigned long>(ms[1]),
       static_cast<unsigned long>(ms[2]), static_cast<unsigned long>(w.waitedMs));
   return true;
-}
-
-void whyNone(const CoverRef& ref, char* out, const size_t cap) {
-  if (cap == 0) return;
-  if (!ref.valid()) {
-    snprintf(out, cap, "no embedded picture and no folder image found");
-    return;
-  }
-  char failMark[80];
-  snprintf(failMark, sizeof(failMark), "%s/%08lx%s", kDir, static_cast<unsigned long>(keyOf(ref)), kFailMark);
-  if (Storage.exists(failMark)) {
-    char why[200] = "";
-    HalFile mark = Storage.open(failMark, O_RDONLY);
-    if (mark) {
-      const int n = mark.read(reinterpret_cast<uint8_t*>(why), sizeof(why) - 1);
-      why[n > 0 ? n : 0] = '\0';
-      mark.close();
-    }
-    snprintf(out, cap, "%s", why[0] ? why : "refused earlier (decode failed; the reason was logged then)");
-    return;
-  }
-  char memWhy[112];
-  if (!decoderMemoryOk(memWhy, sizeof(memWhy))) {
-    snprintf(out, cap, "out of memory for the decoder: %s", memWhy);
-    return;
-  }
-  snprintf(out, cap, g_putOff ? "put off while sound plays (the audio ring was low)" : "not made yet");
-}
-
-void logNone(const char* screen, const CoverRef& ref, const char* trackPath) {
-  // Once per screen and item.
-  uint32_t key = keyOf(ref) * 31u + static_cast<uint32_t>(screen[0]);
-  for (const char* p = trackPath; p && *p; ++p) key = key * 16777619u ^ static_cast<uint8_t>(*p);
-  static uint32_t logged[2] = {0, 0};
-  uint32_t& last = logged[screen[0] == 's' ? 0 : 1];
-  if (last == key) return;
-  char why[240];
-  whyNone(ref, why, sizeof(why));
-  // "Not made yet" is a cover on its way, not a missing one: said when it fails or arrives.
-  if (strcmp(why, "not made yet") == 0) return;
-  last = key;
-  // The track's kind of file, not its path.
-  const char* slash = trackPath ? strrchr(trackPath, '/') : nullptr;
-  const char* dot = trackPath ? strrchr(trackPath, '.') : nullptr;
-  const char* ext = dot && (!slash || dot > slash) && strlen(dot) <= 6 ? dot : "(folder)";
-  log::line("cover: none shown on the %s screen for a %s item: %s", screen, ext, why);
 }
 
 }  // namespace audio::cover

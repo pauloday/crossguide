@@ -82,9 +82,6 @@ class Pipeline {
   void setSpeed(float s);                   // 0.5..3.0
   float speed() const { return speed_; }
   int pull(int16_t* outStereo, int maxFrames);  // 0 = source ended and everything drained
-  void fadeIn(uint32_t ms);
-  void fadeOut(uint32_t ms);
-  void setSilent(bool silent);  // jump to gain 0 / unity
   bool silent() const { return gain_ == 0 && target_ == 0; }
   uint32_t sourcePositionMs() const;
   bool seekMs(uint32_t ms);

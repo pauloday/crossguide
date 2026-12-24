@@ -11,7 +11,7 @@
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
-#include "components/themes/kaft/KaftTheme.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 #include "voice/NoteRecorder.h"
 
@@ -51,8 +51,8 @@ int NoteActivity::footHeight() const { return designToLogical(renderer, BAR_HEIG
 
 Rect NoteActivity::bar() const {
   const Rect content = UITheme::getContentArea(renderer);
-  const int hints = mappedInput.hasTouch() ? 0 : UITheme::getInstance().getMetrics().buttonHintsHeight;
-  return Rect{content.x, content.y + content.height - hints - footHeight(), content.width, footHeight()};
+
+  return Rect{content.x, content.y + content.height - footHeight(), content.width, footHeight()};
 }
 
 void NoteActivity::drawFoot() {

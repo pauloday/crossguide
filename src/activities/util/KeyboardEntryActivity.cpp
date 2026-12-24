@@ -383,7 +383,7 @@ bool KeyboardEntryActivity::restoreState(const JsonObjectConst state) {
 
 bool KeyboardEntryActivity::openInLandscape = false;
 
-bool KeyboardEntryActivity::hasTools() const { return GUI.hasKeyboard() && mappedInput.hasTouch(); }
+bool KeyboardEntryActivity::hasTools() const { return mappedInput.hasTouch(); }
 
 // Not for hidden passwords and addresses: the text comes back as plain English words.
 // The Wi-Fi and catalog passwords are typed in the open (InputType::Text) and do have it.
@@ -523,13 +523,11 @@ bool KeyboardEntryActivity::pollVoice() {
 // needs the Lang key, which those tables have no slot for, so that case keeps
 // the SDK tables, restyled.
 bool KeyboardEntryActivity::usesKaftEnglish() const {
-  return GUI.hasKeyboard() && inputType != InputType::Url && layoutId == fui::KeyboardLayoutId::QwertyEn &&
-         !showLangKey;
+  return inputType != InputType::Url && layoutId == fui::KeyboardLayoutId::QwertyEn && !showLangKey;
 }
 
 int KeyboardEntryActivity::keysHeightFor(const int rows, const bool hasTouch) const {
-  if (GUI.hasKeyboard()) return GUI.keyboardPanelHeight(renderer, rows);
-  return keyboardKeysHeight(UITheme::getInstance().getMetrics(), rows, hasTouch);
+  return GUI.keyboardPanelHeight(renderer, rows);
 }
 
 bool KeyboardEntryActivity::openAccent(const int16_t value) {
@@ -646,26 +644,6 @@ void KeyboardEntryActivity::moveSelectionCol(const int delta) {
   const int cols = layout.rows[selRow].count;
   if (cols <= 0) return;
   selCol = (selCol + delta + cols) % cols;
-}
-
-// Walk the whole grid in reading order: step along the row, and roll into the
-// neighbouring row's near edge at either end. Keeps every key reachable from one
-// button pair. Traversal is linear, so a far key costs proportionally many
-// presses — add auto-repeat here if that becomes the complaint.
-void KeyboardEntryActivity::moveSelectionLinear(const int delta) {
-  const fui::KeyboardLayout& layout = currentLayout();
-  if (layout.rowCount == 0 || selRow < 0 || selRow >= layout.rowCount) return;
-  const int cols = layout.rows[selRow].count;
-  if (cols <= 0) return;
-  const int next = selCol + delta;
-  if (next >= 0 && next < cols) {
-    selCol = next;
-    return;
-  }
-  selRow = (selRow + delta + layout.rowCount) % layout.rowCount;
-  const int newCols = layout.rows[selRow].count;
-  selCol = delta > 0 ? 0 : (newCols > 0 ? newCols - 1 : 0);
-  clampSelection();
 }
 
 bool KeyboardEntryActivity::syncSelectionToValue(const int16_t value) {
@@ -866,9 +844,9 @@ constexpr int LANDSCAPE_FIELD_LEFT = 56;
 constexpr int LANDSCAPE_TOOL_WIDTH = 56;
 constexpr int LANDSCAPE_TOOL_GAP = 8;
 
-// Kaft types in Allo Medium 20 (the key label face: its Bold style); other themes keep UI 12.
-int fieldFont() { return GUI.hasKeyboard() ? UI_KEY_FONT_ID : UI_12_FONT_ID; }
-EpdFontFamily::Style fieldStyle() { return GUI.hasKeyboard() ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR; }
+// Typed text is Allo Medium 20 (the key label face: its Bold style).
+int fieldFont() { return UI_KEY_FONT_ID; }
+EpdFontFamily::Style fieldStyle() { return EpdFontFamily::BOLD; }
 }  // namespace
 
 int KeyboardEntryActivity::measureRange(std::string& s, const int start, const int end) const {
@@ -918,15 +896,13 @@ int KeyboardEntryActivity::lineBreakEnd(std::string& s, const int start, const i
   return best < firstCharEnd ? firstCharEnd : best;
 }
 
-bool KeyboardEntryActivity::showsClearButton() const {
-  return GUI.hasKeyboard() && inputType != InputType::Password && !text.empty();
-}
+bool KeyboardEntryActivity::showsClearButton() const { return inputType != InputType::Password && !text.empty(); }
 
 // Figma "Rename file" field: a 48 design px box 32 below the header and 32 in
 // from the sides; text 14 in from its edge; the clear button a 40 design px
 // square 4 in from the right and top.
 KeyboardEntryActivity::KaftField KeyboardEntryActivity::kaftField() const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
   const bool landscape = hasTools() && inLandscape();
   const int left = designToLogical(renderer, landscape ? LANDSCAPE_FIELD_LEFT : KAFT_FIELD_SIDE);
@@ -1124,104 +1100,19 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
   // Key taps are the overwhelmingly common case; they land on the keyboard,
   // never the text field, so skip the wrap/measure work entirely.
   if (y >= keyboardRect().y) return false;
-  if (GUI.hasKeyboard()) return kaftCursorFromPoint(x, y, position);
-
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  // Text and cursor hit-testing live in the same bezel-safe content box the
-  // field underline (drawTextField) and keyboard use; deriving the margin from
-  // getScreenWidth() instead offset taps from the glyphs by content.x on
-  // inset panels (EEGO A4).
-  const Rect content = UITheme::getContentArea(renderer);
-
-  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
-  const int inputStartY = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing +
-                          metrics.verticalSpacing * 4 + metrics.keyboardVerticalOffset;
-
-  int availableWidth = content.width;
-  if (gpio.deviceIsX3()) {
-    availableWidth -= 2 * metrics.sideButtonHintsWidth;
-  }
-  const int effectiveMargin = (content.width - availableWidth * metrics.keyboardTextFieldWidthPercent / 100) / 2;
-  const int textLeft = content.x + effectiveMargin;
-  const int toggleGap = inputType == InputType::Password ? 4 : 0;
-  const int toggleReserve = inputType == InputType::Password ? std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
-                                                                        renderer.getTextWidth(UI_12_FONT_ID, "[***]")) +
-                                                                   toggleGap
-                                                             : 0;
-  const int textAreaWidth = content.width - 2 * effectiveMargin - toggleReserve;
-  const int maxLineWidth = textAreaWidth;
-  const bool centerText = metrics.keyboardCenteredText;
-  std::string displayText = displayTextForCurrentState();
-
-  int lineStartIdx = 0;
-  int lineY = inputStartY;
-
-  while (true) {
-    const int lineEndIdx = lineBreakEnd(displayText, lineStartIdx, maxLineWidth);
-    const int textWidth = measureRange(displayText, lineStartIdx, lineEndIdx);
-    const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
-    const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
-
-    if (y >= lineY - metrics.verticalSpacing && y < lineY + lineHeight + metrics.verticalSpacing) {
-      if (x <= lineStartX) {
-        position = static_cast<size_t>(isRtl ? lineEndIdx : lineStartIdx);
-        return true;
-      }
-      if (x >= lineStartX + textWidth) {
-        position = static_cast<size_t>(isRtl ? lineStartIdx : lineEndIdx);
-        return true;
-      }
-
-      int previousWidth = 0;
-      for (int i = lineStartIdx; i < lineEndIdx;) {
-        const int next = static_cast<int>(utf8Next(displayText, static_cast<size_t>(i)));
-        const int nextWidth = measureRange(displayText, lineStartIdx, next);
-        const int halfAdvance = (nextWidth - previousWidth) / 2;
-        const int midpoint =
-            isRtl ? lineStartX + textWidth - previousWidth - halfAdvance : lineStartX + previousWidth + halfAdvance;
-        if ((isRtl && x >= midpoint) || (!isRtl && x < midpoint)) {
-          position = static_cast<size_t>(i);
-          return true;
-        }
-        previousWidth = nextWidth;
-        i = next;
-      }
-      position = static_cast<size_t>(lineEndIdx);
-      return true;
-    }
-
-    if (lineEndIdx == static_cast<int>(displayText.length())) {
-      const int underlineBottom = lineY + lineHeight + metrics.verticalSpacing + 8;
-      if (y >= inputStartY - metrics.verticalSpacing && y < underlineBottom && x >= textLeft &&
-          x < textLeft + maxLineWidth + toggleReserve) {
-        const bool insideText = x < lineStartX + textWidth;
-        position = static_cast<size_t>(insideText == isRtl ? lineEndIdx : lineStartIdx);
-        return true;
-      }
-      return false;
-    }
-
-    lineY += lineHeight;
-    lineStartIdx = lineEndIdx;
-  }
+  return kaftCursorFromPoint(x, y, position);
 }
 
 fui::Rect KeyboardEntryActivity::keyboardRect() const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const Rect content = UITheme::getContentArea(renderer);  // clear the bezel on rounded panels
   const int pageHeight = renderer.getScreenHeight();
   const int rows = panelRows();
   const bool hasTouch = mappedInput.hasTouch();
   const int height = keysHeightFor(rows, hasTouch);
-  if (GUI.hasKeyboard()) {
-    const Rect dock = UITheme::getBottomDock(renderer, height);
-    return fui::Rect{static_cast<int16_t>(dock.x), static_cast<int16_t>(dock.y), static_cast<int16_t>(dock.width),
-                     static_cast<int16_t>(dock.height)};
-  }
-  const int hintGap = hasTouch ? metrics.verticalSpacing - metrics.keyboardVerticalOffset : BUTTON_KEYBOARD_HINT_GAP;
-  const int y = pageHeight - metrics.buttonHintsHeight - height - hintGap;
-  return fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(y), static_cast<int16_t>(content.width),
-                   static_cast<int16_t>(hasTouch ? pageHeight - y : height)};
+  const Rect dock = UITheme::getBottomDock(renderer, height);
+  return fui::Rect{static_cast<int16_t>(dock.x), static_cast<int16_t>(dock.y), static_cast<int16_t>(dock.width),
+                   static_cast<int16_t>(dock.height)};
 }
 
 fui::Rect KeyboardEntryActivity::keysRectIn(const fui::Rect& panel) const {
@@ -1231,7 +1122,7 @@ fui::Rect KeyboardEntryActivity::keysRectIn(const fui::Rect& panel) const {
 }
 
 void KeyboardEntryActivity::requestQuickUpdate() {
-  if (GUI.hasKeyboard()) quickWanted = true;
+  quickWanted = true;
   requestUpdate();
 }
 
@@ -1246,7 +1137,7 @@ void KeyboardEntryActivity::keyAccepted(const int16_t value, const bool longPres
     // A new tap replaces any clear that was due; its frame will show the key.
     flashClearDue = false;
     flashKey.store(value);
-    if (GUI.hasKeyboard()) quickWanted = true;
+    quickWanted = true;
     requestUpdate(/*immediate=*/true);  // start drawing before the motor's I2C write
   }
   keyFeedback(longPress);
@@ -1423,7 +1314,7 @@ void KeyboardEntryActivity::loop() {
     }
     // Keyboard theme skips press repaints (taps show through flashKey); a cancel still repaints
     // so a key drawn pressed does not stay inverted.
-    if (result.activeChanged && !actedOnLanding && (!GUI.hasKeyboard() || !pressedDown)) {
+    if (result.activeChanged && !actedOnLanding && !pressedDown) {
       requestUpdate();
     }
     // A tap that routes to nothing dismisses the variant row, except the
@@ -1695,7 +1586,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
   const auto pageWidth = renderer.getScreenWidth();
   const Rect content = UITheme::getContentArea(renderer);  // bezel-safe content bounds
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
 
   const Rect headerBand{0, metrics.topPadding, pageWidth, metrics.headerHeight};
   if (landscapeTools) {
@@ -1721,166 +1612,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   std::string displayText = displayTextForCurrentState();
 
   const bool isPassword = (inputType == InputType::Password);
-  if (GUI.hasKeyboard()) {
-    drawKaftField(displayText);
-  } else {
-    // Field text/cursor share the bezel-safe content box the underline and
-    // keyboard use (matches cursorPositionFromPoint); content.x offsets them past
-    // the bezel on inset panels (EEGO A4).
-    int availableWidth = content.width;
-    if (gpio.deviceIsX3()) {
-      availableWidth -= 2 * metrics.sideButtonHintsWidth;
-    }
-    const int effectiveMargin = (content.width - availableWidth * metrics.keyboardTextFieldWidthPercent / 100) / 2;
-    const int textLeft = content.x + effectiveMargin;
-    const int toggleGap = isPassword ? 4 : 0;
-    const int toggleReserve = isPassword ? std::max(renderer.getTextWidth(UI_12_FONT_ID, "[abc]"),
-                                                    renderer.getTextWidth(UI_12_FONT_ID, "[***]")) +
-                                               toggleGap
-                                         : 0;
-    const int textAreaWidth = content.width - 2 * effectiveMargin - toggleReserve;
-    const int maxLineWidth = textAreaWidth;
-    const bool centerText = metrics.keyboardCenteredText;
-
-    // The cursor spans a whole code point: a lone byte of it renders as a replacement glyph.
-    // Masking is per byte, so displayText keeps text's length and the same span applies to both.
-    const size_t cursorCharBytes = (cursorPos < text.length()) ? utf8Next(text, cursorPos) - cursorPos : 0;
-    char cursorChar[8] = {};         // the character under the cursor
-    char displayCursorChar[8] = {};  // same span of displayText, masked for passwords
-    if (cursorCharBytes > 0) {
-      const size_t n = std::min(cursorCharBytes, sizeof(cursorChar) - 1);
-      memcpy(cursorChar, text.data() + cursorPos, n);
-      memcpy(displayCursorChar, displayText.data() + cursorPos, n);
-    }
-
-    int cursorCharWidth = 6;
-    if (cursorCharBytes > 0) {
-      int w = renderer.getTextWidth(UI_12_FONT_ID, cursorChar);
-      if (w > cursorCharWidth) cursorCharWidth = w;
-    }
-
-    int lineStartIdx = 0;
-    int textWidth = 0;
-    int cursorPixelX = textLeft;
-    int cursorLineY = inputStartY;
-    bool cursorDrawn = false;
-
-    while (true) {
-      const int lineEndIdx = lineBreakEnd(displayText, lineStartIdx, maxLineWidth);
-      const std::string lineText = displayText.substr(lineStartIdx, lineEndIdx - lineStartIdx);
-      textWidth = renderer.getTextAdvanceX(UI_12_FONT_ID, lineText.c_str(), EpdFontFamily::REGULAR);
-      {
-        const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
-        const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
-        const bool isLastLine = (lineEndIdx == static_cast<int>(displayText.length()));
-        bool isCursorLine = false;
-        if (!cursorDrawn && cursorPos >= lineStartIdx &&
-            (isLastLine ? cursorPos <= lineEndIdx : cursorPos < lineEndIdx)) {
-          std::string beforeCursor;
-          if (isPassword && !passwordVisible && cursorMode) {
-            beforeCursor = std::string(cursorPos - lineStartIdx, '*');
-          } else {
-            beforeCursor = displayText.substr(lineStartIdx, cursorPos - lineStartIdx);
-          }
-          int beforeWidth = renderer.getTextAdvanceX(UI_12_FONT_ID, beforeCursor.c_str(), EpdFontFamily::REGULAR);
-          int throughCursorWidth = beforeWidth;
-          int kernOffset = 0;
-          if (cursorCharBytes > 0) {
-            std::string beforeAndCursor = beforeCursor + displayCursorChar;
-            throughCursorWidth =
-                renderer.getTextAdvanceX(UI_12_FONT_ID, beforeAndCursor.c_str(), EpdFontFamily::REGULAR);
-            int charAdvance = renderer.getTextAdvanceX(UI_12_FONT_ID, displayCursorChar, EpdFontFamily::REGULAR);
-            kernOffset = throughCursorWidth - beforeWidth - charAdvance;
-          }
-          if (isRtl) {
-            const int logicalWidth = cursorMode && cursorCharBytes > 0 ? throughCursorWidth : beforeWidth;
-            cursorPixelX = lineStartX + textWidth - logicalWidth;
-          } else {
-            cursorPixelX = lineStartX + beforeWidth + kernOffset;
-          }
-          cursorLineY = inputStartY + inputHeight;
-          cursorDrawn = true;
-          isCursorLine = true;
-        }
-
-        if (isCursorLine && cursorMode && isPassword && !passwordVisible && !togglePos) {
-          // Draw text in 3 parts to avoid block cursor overflowing onto next char.
-          // displayText uses '*' for all chars; actual char may be wider than '*'.
-          // Part 1: chars before cursor position
-          const std::string part1 = displayText.substr(lineStartIdx, cursorPos - lineStartIdx);
-          renderer.drawText(UI_12_FONT_ID, lineStartX, inputStartY + inputHeight, part1.c_str());
-          // Part 2: skip cursor slot (block + actual char drawn later)
-          // Part 3: chars after cursor position (skip char under cursor), starting at cursorPixelX + cursorCharWidth
-          const int afterStart = static_cast<int>(cursorPos + cursorCharBytes);
-          const int afterEnd = lineEndIdx;
-          if (afterStart < afterEnd) {
-            const std::string part3 = displayText.substr(afterStart, afterEnd - afterStart);
-            renderer.drawText(UI_12_FONT_ID, cursorPixelX + cursorCharWidth, inputStartY + inputHeight, part3.c_str());
-          }
-        } else {
-          renderer.drawText(UI_12_FONT_ID, lineStartX, inputStartY + inputHeight, lineText.c_str());
-        }
-        if (lineEndIdx == static_cast<int>(displayText.length())) {
-          break;
-        }
-
-        inputHeight += lineHeight;
-        lineStartIdx = lineEndIdx;
-      }
-    }
-
-    const int fieldWidth = (inputHeight > 0) ? maxLineWidth : textWidth;
-    const int lineMargin = effectiveMargin;
-    GUI.drawTextField(renderer, Rect{content.x, inputStartY, content.width, inputHeight}, fieldWidth, cursorMode,
-                      lineMargin, content.width - 2 * lineMargin);
-
-    if (cursorMode && !togglePos && cursorPos <= displayText.length()) {
-      static constexpr int blockPadding = 1;
-      renderer.fillRect(cursorPixelX - blockPadding, cursorLineY, cursorCharWidth + blockPadding * 2, lineHeight, true);
-      if (cursorCharBytes > 0) {
-        renderer.drawText(UI_12_FONT_ID, cursorPixelX, cursorLineY, cursorChar, false);
-      }
-    } else if (cursorPos <= displayText.length()) {
-      // A plain 2 design px bar, the height of the line.
-      renderer.fillRect(cursorPixelX, cursorLineY, designToLogical(renderer, 2), lineHeight, true);
-    }
-
-    if (isPassword) {
-      const char* toggleLabel = passwordVisible ? "[***]" : "[abc]";
-      const int toggleWidth = renderer.getTextWidth(UI_12_FONT_ID, toggleLabel);
-      const int toggleX = content.x + content.width - effectiveMargin - toggleWidth;
-      const int toggleY = inputStartY + inputHeight;
-      const bool toggleSelected = cursorMode && togglePos;
-
-      if (toggleSelected) {
-        renderer.fillRect(toggleX - 2, toggleY, toggleWidth + 5, lineHeight + 3, true);
-        renderer.drawText(UI_12_FONT_ID, toggleX, toggleY, toggleLabel, false);
-      } else {
-        renderer.drawText(UI_12_FONT_ID, toggleX, toggleY, toggleLabel, true);
-      }
-    }
-
-    if (hintVisible && cursorMode && !text.empty()) {
-      const int hintLh = renderer.getLineHeight(SMALL_FONT_ID);
-      const int underlineY = inputStartY + inputHeight + lineHeight + metrics.verticalSpacing;
-      const int hintY = underlineY + 4;
-      int hintLineY = hintY;
-      if (inputType == InputType::Password && togglePos) {
-        renderer.drawCenteredText(
-            SMALL_FONT_ID, hintLineY,
-            passwordVisible ? tr(STR_KB_HINT_TOGGLE_HIDE_PASSWORD) : tr(STR_KB_HINT_TOGGLE_SHOW_PASSWORD), true);
-        hintLineY += hintLh;
-        renderer.drawCenteredText(SMALL_FONT_ID, hintLineY, tr(STR_KB_HINT_RETURN_CURSOR), true);
-      } else {
-        renderer.drawCenteredText(SMALL_FONT_ID, hintLineY, tr(STR_KB_HINT_MOVE_CURSOR), true);
-        hintLineY += hintLh;
-        if (inputType == InputType::Password) {
-          const char* passTip = passwordVisible ? tr(STR_KB_HINT_HIDE_PASSWORD) : tr(STR_KB_HINT_SHOW_PASSWORD);
-          renderer.drawCenteredText(SMALL_FONT_ID, hintLineY, passTip, true);
-        }
-      }
-    }
-  }
+  drawKaftField(displayText);
 
   const fui::Rect kbRect = keyboardRect();
   const fui::Rect keysRect = keysRectIn(kbRect);
@@ -1895,50 +1627,10 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   // Reserve cursor instructions even for an empty field; passwords need a second row.
   const int tipsTop = underlineBottom + (cursorMode ? (isPassword ? 2 : 1) * tipsLh : 0);
 
-  if (!GUI.hasKeyboard() && !accentOpen && kbRect.y - tipsTop >= tipsHeight) {
-    int y = tipsTop + (kbRect.y - tipsTop - tipsHeight) / 2;
-    drawTip(tr(STR_KB_TIPS), y);
-    y += tipsLh;
-    if (!cursorMode) {
-      drawTip(tr(STR_KB_HINT_EDIT_ENTRY), y);
-      y += tipsLh;
-    }
-    if (cursorMode) {
-      drawTip(tr(STR_KB_HINT_RETURN_KEYBOARD), y);
-    } else if (urlPanel) {
-      drawTip(tr(STR_KB_HINT_EXIT_URL_MODE), y);
-      y += tipsLh;
-      if (!text.empty()) {
-        drawTip(tr(STR_KB_HINT_CLEAR_TEXT), y);
-      }
-    } else if (symbols) {
-      if (!text.empty()) {
-        drawTip(tr(STR_KB_HINT_CLEAR_TEXT), y);
-      }
-    } else {
-      const char* altCharTip;
-      if (inputType == InputType::Url) {
-        altCharTip = tr(STR_KB_HINT_SECONDARY_CHAR);
-      } else if (shifted) {
-        altCharTip = tr(STR_KB_HINT_LOWER_SECONDARY);
-      } else {
-        altCharTip = tr(STR_KB_HINT_UPPER_SECONDARY);
-      }
-      drawTip(altCharTip, y);
-      y += tipsLh;
-      if (inputType == InputType::Url) {
-        drawTip(tr(STR_KB_HINT_URL_SNIPPETS), y);
-        y += tipsLh;
-      }
-      if (!text.empty()) {
-        drawTip(tr(STR_KB_HINT_CLEAR_TEXT), y);
-      }
-    }
-  }
 
   // Figma: one hint in the band above the keys, where long-press letters have variants.
   // While someone speaks, that band says what is going on instead.
-  if (GUI.hasKeyboard() && !accentOpen && !cursorMode) {
+  if (!accentOpen && !cursorMode) {
     const char* hint = usesKaftEnglish() && !symbols ? tr(STR_KB_HINT_SPECIAL_CHARS) : nullptr;
     char writing[48];
     switch (voiceView.load()) {
@@ -1978,8 +1670,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   // The Kaft path builds hits without a Frame, which is what normally clears the table.
   interactions.clear();
   const fui::KeyboardLayout& layout = *base.layout;
-  const int bottomEdge =
-      mappedInput.hasTouch() ? renderer.getScreenHeight() : renderer.getScreenHeight() - metrics.buttonHintsHeight;
+  const int bottomEdge = mappedInput.hasTouch() ? renderer.getScreenHeight() : renderer.getScreenHeight();
   const int bottomHitOverflow = std::max(0, bottomEdge - keysRect.bottom());
   // Taken once per frame; a tap that lands during this render stays set for the next one.
   // A tap wins over a due clear, so the new key is drawn pressed without a clear frame first.
@@ -1995,72 +1686,39 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     flashShown = NO_FLASH_KEY;
   }
 
-  if (GUI.hasKeyboard()) {
-    BaseTheme::KeyboardDrawSpec spec;
-    spec.layout = &layout;
-    spec.accent = accentOpen ? &accentLayout : nullptr;
-    spec.keyAction = ACTION_KEY;
-    spec.inputMask = static_cast<uint16_t>(fui::InputTouch | fui::InputLongPress);
-    spec.selectedIndex =
-        (cursorMode || mappedInput.hasTouch() || accentOpen) ? -1 : static_cast<int16_t>(selectedLogicalIndex());
-    spec.accentSelectedIndex = (accentOpen && !mappedInput.hasTouch()) ? static_cast<int16_t>(accentSel) : -1;
-    spec.hasInkValue = accentOpen;
-    spec.inkValue = accentBase;
-    spec.mainTouchable = !accentOpen;
-    spec.shiftActive = base.shifted;
-    spec.modeActive = base.symbols;
-    spec.flashValue = flashShown;
-    BaseTheme::KeyboardTool tools[TOOLS_MAX];
-    if (hasTools()) {
-      if (hasVoice()) tools[spec.toolCount++] = {VOICE_KEY, BaseTheme::KeyboardToolIcon::Microphone, voiceBusy()};
-      tools[spec.toolCount++] = {
-          ROTATE_KEY, landscapeTools ? BaseTheme::KeyboardToolIcon::Portrait : BaseTheme::KeyboardToolIcon::Landscape};
-      spec.tools = tools;
-      if (landscapeTools) {
-        const fui::Rect area = landscapeToolArea();
-        spec.toolArea = Rect{area.x, area.y, area.width, area.height};
-      }
+  BaseTheme::KeyboardDrawSpec spec;
+  spec.layout = &layout;
+  spec.accent = accentOpen ? &accentLayout : nullptr;
+  spec.keyAction = ACTION_KEY;
+  spec.inputMask = static_cast<uint16_t>(fui::InputTouch | fui::InputLongPress);
+  spec.selectedIndex =
+      (cursorMode || mappedInput.hasTouch() || accentOpen) ? -1 : static_cast<int16_t>(selectedLogicalIndex());
+  spec.accentSelectedIndex = (accentOpen && !mappedInput.hasTouch()) ? static_cast<int16_t>(accentSel) : -1;
+  spec.hasInkValue = accentOpen;
+  spec.inkValue = accentBase;
+  spec.mainTouchable = !accentOpen;
+  spec.shiftActive = base.shifted;
+  spec.modeActive = base.symbols;
+  spec.flashValue = flashShown;
+  BaseTheme::KeyboardTool tools[TOOLS_MAX];
+  if (hasTools()) {
+    if (hasVoice()) tools[spec.toolCount++] = {VOICE_KEY, BaseTheme::KeyboardToolIcon::Microphone, voiceBusy()};
+    tools[spec.toolCount++] = {
+        ROTATE_KEY, landscapeTools ? BaseTheme::KeyboardToolIcon::Portrait : BaseTheme::KeyboardToolIcon::Landscape};
+    spec.tools = tools;
+    if (landscapeTools) {
+      const fui::Rect area = landscapeToolArea();
+      spec.toolArea = Rect{area.x, area.y, area.width, area.height};
     }
+  }
     labelKeys(spec);
     spec.bottomHitOverflow = bottomHitOverflow;
     GUI.drawKeyboard(renderer, keysRect, spec, interactions);
-  } else {
-    fui::GfxRendererTarget target(renderer);
-    target.setFont(fui::GfxRendererTarget::FONT_SMALL, SMALL_FONT_ID);
-    target.setFont(fui::GfxRendererTarget::FONT_BODY, UI_12_FONT_ID);
-    const fui::DeviceContext device = target.deviceContext();
-    const fui::InputSnapshot noInput{};
-    fui::Frame<56> frame(target, device, noInput, interactions);
-
-    fui::KeyboardProps props;
-    props.layout = &layout;
-    props.keyAction = ACTION_KEY;  // one action id; loop() dispatches on key value
-    props.okLabel = tr(STR_OK_BUTTON);
-    // Match the label to the layer the mode key leads back from: the symbols
-    // layer and the URL snippet panel both label it "abc" in the static tables.
-    props.modeLabel =
-        (symbols || (inputType == InputType::Url && urlPanel)) ? tr(STR_KEY_MODE_ABC) : tr(STR_KEY_MODE_SYMBOLS);
-    props.inputMask = static_cast<uint16_t>(fui::InputTouch | fui::InputLongPress);
-    props.selectedIndex = (cursorMode || mappedInput.hasTouch()) ? -1 : static_cast<int16_t>(selectedLogicalIndex());
-    // The 12-column Arabic rows need the smaller font for wide isolated letters.
-    props.labelText.font = layoutId == fui::KeyboardLayoutId::ArabicAr && !symbols ? fui::GfxRendererTarget::FONT_SMALL
-                                                                                   : fui::GfxRendererTarget::FONT_BODY;
-    props.altText.font = fui::GfxRendererTarget::FONT_SMALL;
-    props.gap = props.rowGap = static_cast<int16_t>(keyboardGap(metrics));
-    if (urlPanel) props.uniformKeyWidth = false;  // Shortcut rows stretch independently.
-    if (!mappedInput.hasTouch()) props.background = fui::Paint::none();
-    frame.target().fill(kbRect, props.background);
-    props.bottomHitOverflow = static_cast<int16_t>(bottomHitOverflow);
-    fui::keyboard(frame, keysRect, props);
-  }
   shownLayout = &layout;
   interactions.publish();
   if (!justTurned) interactionsReady = true;
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
-  GUI.drawSideButtonHints(renderer, ">", "<");
 
   shownBase = base;
   shownBase.inkResets = renderer.inkResetCount();
@@ -2072,7 +1730,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
     interactionsReady = true;
   }
   // Idle-clear timing starts when this frame is on the panel; loop() requests the clear.
-  if (shownQuick || (flashShown != NO_FLASH_KEY && GUI.hasKeyboard())) {
+  if (shownQuick || (flashShown != NO_FLASH_KEY)) {
     flashShownAt = millis();
     flashPending = true;
   }

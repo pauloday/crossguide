@@ -2,9 +2,9 @@
 
 #include <cstdint>
 
-// Bluetooth headphones as the audio engine sees them. The engine side (Output's LeAudio route, LeStream: 10 ms blocks of
-// PCM) talks to them only through LeLink; src/btaudio/ClassicLink.cpp is the implementation: A2DP to ordinary headphones
-// and speakers, one device on lane 0 with both channels.
+// Bluetooth headphones as the audio engine sees them. The engine side (Output's LeAudio route, LeStream: 10 ms blocks
+// of PCM) talks to them only through LeLink; src/btaudio/ClassicLink.cpp is the implementation: A2DP to ordinary
+// headphones and speakers, one device on lane 0 with both channels.
 //
 // The interface began as one for Bluetooth LE Audio earbuds, hence its names and its two lanes: blocks are numbered by
 // event, one every 10 ms.

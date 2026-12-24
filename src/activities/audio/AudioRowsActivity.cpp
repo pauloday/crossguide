@@ -16,7 +16,7 @@
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
-#include "components/themes/kaft/KaftTheme.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -80,14 +80,13 @@ BaseTheme::ListRowSpec::Cover AudioRowsActivity::rowCover(const int index, const
 
 int AudioRowsActivity::nowBarHeight() const { return barShown_ ? designToLogical(renderer, BAR_HEIGHT) : 0; }
 
-int AudioRowsActivity::headerHeight() const { return UITheme::getInstance().getMetrics().headerHeight; }
+int AudioRowsActivity::headerHeight() const { return UITheme::getMetrics().headerHeight; }
 
 Rect AudioRowsActivity::listArea() const {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
   const int top = metrics.topPadding + headerHeight();
   int bottom = content.y + content.height - bottomBand() - nowBarHeight();
-  if (!mappedInput.hasTouch()) bottom -= metrics.buttonHintsHeight;
   return Rect{content.x, top, content.width, std::max(0, bottom - top)};
 }
 
@@ -105,7 +104,7 @@ void AudioRowsActivity::buildScreen(UiScreen& screen) {
   props.count = static_cast<uint16_t>(std::min(count, 32000));
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;
-  const bool themed = prepareThemedRows(props);
+  prepareThemedRows(props);
   syncListViewport(screen, props);
 
   // Only the rows on screen are read (songs come from the card), and one more for the clipped row at the bottom.
@@ -130,7 +129,7 @@ void AudioRowsActivity::buildScreen(UiScreen& screen) {
   props.items = items_.data();
   props.itemsWindowFirst = static_cast<uint16_t>(first_);
   props.itemsWindowCount = static_cast<uint16_t>(items_.size());
-  drawRows(screen, props, themed);
+  drawRows(screen, props);
 }
 
 void AudioRowsActivity::drawNowBar() {
@@ -176,10 +175,8 @@ void AudioRowsActivity::drawFooter() {
   drawNowBar();
   const Rect content = UITheme::getContentArea(renderer);
   if (const int band = bottomBand()) {
-    const int hints = mappedInput.hasTouch() ? 0 : UITheme::getInstance().getMetrics().buttonHintsHeight;
-    drawBottomBand(Rect{0, content.y + content.height - hints - band, renderer.getScreenWidth(), band});
+    drawBottomBand(Rect{0, content.y + content.height - band, renderer.getScreenWidth(), band});
   }
-  UiListActivity::drawFooter();
 }
 
 bool AudioRowsActivity::handleCustomInput() {

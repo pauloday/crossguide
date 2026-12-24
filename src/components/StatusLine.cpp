@@ -66,7 +66,7 @@ bool expiredSinceDrawn() {
 
 void keepScreen(GfxRenderer& renderer) {
   dropScreen();
-  if (!UITheme::getInstance().isKaft() || !renderer.hasFrameBuffer()) return;
+  if (!renderer.hasFrameBuffer()) return;
   keptScreen = static_cast<uint8_t*>(heap_caps_malloc(renderer.getBufferSize(), MALLOC_CAP_SPIRAM));
   if (!keptScreen) return;
   memcpy(keptScreen, renderer.getFrameBuffer(), renderer.getBufferSize());
@@ -95,10 +95,6 @@ void drawText(const GfxRenderer& renderer, const Rect& rect, const int fontId, c
 
 void show(GfxRenderer& renderer, const char* text, const Tone tone, const Where where) {
   set(text, tone);
-  if (!UITheme::getInstance().isKaft()) {
-    GUI.drawPopup(renderer, text);
-    return;
-  }
   if (!renderer.hasFrameBuffer()) return;  // lent to a chapter build: nothing may draw
   if (keptScreen && renderer.frameBufferLoanCount() != keptLoans) {
     memcpy(renderer.getFrameBuffer(), keptScreen, renderer.getBufferSize());
@@ -106,15 +102,12 @@ void show(GfxRenderer& renderer, const char* text, const Tone tone, const Where 
   }
 
   Slot slot;
-  if (where == Where::Reader && currentReaderSlot.fontId != 0) {
+  if (where == Where::Reader && currentReaderSlot.fontId != 0 && currentReaderSlot.rect.width > 0 &&
+      currentReaderSlot.rect.height > 0) {
     slot = currentReaderSlot;
   } else {
     slot.rect = GUI.statusLineSlot(renderer);
     slot.fontId = GUI.statusLineFont();
-  }
-  if (slot.rect.width <= 0 || slot.rect.height <= 0) {
-    GUI.drawPopup(renderer, text);
-    return;
   }
 
   // Keep the levels of the screen underneath (text edges, covers) when the panel still shows

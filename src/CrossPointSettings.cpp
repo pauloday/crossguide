@@ -40,7 +40,7 @@ void CrossPointSettings::validateFrontButtonMapping(CrossPointSettings& settings
                              settings.frontButtonRight};
   // Without Left/Right keys the remap screen is hidden, so a mapping carried over
   // on the SD card from another device could not be undone on this one.
-  bool valid = BoardConfig::hasHorizontalKeys();
+  bool valid = false;
   for (size_t i = 0; valid && i < 4; i++) {
     for (size_t j = i + 1; j < 4; j++) {
       if (mapping[i] == mapping[j]) {
@@ -130,8 +130,8 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["shortPwrBtn"] = shortPwrBtn;
   doc["doublePwrBtn"] = doublePwrBtn;
   for (size_t i = 0; i < std::size(home_button::FIELDS); ++i) {
-    if (BoardConfig::hasHomeKey()) doc[home_button::KEYS[i]] = this->*home_button::FIELDS[i];
-    if (BoardConfig::isMetalioEInk4Plus()) doc[shortcut_button::KEYS[i]] = this->*shortcut_button::FIELDS[i];
+    doc[home_button::KEYS[i]] = this->*home_button::FIELDS[i];
+    doc[shortcut_button::KEYS[i]] = this->*shortcut_button::FIELDS[i];
   }
 
   // Language -- managed by Settings > System > Language, not in SettingsList.
@@ -172,8 +172,6 @@ bool CrossPointSettings::simplifyButtonActions() {
         move(*field, PWR_BOOK_OR_PAGE);
         break;
       case PWR_READER_MENU:
-        if (powerOpensReaderMenu()) break;
-        [[fallthrough]];
       case FOOTNOTES:
       case CREATE_CLIPPING:
       case PWR_SYNC:
@@ -343,10 +341,10 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
   longPressMenuFunction = clamp(doc["longPressMenuFunction"] | (uint8_t)LP_MENU_DISABLED,
                                 (uint8_t)LONG_PRESS_MENU_FUNCTION_COUNT, (uint8_t)LP_MENU_DISABLED);
   shortPwrBtn = clamp(doc["shortPwrBtn"] | (uint8_t)IGNORE, (uint8_t)SHORT_PWRBTN_COUNT, (uint8_t)IGNORE);
-  const uint8_t legacyDoublePwrBtn = doc["doubleClickPwrLight"].isNull()         ? defaultDoublePwrBtn()
+  const uint8_t legacyDoublePwrBtn = doc["doubleClickPwrLight"].isNull()         ? (uint8_t)IGNORE
                                      : (doc["doubleClickPwrLight"] | (uint8_t)1) ? (uint8_t)PWR_FRONTLIGHT
                                                                                  : (uint8_t)IGNORE;
-  doublePwrBtn = clamp(doc["doublePwrBtn"] | legacyDoublePwrBtn, (uint8_t)SHORT_PWRBTN_COUNT, defaultDoublePwrBtn());
+  doublePwrBtn = clamp(doc["doublePwrBtn"] | legacyDoublePwrBtn, (uint8_t)SHORT_PWRBTN_COUNT, (uint8_t)IGNORE);
   for (size_t i = 0; i < std::size(home_button::FIELDS); ++i) {
     const auto load = [&](const char* const key, uint8_t CrossPointSettings::* const field) {
       s.*field = clamp(doc[key] | s.*field, static_cast<uint8_t>(HomeButtonAction::Count), s.*field);
@@ -354,8 +352,7 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
     load(home_button::KEYS[i], home_button::FIELDS[i]);
     load(shortcut_button::KEYS[i], shortcut_button::FIELDS[i]);
   }
-  if (BoardConfig::hasHomeKey() && doc["homeButtonLongPressAction"].isNull() &&
-      !doc["longPressMenuFunction"].isNull()) {
+  if (doc["homeButtonLongPressAction"].isNull() && !doc["longPressMenuFunction"].isNull()) {
     static constexpr HomeButtonAction LEGACY[] = {HomeButtonAction::Sync,       HomeButtonAction::Ignore,
                                                   HomeButtonAction::Bookmark,   HomeButtonAction::Dictionary,
                                                   HomeButtonAction::ReaderMenu, HomeButtonAction::CreateClipping};

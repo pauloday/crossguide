@@ -43,8 +43,7 @@ class EndOfBookOptions : private UiAppHost {
   void render(GfxRenderer& renderer, const MappedInputManager& input);
 
  private:
-  // The UiAppHost base hosts the suggestion list (themed rows, touch routing);
-  // the title and button hints stay on the legacy UITheme calls.
+  // The UiAppHost base hosts the suggestion list (themed rows, touch routing).
   static void listScreen(UiScreen& screen, void* user);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
   void buildListScreen(UiScreen& screen);

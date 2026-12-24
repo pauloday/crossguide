@@ -92,18 +92,6 @@ struct OutputStatus {
   uint32_t leAutoStreams = 0;       // 4c: LeLinkStatus::autoStreams (streams the link brought up on its own time)
 };
 
-// Audio Check's view of the USB host: it describes every device itself and
-// borrows the opened output to play its test sounds. All calls arrive on the
-// USB control task.
-struct UsbHooks {
-  void (*onNewDevice)(uint8_t addr) = nullptr;
-  void (*onDeviceGone)(void* deviceHandle) = nullptr;
-  void (*onTurn)() = nullptr;               // every pass of the control task (~20 ms)
-  void (*beforeOpen)(int iface) = nullptr;  // before the output is opened (Audio Check saves its report)
-  void (*onOpened)(void* uacHandle, int espErr, int iface) = nullptr;
-  void (*onClosed)() = nullptr;
-};
-
 class Output {
  public:
   static Output& get();
@@ -133,8 +121,8 @@ class Output {
   bool openStream(uint32_t rate);
   void closeStream();
   // Running: samples flow from the ring to the earphones, faded in over
-  // `fadeMs`. False when there is no stream to run (no earphones, borrowed by
-  // Audio Check, or they refused): nothing runs then, and nothing is consumed.
+  // `fadeMs`. False when there is no stream to run (no earphones, or
+  // they refused): nothing runs then, and nothing is consumed.
   // Stopping fades out over ~40 ms, waits until the earphones have played what
   // they were given (suspending throws the rest away) and then suspends;
   // fadeMs 0 stops at once. Blocks for up to ~0.4 s when stopping with a fade.
@@ -162,15 +150,6 @@ class Output {
   // Earphone volume, 0..100 % of their range. Applied when a stream runs.
   void setVolume(int percent);
   int volume() const { return volume_.load(); }
-
-  // --- Audio Check ---
-  void setHooks(const UsbHooks* hooks);
-  void* usbClient() const;     // usb_host_client_handle_t
-  void* outputHandle() const;  // uac_host_device_handle_t of the open output, or nullptr
-  // Stops the player's stream and hands the opened output over (nullptr when
-  // there is none); giveBack() returns it. Control task only.
-  void* borrowOutput();
-  void giveBack();
 
   // Simulator: consume the ring in real time (called from the engine's pump).
   void simPump();
@@ -203,12 +182,9 @@ class Output {
   uint32_t leRate() const;
   uint32_t leQueuedMs();
 #ifndef SIMULATOR
-  // The Bluetooth link. Set before the route starts.
-  void setLeLink(LeLink* link);
   LeLink* leLink() const;
   // The sending task is held right now; leWatch() gives it back once the link's radio is off.
   bool leEncoderHeld() const { return leEncoderHeld_; }
-  LeStream& leStream();
   // Follows the link (feeder side; also called by setRoute and openStream):
   // earbuds gone while present = unplugged, their own volume changes. Cheap
   // when nothing changed.
@@ -245,7 +221,6 @@ class Output {
   void simUnplug();
   void simPlug();
   // Audio Check takes the output / gives it back.
-  void simBorrow(bool borrowed);
   // Tests: pretend this much sound has played since boot.
   void simSetBytesPlayed(uint32_t bytes) { bytesPlayed_ = bytes; }
 #endif

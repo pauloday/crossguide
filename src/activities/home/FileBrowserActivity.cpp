@@ -89,8 +89,7 @@ void formatFileName(const std::string& filename, char* buffer, const size_t buff
   const bool isDirectory = filename.back() == '/';
   const size_t dot = isDirectory ? filename.size() - 1 : filename.rfind('.');
   const int length = static_cast<int>(dot == std::string::npos ? filename.size() : dot);
-  const char* format = isDirectory && !UITheme::getInstance().getTheme().showsFileIcons() ? "[%.*s]" : "%.*s";
-  snprintf(buffer, bufferSize, format, length, filename.c_str());
+  snprintf(buffer, bufferSize, "%.*s", length, filename.c_str());
   // Compose only the display copy; filesystem lookup needs the raw entry bytes.
   utf8ComposeNfcInPlace(buffer);
 }
@@ -176,7 +175,6 @@ void FileBrowserActivity::provideRow(void* ctx, const uint16_t index, fui::ListI
   if (self->rowExtBuf[0] != '\0') {
     item.value = self->rowExtBuf;
   }
-  item.icon = listIconFor(UITheme::getFileIcon(entry));
   item.actionValue = static_cast<int16_t>(index);
 }
 
@@ -204,7 +202,7 @@ void FileBrowserActivity::prewarmRowGlyphs(const int start) {
     int count;
   } prewarmCtx{this, clamped, count};
   renderer.prewarmFallbackText(
-      uiScaleSpec().smallFontId,
+      UI_10_FONT_ID,
       [](const void* ctx, uint32_t i) -> const char* {
         auto* c = const_cast<PrewarmCtx*>(static_cast<const PrewarmCtx*>(ctx));
         if (i < static_cast<uint32_t>(c->count)) {
@@ -351,11 +349,6 @@ void FileBrowserActivity::onRowLongPress(const int index) {
   }
 }
 
-void FileBrowserActivity::swipeDelete(const int index) {
-  nav.selected = index;
-  deleteSelected();
-}
-
 void FileBrowserActivity::activateSelected() {
   if (files.empty()) return;
   // A touch activation can carry a row index captured before a delete/reload
@@ -461,11 +454,10 @@ void FileBrowserActivity::deleteSelected() {
 
   // Kaft deletes a file at once. A folder asks in a second sheet, because
   // everything inside goes with it.
-  if (UITheme::getInstance().isKaft()) {
-    if (entry.back() != '/') {
-      handler(ActivityResult{});
-      return;
-    }
+  if (entry.back() != '/') {
+    handler(ActivityResult{});
+    return;
+  }
     const std::string name = utf8ComposeNfc(entry.substr(0, entry.size() - 1));
     const char* const options[] = {tr(STR_DELETE)};
     {
@@ -476,16 +468,6 @@ void FileBrowserActivity::deleteSelected() {
       redrawSheetBackground = true;
     }
     requestUpdate();
-    return;
-  }
-
-  auto confirmation = makeUniqueNoThrow<ConfirmationActivity>(renderer, mappedInput, tr(STR_DELETE_ITEM_CONFIRM),
-                                                              utf8ComposeNfc(entry));
-  if (!confirmation) {
-    LOG_ERR("FileBrowser", "OOM: delete confirmation");
-    return;
-  }
-  startActivityForResult(std::move(confirmation), std::move(handler));
 }
 
 void FileBrowserActivity::startRename() {
@@ -675,7 +657,6 @@ void FileBrowserActivity::renameSelectedFolder(const std::string& oldPath, const
 
 void FileBrowserActivity::showFolder(const std::string& path) {
   // A revealed delete cell belongs to a row of the old folder.
-  closeSwipeDelete();
   {
     // buildScreen() runs on the render task and reads basepath plus `files`
     // through the row provider; mutate only under the render lock.
@@ -700,10 +681,8 @@ void FileBrowserActivity::showFolder(const std::string& path) {
 UIIcon FileBrowserActivity::rowIcon(const int index) const {
   const std::string& name = files[index];
   if (name.empty()) return UIIcon::FileOther;
-  if (!GUI.hasRowList()) return UITheme::getFileIcon(name);
   if (name.back() == '/') return UIIcon::FileFolder;
-  if (FsHelpers::hasEpubExtension(name) || FsHelpers::hasTxtExtension(name) ||
-      FsHelpers::hasMarkdownExtension(name)) {
+  if (FsHelpers::hasEpubExtension(name) || FsHelpers::hasTxtExtension(name) || FsHelpers::hasMarkdownExtension(name)) {
     return UIIcon::FileBook;
   }
   if (FsHelpers::hasImageExtension(name)) return UIIcon::FileImage;
@@ -716,15 +695,13 @@ UIIcon FileBrowserActivity::rowIcon(const int index) const {
 // Kaft: folder rows end in a right-pointing triangle in icon/tertiary.
 UIIcon FileBrowserActivity::rowTrailingIcon(const int index) const {
   const std::string& name = files[index];
-  return GUI.hasRowList() && !name.empty() && name.back() == '/' ? UIIcon::NextTertiary : UIIcon::None;
+  return !name.empty() && name.back() == '/' ? UIIcon::NextTertiary : UIIcon::None;
 }
-
-bool FileBrowserActivity::pathInBar() const { return GUI.hasBreadcrumbBar(); }
 
 bool FileBrowserActivity::handleBreadcrumbTap() {
   int x = 0;
   int y = 0;
-  if (!pathInBar() || !mappedInput.wasScreenTapped(x, y)) return false;
+  if (!mappedInput.wasScreenTapped(x, y)) return false;
   std::string target;
   {
     // The render task writes `crumbs` while it draws the header.
@@ -830,7 +807,6 @@ void FileBrowserActivity::render(RenderLock&& lock) {
     renderer.clearScreen();
     drawChrome();
     renderUi();
-    NavTabBar::draw(renderer, navTab());
   }
   if (optionPopup.processRender(renderer, mappedInput)) return;
   UiListActivity::render(std::move(lock));
@@ -845,52 +821,18 @@ std::string getFileExtension(const std::string& filename) {
 }
 
 void FileBrowserActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  // Content below the GUI.drawHeader band, above the button hints.
-  int bottomInset = listBottomInset();
-  if (pathInBar()) {
-    const Rect content = UITheme::getContentArea(renderer);
-    bottomInset += renderer.getScreenHeight() - (content.y + content.height) + GUI.breadcrumbBarHeight(renderer);
-  }
+  const auto& metrics = UITheme::getMetrics();
+  const Rect content = UITheme::getContentArea(renderer);
+  const int bottomInset = renderer.getScreenHeight() - (content.y + content.height) + GUI.breadcrumbBarHeight(renderer);
   screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + headerHeight()), 0,
                                                 static_cast<int16_t>(bottomInset), 0});
   fui::ListProps props;
-  const bool themed = prepareThemedRows(props);
-  if (!themed) screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+  prepareThemedRows(props);
 
   // Full path band at the bottom: separator on top, left-truncated so the
   // deepest directory stays visible.
-  if (!pathInBar()) {
-    const int pathLineHeight = renderer.getLineHeight(SMALL_FONT_ID);
-    const fui::Rect band = screen.takeBottom(static_cast<int16_t>(pathLineHeight + metrics.verticalSpacing));
-    screen.target().fill(fui::Rect{band.x, band.y, band.width, 3}, fui::Paint::solid(fui::Color::Black));
-    const int pathY =
-        band.y + metrics.verticalSpacing / 2 + (band.height - metrics.verticalSpacing / 2 - pathLineHeight) / 2;
-    const int pathMaxWidth = band.width - metrics.contentSidePadding * 2;
-    const char* pathStr = basepath.c_str();
-    const char* pathDisplay = pathStr;
-    char leftTruncBuf[256];
-    if (renderer.getTextWidth(SMALL_FONT_ID, pathStr) > pathMaxWidth) {
-      const char ellipsis[] = "\xe2\x80\xa6";  // UTF-8 ellipsis (…)
-      const int ellipsisWidth = renderer.getTextWidth(SMALL_FONT_ID, ellipsis);
-      const int available = pathMaxWidth - ellipsisWidth;
-      // Walk forward from the start until the suffix fits, skipping UTF-8 continuation bytes
-      const char* p = pathStr;
-      while (*p) {
-        if (renderer.getTextWidth(SMALL_FONT_ID, p) <= available) break;
-        ++p;
-        while (*p && (static_cast<unsigned char>(*p) & 0xC0) == 0x80) ++p;
-      }
-      snprintf(leftTruncBuf, sizeof(leftTruncBuf), "%s%s", ellipsis, p);
-      pathDisplay = leftTruncBuf;
-    }
-    renderer.drawText(SMALL_FONT_ID, band.x + metrics.contentSidePadding, pathY, pathDisplay);
-  }
 
   if (files.empty()) {
-    if (pathInBar()) return;  // drawChrome draws the empty message
-    screen.centeredText(mode == Mode::PickFirmware ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND),
-                        screen.theme().bodyText);
     return;
   }
 
@@ -914,24 +856,20 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   // follow/clamping to nav.top) before the list resolves rows through the
   // provider.
   prewarmRowGlyphs(nav.top);
-  if (mode == Mode::Books) configureSwipeDelete(screen, props);
-  drawRows(screen, props, themed);
+  drawRows(screen, props);
 }
 
 int FileBrowserActivity::headerHeight() const {
-  return hasStrip() ? GUI.libraryHeaderHeight(renderer) : UITheme::getInstance().getMetrics().headerHeight;
+  return hasStrip() ? GUI.libraryHeaderHeight(renderer) : UITheme::getMetrics().headerHeight;
 }
 
 void FileBrowserActivity::drawChrome() {
   const auto pageWidth = renderer.getScreenWidth();
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const Rect band{0, metrics.topPadding, pageWidth, metrics.headerHeight};
-  // The firmware picker looks like the file browser on themes with a breadcrumb bar (folder name in the
-  // header, path in the bar); other themes keep the picker's own title.
+  // The firmware picker looks like the file browser: folder name in the header, path in the bar.
   std::string folderName =
-      (mode == Mode::PickFirmware && !pathInBar())
-          ? std::string(tr(STR_SELECT_FIRMWARE_FILE))
-          : ((basepath == "/") ? std::string(tr(STR_SD_CARD)) : basepath.substr(basepath.rfind('/') + 1));
+      ((basepath == "/") ? std::string(tr(STR_SD_CARD)) : basepath.substr(basepath.rfind('/') + 1));
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
   stripHits = BaseTheme::LibraryHeaderLayout();
@@ -942,38 +880,25 @@ void FileBrowserActivity::drawChrome() {
     GUI.drawHeader(renderer, band, folderName.c_str());
   }
 
-  if (pathInBar()) {
-    // The path bar sits on the bottom edge of the content; an empty folder shows its message
-    // between the header and the bar.
-    const Rect content = UITheme::getContentArea(renderer);
-    const int barH = GUI.breadcrumbBarHeight(renderer);
-    const int hints = UITheme::getInstance().getMetrics().buttonHintsHeight;  // 0 on touch boards
-    const int barY = content.y + content.height - hints - barH;
-    GUI.drawBreadcrumbBar(renderer, Rect{0, barY, pageWidth, barH}, tr(STR_SD_CARD), basepath.c_str(), crumbs);
-    if (files.empty()) {
-      const int top = metrics.topPadding + headerHeight();
-      GUI.drawEmptyState(renderer, Rect{content.x, top, content.width, barY - top}, BaseTheme::EmptyIcon::File,
-                         mode == Mode::PickFirmware ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND), nullptr);
-    }
+  // The path bar sits on the bottom edge of the content; an empty folder shows its message
+  // between the header and the bar.
+  const Rect content = UITheme::getContentArea(renderer);
+  const int barH = GUI.breadcrumbBarHeight(renderer);
+  const int barY = content.y + content.height - barH;
+  GUI.drawBreadcrumbBar(renderer, Rect{0, barY, pageWidth, barH}, tr(STR_SD_CARD), basepath.c_str(), crumbs);
+  if (files.empty()) {
+    const int top = metrics.topPadding + headerHeight();
+    GUI.drawEmptyState(renderer, Rect{content.x, top, content.width, barY - top}, BaseTheme::EmptyIcon::File,
+                       mode == Mode::PickFirmware ? tr(STR_NO_BIN_FILES) : tr(STR_NO_FILES_FOUND), nullptr);
   }
 }
 
 void FileBrowserActivity::drawFooter() {
-  if (mode == Mode::Books && pathInBar()) {
+  if (mode == Mode::Books) {
     const Rect content = UITheme::getContentArea(renderer);
     const int bar = GUI.breadcrumbBarHeight(renderer);
     addButton.draw(renderer, Rect{content.x, content.y, content.width, content.height - bar}, &icon_cc_plus);
   }
-  const char* backLabel =
-      (basepath == "/") ? (mode == Mode::PickFirmware ? tr(STR_BACK) : tr(STR_HOME)) : tr(STR_BACK);
-  // In PickFirmware mode, Confirm on a .bin returns the path to the caller (not "open"); show
-  // STR_SELECT instead. Directories in the same picker still descend, so keep STR_OPEN there.
-  const bool selectingFirmwareFile = mode == Mode::PickFirmware && !files.empty() && nav.selected >= 0 &&
-                                     nav.selected < listCount() && files[nav.selected].back() != '/';
-  const char* confirmLabel = files.empty() ? "" : (selectingFirmwareFile ? tr(STR_SELECT) : tr(STR_OPEN));
-  const auto labels = mappedInput.mapLabels(backLabel, confirmLabel, files.empty() ? "" : tr(STR_DIR_UP),
-                                            files.empty() ? "" : tr(STR_DIR_DOWN));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
 size_t FileBrowserActivity::findEntry(const std::string& name) const {

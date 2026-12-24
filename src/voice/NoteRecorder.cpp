@@ -237,7 +237,7 @@ bool available() {
 #ifdef SIMULATOR
   return true;
 #else
-  return BoardConfig::hasMic();
+  return true;
 #endif
 }
 

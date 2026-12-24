@@ -25,5 +25,4 @@ struct EpubReaderMenuActivity {
     TAP_TARGETS
   };
 
-  static void toggleBluetooth();
 };

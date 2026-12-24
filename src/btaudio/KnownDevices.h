@@ -1,7 +1,7 @@
 #pragma once
 
-// The Bluetooth audio devices the reader remembers, and the list Settings > Audio shows: the remembered ones first, then
-// those heard nearby. ClassicLink.cpp keeps the store in NVS, so its layout must not change.
+// The Bluetooth audio devices the reader remembers, and the list Settings > Audio shows: the remembered ones first,
+// then those heard nearby. ClassicLink.cpp keeps the store in NVS, so its layout must not change.
 
 #include <cstdint>
 #include <cstring>

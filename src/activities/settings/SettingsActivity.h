@@ -249,7 +249,6 @@ class SettingsActivity final : public UiListActivity {
   bool handleCustomInput() override;
   const char* headerTitle() const override;
   void drawChrome() override;
-  void drawFooter() override;
 
  public:
   SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, SettingsSection section,

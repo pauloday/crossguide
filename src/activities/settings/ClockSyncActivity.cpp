@@ -25,7 +25,7 @@ void ClockSyncActivity::onEnter() {
   quiet = false;
 
   if (WiFi.status() == WL_CONNECTED) {
-    quiet = UITheme::getInstance().isKaft();
+    quiet = true;
     requestUpdate();
     return;
   }
@@ -124,7 +124,7 @@ void ClockSyncActivity::render(RenderLock&&) {
   // Kaft's sync phase draws nothing: the screen below stays for the status line to paint over.
   if (state == SYNCING && quiet) return;
 
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
   renderer.clearScreen();
 
@@ -154,10 +154,6 @@ void ClockSyncActivity::render(RenderLock&&) {
       break;
   }
 
-  if (state != SYNCING) {
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  }
 
   renderer.displayBuffer();
 }

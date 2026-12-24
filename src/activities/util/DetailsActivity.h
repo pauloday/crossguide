@@ -59,10 +59,6 @@ class DetailsActivity final : public Activity, private UiAppHost {
   void cancel();
   void openMore();
 
-  // Kaft book page (Figma "OPDS book"): cover, title, author, a two-line excerpt, then the Details and
-  // primary buttons in the bottom band; without a cover, the facts page (renderKaftFacts). Drawn
-  // directly; taps are tested against the two rects.
-  bool kaftLayout() const;
   void renderKaft();
   void renderKaftFacts();
   void drawKaftButtons();

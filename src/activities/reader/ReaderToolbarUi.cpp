@@ -10,8 +10,8 @@
 #include "components/StripTapTarget.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "components/themes/kaft/KaftReaderMenu.h"
-#include "components/themes/kaft/KaftTheme.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -423,11 +423,7 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   kaftReaderPaper(r, ::Rect(0, sheetTop, W, r.getScreenHeight() - sheetTop));
   if (!sheet_.titleFoot.title.empty()) kaftTitleFoot(r, r.getScreenHeight() - foot, sheet_.titleFoot);
   if (!sheet_.foot.empty()) kaftFootLine(r, r.getScreenHeight() - foot, sheet_.foot.c_str(), sheet_.footRight.c_str());
-  if (full) {
-    // At HEADER_STATUS_TOP below the bezel offset, where every other Kaft screen has it.
-    const int bandY = BoardConfig::ACTIVE.headerOffsetY + BaseTheme::HEADER_STATUS_TOP;
-    GUI.drawHeaderStatusRow(r, box(l, bandY, rowW, GUI.headerStatusRowStrip()));
-  }
+  if (full) GUI.drawHeaderStatusRow(r);
   // The panel stops above the page's status bar: nothing of the list reaches it.
   const auto savedClip = r.getClipRect();
   if (full) r.setClipRect(0, 0, W, dock.height);

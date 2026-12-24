@@ -39,12 +39,4 @@ bool cardWorkAllowed(uint32_t* ringMs = nullptr, uint32_t* needMs = nullptr);
 // False: none.
 bool folderImage(const char* audioPath, CoverRef& out);
 
-// 5k: why no cover can be shown for `ref` now, in a few words: "no embedded picture and no folder image found",
-// what the picture was refused for when it was tried (too large, unsupported format, decode failed), "out of
-// memory…", or "not made yet" while it is still to be made.
-void whyNone(const CoverRef& ref, char* out, size_t cap);
-// One log line saying so, once per item: "cover: none shown on the sleep screen for a .mp3 item: <why>". screen:
-// "sleep" or "player". trackPath: only its extension is logged.
-void logNone(const char* screen, const CoverRef& ref, const char* trackPath);
-
 }  // namespace audio::cover

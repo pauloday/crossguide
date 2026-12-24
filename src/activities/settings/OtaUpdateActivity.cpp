@@ -101,7 +101,7 @@ void OtaUpdateActivity::onExit() {
 }
 
 void OtaUpdateActivity::render(RenderLock&&) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const auto pageWidth = renderer.getScreenWidth();
 
   renderer.clearScreen();
@@ -134,12 +134,8 @@ void OtaUpdateActivity::render(RenderLock&&) {
     drawStatusProgress(renderer, area, y, static_cast<int>(updaterProgress * 100));
   } else if (state == NO_UPDATE) {
     drawStatusMessage(renderer, area, tr(STR_NO_UPDATE), nullptr, 0, MessageIcon::Settings);
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == FAILED) {
     drawStatusMessage(renderer, area, tr(STR_UPDATE_FAILED), failedDetail, 0, MessageIcon::Settings);
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == FINISHED) {
     drawStatusMessage(renderer, area, tr(STR_UPDATE_COMPLETE), tr(STR_POWER_ON_HINT));
   }

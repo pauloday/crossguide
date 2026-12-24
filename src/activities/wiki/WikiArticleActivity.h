@@ -11,7 +11,7 @@
 #include "activities/Activity.h"
 #include "components/ContentMenu.h"
 #include "components/OptionPopup.h"
-#include "components/themes/kaft/KaftTheme.h"
+#include "components/themes/BaseTheme.h"
 #include "util/ButtonNavigator.h"
 
 // One wiki article, in pages like a book's. A tap on a link opens that article, and Back returns to the place it was

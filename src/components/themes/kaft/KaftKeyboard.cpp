@@ -8,12 +8,12 @@
 #include <cmath>
 #include <iterator>
 
-#include "KaftTheme.h"
 #include "UiFontIds.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -192,13 +192,13 @@ void addHit(fui::InteractionSink& sink, const Rect& rc, const int overflow, cons
 
 }  // namespace
 
-int KaftTheme::keyboardPanelHeight(const GfxRenderer& renderer, const int rows) const {
+int BaseTheme::keyboardPanelHeight(const GfxRenderer& renderer, const int rows) const {
   if (rows <= 0) return 0;
   return 2 * designToLogical(renderer, PANEL_PADDING) + rows * designToLogical(renderer, KEY_HEIGHT) +
          (rows - 1) * designToLogical(renderer, KEY_GAP);
 }
 
-void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel, const KeyboardDrawSpec& spec,
+void BaseTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel, const KeyboardDrawSpec& spec,
                              fui::InteractionSink& interactions) const {
   if (!spec.layout || !spec.layout->rows || spec.layout->rowCount == 0) return;
 
@@ -285,14 +285,14 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
 }
 
 // Figma "Rename file" field: a 2 design px ink border, 8 radius, paper inside. The caller passes the box.
-void KaftTheme::drawTextField(const GfxRenderer& renderer, const Rect rect, const int /*textWidth*/,
+void BaseTheme::drawTextField(const GfxRenderer& renderer, const Rect rect, const int /*textWidth*/,
                               const bool /*cursorMode*/, const int /*contentStartX*/,
                               const int /*contentWidth*/) const {
   drawRing(renderer, rect, designToLogical(renderer, KEY_RADIUS), designToLogical(renderer, BORDER));
 }
 
 // The 40 design px clear button: surface/placeholder plate, r 8, with the 24 px clear icon centred.
-void KaftTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect button) const {
+void BaseTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect button) const {
   kaftPlate(renderer, button, designToLogical(renderer, KEY_RADIUS), true, true, false);
   const int icon = designToLogical(renderer, 24);
   drawMaskArt(renderer, icon_k_clear, KAFT_ICON_SRC, button.x + (button.width - icon) / 2,
@@ -301,7 +301,7 @@ void KaftTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect butto
 }
 
 // The header's back arrow, on its own beside the field.
-void KaftTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) const {
+void BaseTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) const {
   const int icon = designToLogical(renderer, 24);
   drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2, box.y + (box.height - icon) / 2,
               icon, true);
@@ -310,7 +310,7 @@ void KaftTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) co
 }
 
 // Allo Regular 14 in text/secondary, centred in the band above the keys.
-void KaftTheme::drawKeyboardHint(const GfxRenderer& renderer, const Rect band, const char* text) const {
+void BaseTheme::drawKeyboardHint(const GfxRenderer& renderer, const Rect band, const char* text) const {
   const int font = UI_SMALL_FONT_ID;
   const std::string line = renderer.truncatedText(font, text, band.width - 2 * designToLogical(renderer, 16));
   const int w = renderer.getTextWidth(font, line.c_str());

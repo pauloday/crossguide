@@ -26,7 +26,6 @@
 class EpubReaderActivity final : public ReaderActivity {
   // Reused for this reader's lifetime; never consumes internal RAM.
   HalMemory::PsramBuffer grayPlanes;
-  size_t grayPlaneCapacity = 0;
   std::shared_ptr<Epub> epub;
   std::unique_ptr<Epub::SyncMetadata> vocabularyMetadata;
   std::unique_ptr<Section> section = nullptr;
@@ -263,7 +262,6 @@ class EpubReaderActivity final : public ReaderActivity {
   void discardOverlayPage();
   void handleOverlayInput();
   void renderOverlay();
-  std::string currentChapterTitle() const;
   // Reader menu: ids routed from ReaderToolbarUi, the sheet repaint, and the
   // option pickers for the text settings rows.
   void activateMenuId(int id);
@@ -312,9 +310,9 @@ class EpubReaderActivity final : public ReaderActivity {
   void renderContents(std::unique_ptr<Page> page, int orientedMarginTop, int orientedMarginRight,
                       int orientedMarginBottom, int orientedMarginLeft, bool sheetOpen);
   bool drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
-  // What a page shows besides its text. Crossguide: the bookmark corner and a note; other themes: the status bar.
+  // What a page shows besides its text: the bookmark corner and a note.
   void renderStatusBar() const;
-  // The status bar itself; on Crossguide at the foot of the menu.
+  // The status bar, at the foot of the menu.
   void drawStatusBar(const char* note) const;
   static int menuStatusBarHeight();
   bool loadSpineEnds() const;

@@ -6,8 +6,8 @@
 #include <cstdio>
 
 #include "audio/ListenRules.h"
-#include "components/themes/kaft/KaftTheme.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 
 namespace audioui {
 

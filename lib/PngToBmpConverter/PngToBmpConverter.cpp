@@ -271,8 +271,8 @@ static void convertScanlineToGray(const PngDecodeContext& ctx, uint8_t* grayRow)
 }
 
 bool PngToBmpConverter::pngFileToBmpStreamInternal(HalFile& pngFile, Print& bmpOut, int targetWidth, int targetHeight,
-                                                   bool oneBit, bool crop, bool originalThresholds,
-                                                   bool gray8, Print* grayOut, bool* grayWritten) {
+                                                   bool oneBit, bool crop, bool originalThresholds, bool gray8,
+                                                   Print* grayOut, bool* grayWritten) {
   if (grayWritten) *grayWritten = false;
   // 8-bit output is used only for the gray copies stored after covers and thumbnails.
   LOG_DBG("PNG", "Converting PNG to %s BMP (target: %dx%d)", oneBit ? "1-bit" : "2-bit", targetWidth, targetHeight);

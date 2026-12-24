@@ -308,13 +308,6 @@ void Pipeline::startRamp(int32_t target, uint32_t ms) {
   step_ = static_cast<int32_t>(s);
 }
 
-void Pipeline::fadeIn(uint32_t ms) { startRamp(32768 << 8, ms); }
-void Pipeline::fadeOut(uint32_t ms) { startRamp(0, ms); }
-void Pipeline::setSilent(bool s) {
-  gain_ = target_ = s ? 0 : (32768 << 8);
-  step_ = 0;
-}
-
 int Pipeline::pull(int16_t* out, int maxFrames) {
   if (!dec_ || !outBlock_) return 0;
   int n = 0;

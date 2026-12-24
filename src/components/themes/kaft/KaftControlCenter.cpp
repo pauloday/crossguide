@@ -11,12 +11,12 @@
 
 #include "CrossPointSettings.h"
 #include "KaftReaderMenu.h"
-#include "KaftTheme.h"
+#include "UiFontIds.h"
 #include "components/MaskIcon.h"
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
 #include "components/icons/statusBarIcons.h"
-#include "UiFontIds.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -120,7 +120,7 @@ void kaftCell(const GfxRenderer& r, const Rect& rc, const bool on) {
   kaftPlateLevel(r, rc, 0, false, false, on ? KaftShade::SELECTED : KaftShade::PAPER);
 }
 
-void KaftTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
+void BaseTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
                                     ControlCenterLayout& layout) const {
   layout = ControlCenterLayout();
   const int width = renderer.getScreenWidth();
@@ -164,7 +164,7 @@ void KaftTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCe
   layout.bottom = y;
 }
 
-void KaftTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& spec,
+void BaseTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& spec,
                                   const ControlCenterLayout& layout, const ControlCenterState& state) const {
   const MaskArt rowIcon[2] = {icon_cc_light, icon_cc_warmth};
   for (int i = 0; i < 2; ++i) {

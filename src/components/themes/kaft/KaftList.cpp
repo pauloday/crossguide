@@ -7,13 +7,13 @@
 #include <algorithm>
 #include <cmath>
 
-#include "KaftTheme.h"
+#include "KaftReaderMenu.h"
 #include "UiFontIds.h"
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
-#include "components/icons/kaftIcons.h"
 #include "components/icons/buttonDeviceArt.h"
-#include "KaftReaderMenu.h"
+#include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -91,8 +91,6 @@ const MaskArt* iconArt(const UIIcon icon) {
       return &icon_k_radioChecked;
     case UIIcon::RadioUnchecked:
       return &icon_k_radioUnchecked;
-    case UIIcon::SettingsFiles:
-      return &icon_k_settingsFiles;
     case UIIcon::SettingsPlugins:
       return &icon_k_plugins;
     case UIIcon::SettingsSystem:
@@ -224,7 +222,7 @@ void kaftBookCover(const GfxRenderer& r, const Rect& box, const BaseTheme::ListR
         // Zoom to fill: crop the art to the box's 2:3 around its centre, then
         // scale it down to the box. Thumbs are made at least as large as the
         // box (cover-scaled), so the art always fills it; drawBitmap does not
-        // enlarge, so a smaller thumb (GIF, XTC) is centred on the gray.
+        // enlarge, so a smaller thumb (GIF) is centred on the gray.
         const float bw = static_cast<float>(bitmap.getWidth());
         const float bh = static_cast<float>(bitmap.getHeight());
         const float boxAspect = static_cast<float>(box.width) / static_cast<float>(box.height);
@@ -294,18 +292,18 @@ int descriptionLines(const GfxRenderer& r, const char* text, const int maxW, con
   return std::clamp(static_cast<int>(r.wrappedText(FONT, text, maxW, maxLines).size()), 1, maxLines);
 }
 
-int KaftTheme::rowListMinHeight(const GfxRenderer& r) const { return D(r, ROW) + D(r, 1); }
+int BaseTheme::rowListMinHeight(const GfxRenderer& r) const { return D(r, ROW) + D(r, 1); }
 
-void KaftTheme::drawRowPager(const GfxRenderer& r, const Rect& rect, const char* text, const bool prevEnabled,
+void BaseTheme::drawRowPager(const GfxRenderer& r, const Rect& rect, const char* text, const bool prevEnabled,
                              const bool nextEnabled) const {
   kaftGrayFill(r, rect.x, rect.y, rect.width, D(r, 1), DIVIDER_LEVEL);
   kaftReaderPager(r, Rect(rect.x, rect.y + D(r, 1), rect.width, rect.height - D(r, 1)), text, prevEnabled, nextEnabled);
 }
 
 // Band plus divider, summed the way drawRowListRow draws them.
-int KaftTheme::rowListHeadingHeight(const GfxRenderer& r) const { return D(r, HEADING_BAND) + D(r, 1); }
+int BaseTheme::rowListHeadingHeight(const GfxRenderer& r) const { return D(r, HEADING_BAND) + D(r, 1); }
 
-int KaftTheme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, const int width) const {
+int BaseTheme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, const int width) const {
   const int heading = spec.heading ? rowListHeadingHeight(r) : 0;
   const int noDivider = spec.divider ? 0 : D(r, 1);
   const bool cover = spec.cover != ListRowSpec::Cover::None;
@@ -322,7 +320,7 @@ int KaftTheme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, cons
 
 // As readingShelfThumbHeight: JPEG and PNG thumbs cover a box 0.6 x this
 // height wide, so 5/3 of the box width makes them at least the box's size.
-int KaftTheme::listCoverThumbHeight(const GfxRenderer& r) const { return (D(r, COVER_W) * 5 + 2) / 3; }
+int BaseTheme::listCoverThumbHeight(const GfxRenderer& r) const { return (D(r, COVER_W) * 5 + 2) / 3; }
 
 // Sync "Progress found" (Figma 484:30359): a block of an icon, a bold title, up to three description
 // lines, then a 274 px secondary button under the text, closed by a divider. Returns the block's height;
@@ -357,13 +355,13 @@ int kaftSyncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, con
   return y + D(r, 1) - area.y;
 }
 
-void KaftTheme::drawMenuTile(const GfxRenderer& r, const Rect& tile, const UIIcon icon, const char* const label,
+void BaseTheme::drawMenuTile(const GfxRenderer& r, const Rect& tile, const UIIcon icon, const char* const label,
                              const bool highlight) const {
   kaftMenuCell(r, tile, iconArt(icon), label);
   if (highlight) kaftReaderFocus(r, tile);
 }
 
-void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const ListRowSpec& spec,
+void BaseTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const ListRowSpec& spec,
                                const bool highlight) const {
   const int pad = D(r, PAD);
   const int divider = D(r, 1);
@@ -466,7 +464,7 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
 }
 
 // Figma "Check for updates" button: the #d0cec9 plate, 8 px corners, label/status (14 px Medium) centred.
-void KaftTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const char* label, const bool pressed) const {
+void BaseTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const char* label, const bool pressed) const {
   kaftPlate(r, rect, D(r, 8), true, true, pressed);
   const int w = r.getTextWidth(UI_SMALL_FONT_ID, label, BOLD);
   const int h = r.getLineHeight(UI_SMALL_FONT_ID);
@@ -476,7 +474,7 @@ void KaftTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const cha
 
 // Figma message screen button (e.g. "Retry"): fill/strong plate (black), 8 px corners, label/status
 // (14 px Medium) in the inverted text colour.
-void KaftTheme::drawStrongButton(const GfxRenderer& r, const Rect& rect, const char* label) const {
+void BaseTheme::drawStrongButton(const GfxRenderer& r, const Rect& rect, const char* label) const {
   drawWideButton(r, rect, label, true);
 }
 
@@ -513,7 +511,7 @@ constexpr DeviceArt kDeviceArt = {&kButtonDeviceMask,
 // px divider above the rows at the bottom of `area`. The drawing scales to fill the area (within the
 // width); the badges keep their size and gap to the art, at the same fraction of its height, so they
 // follow the buttons.
-void KaftTheme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
+void BaseTheme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
   const DeviceArt& d = kDeviceArt;
   const float k = static_cast<float>(D(r, 1000)) / 1000.0f;  // logical px per design px
   const auto L = [k](const float px) { return static_cast<int>(lroundf(px * k)); };

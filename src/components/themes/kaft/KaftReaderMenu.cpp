@@ -1,18 +1,19 @@
 // Kaft reader menu pieces (see KaftReaderMenu.h). Sizes are design pixels
 // through designToLogical; text uses the bundled UI faces, bold for the
 // design's Medium and SemiBold weights.
+#include "KaftReaderMenu.h"
+
 #include <GfxRenderer.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 
-#include "KaftReaderMenu.h"
-#include "KaftTheme.h"
+#include "UiFontIds.h"
 #include "components/MaskIcon.h"
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
-#include "UiFontIds.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -616,9 +617,9 @@ Rect selectionBar(const GfxRenderer& r, const bool atTop) {
 }
 }  // namespace
 
-int KaftTheme::selectionToolbarHeight(const GfxRenderer& r) const { return selectionBar(r, true).height; }
+int BaseTheme::selectionToolbarHeight(const GfxRenderer& r) const { return selectionBar(r, true).height; }
 
-Rect KaftTheme::selectionToolbarTile(const GfxRenderer& r, const bool atTop, const int index, const int count) const {
+Rect BaseTheme::selectionToolbarTile(const GfxRenderer& r, const bool atTop, const int index, const int count) const {
   const Rect bar = selectionBar(r, atTop);
   const int pad = kaftReaderPx(r, BAR_PAD);
   const int gap = kaftReaderPx(r, BAR_GAP);
@@ -630,7 +631,7 @@ Rect KaftTheme::selectionToolbarTile(const GfxRenderer& r, const bool atTop, con
   return Rect(bar.x + pad + index * (width + gap), y, width, barTileHeight(r));
 }
 
-void KaftTheme::drawSelectionToolbar(const GfxRenderer& r, const bool atTop, const SelectionTool* tools,
+void BaseTheme::drawSelectionToolbar(const GfxRenderer& r, const bool atTop, const SelectionTool* tools,
                                      const int count) const {
   const Rect bar = selectionBar(r, atTop);
   const int rule = std::max(1, kaftReaderPx(r, 1));
@@ -644,9 +645,9 @@ void KaftTheme::drawSelectionToolbar(const GfxRenderer& r, const bool atTop, con
   }
 }
 
-int KaftTheme::selectionHandleSize(const GfxRenderer& r) const { return kaftReaderPx(r, HANDLE_PX); }
+int BaseTheme::selectionHandleSize(const GfxRenderer& r) const { return kaftReaderPx(r, HANDLE_PX); }
 
-void KaftTheme::drawSelectionTeardrop(const GfxRenderer& r, const Rect rect, const bool above,
+void BaseTheme::drawSelectionTeardrop(const GfxRenderer& r, const Rect rect, const bool above,
                                       const bool leftOfWord) const {
   // The square corner is the one touching the word: bottom-right for a start handle at the word's left,
   // top-left for an end handle at its right, mirrored for the other side.
@@ -657,10 +658,10 @@ void KaftTheme::drawSelectionTeardrop(const GfxRenderer& r, const Rect rect, con
                     Color::Black);
 }
 
-void KaftTheme::drawSelectionFill(const GfxRenderer& r, const Rect rect) const {
+void BaseTheme::drawSelectionFill(const GfxRenderer& r, const Rect rect) const {
   if (r.isGrayFrame()) {
     r.veilGray(rect.x, rect.y, rect.width, rect.height, 300);
     return;
   }
-  BaseTheme::drawSelectionFill(r, rect);
+  r.fillRectDither(rect.x, rect.y, rect.width, rect.height, Color::LightGray, GfxRenderer::DitherMode::PreserveInk);
 }

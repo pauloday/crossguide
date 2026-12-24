@@ -6,9 +6,9 @@
 
 #include "components/MaskIcon.h"
 #include "components/NavStrip.h"
-#include "components/themes/kaft/KaftTheme.h"
 #include "components/QuickSettings.h"
 #include "components/UiAppHost.h"
+#include "components/themes/BaseTheme.h"
 
 class GfxRenderer;
 class MappedInputManager;

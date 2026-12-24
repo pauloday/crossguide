@@ -20,8 +20,8 @@
 #include "components/InputFeedback.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "components/themes/kaft/KaftReaderMenu.h"
-#include "components/themes/kaft/KaftTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -403,7 +403,7 @@ void AudioPlayerActivity::drawChoices(const audio::NowPlaying& np, const Rect& b
 void AudioPlayerActivity::render(RenderLock&&) {
   if (popup_.processRender(renderer, mappedInput)) return;
   const auto d = [this](const int px) { return designToLogical(renderer, px); };
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   const int width = renderer.getScreenWidth();
   const Rect content = UITheme::getContentArea(renderer);
   audio::NowPlaying np;
@@ -413,9 +413,9 @@ void AudioPlayerActivity::render(RenderLock&&) {
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, width, metrics.headerHeight}, sourceName(np.source), nullptr,
                  true);
   const int top = metrics.topPadding + metrics.headerHeight;
-  const int hints = mappedInput.hasTouch() ? 0 : metrics.buttonHintsHeight;
+
   const int bandHeight = GUI.segmentedFooterHeight(renderer);
-  const Rect band{0, content.y + content.height - hints - bandHeight, width, bandHeight};
+  const Rect band{0, content.y + content.height - bandHeight, width, bandHeight};
 
   // From the bottom up: volume, transport, bar with its times. The picture and the texts take the rest.
   const int sliderHeight = kaftReaderSliderHeight(renderer);
@@ -496,8 +496,6 @@ void AudioPlayerActivity::render(RenderLock&&) {
   inputfeedback::target(renderer, hits_.plus);
   drawChoices(np, band);
 
-  const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_AUDIO_PLAY_PAUSE), "", "");
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   drawnAt_ = millis();
   drawnPositionMs_ = place.at;
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);

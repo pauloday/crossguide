@@ -1,10 +1,10 @@
 #pragma once
 
 // When to look for headphones that dropped off on their own, and when to stop. Pure (no clock, no radio):
-// ClassicLink.cpp tells it what happened and asks what to do. Each try is a full connection; the tries come 2, 5, 10, 20,
-// 30, 30 ... seconds apart. It ends after the caller's limit or kMaxTries tries, whichever comes first. A drop the user
-// asked for never starts it (cancel()). A loss while it is already looking changes nothing; a loss after it has stopped,
-// or after the headphones were back, starts it afresh.
+// ClassicLink.cpp tells it what happened and asks what to do. Each try is a full connection; the tries come 2, 5, 10,
+// 20, 30, 30 ... seconds apart. It ends after the caller's limit or kMaxTries tries, whichever comes first. A drop the
+// user asked for never starts it (cancel()). A loss while it is already looking changes nothing; a loss after it has
+// stopped, or after the headphones were back, starts it afresh.
 //
 // Times are milliseconds on a 32-bit clock that may wrap (millis()).
 

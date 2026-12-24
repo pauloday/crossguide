@@ -299,9 +299,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t textAntiAliasing = 1;
   // Short power button click behaviour
   uint8_t shortPwrBtn = IGNORE;
-  // Power double click (see hasPowerDoubleClick()); Ignore disables the
+  // Power double click; Ignore disables the
   // single-click delay.
-  uint8_t doublePwrBtn = defaultDoublePwrBtn();
+  uint8_t doublePwrBtn = IGNORE;
   uint8_t homeButtonTapAction = static_cast<uint8_t>(HomeButtonAction::Home);
   uint8_t homeButtonDoubleTapAction = static_cast<uint8_t>(HomeButtonAction::ToggleFrontlight);
   uint8_t homeButtonLongPressAction = static_cast<uint8_t>(HomeButtonAction::Ignore);
@@ -355,14 +355,6 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Long-press Confirm function in EPUB reader (cycles through LONG_PRESS_MENU_FUNCTION values).
   // Defaults to Disabled so shortcut-based bookmark toggling remains opt-in.
   uint8_t longPressMenuFunction = LP_MENU_DISABLED;
-  // Sunlight fading compensation
-  uint8_t fadingFix = 0;
-  // The fading fix compensates the X4/X3 grayscale waveforms; other boards never get it.
-  static bool fadingFixSupported() {
-    const auto board = BoardConfig::ACTIVE.board;
-    return board == BoardConfig::Board::XteinkX4 || board == BoardConfig::Board::XteinkX3 ||
-           board == BoardConfig::Board::XteinkX3Uc8279;
-  }
   // Use book's embedded CSS styles for EPUB rendering (1 = enabled, 0 = disabled)
   uint8_t embeddedStyle = 1;
   // Book-embedded @font-face fonts (PublisherFonts); PSRAM boards only.
@@ -417,7 +409,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t backShortToFileBrowser = 0;
   // Image rendering mode in EPUB reader
   uint8_t imageRendering = IMAGES_DISPLAY;
-  // Tilt-based page turning (X3 only — requires QMI8658 IMU)
+  // Tilt-based page turning (needs the motion sensor)
   uint8_t tiltPageTurn = TILT_OFF;
   // Master reader-touch toggle on boards with a touch controller.
   uint8_t touchReaderControls = TOUCH_READER_ON;
@@ -442,14 +434,6 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // Restore the saved on/off state after a normal boot or wake. Brightness and
   // warmth are always remembered even when this is disabled.
   uint8_t frontlightRestoreOnWake = 1;
-  // What the slide switch controls (boards with one): frontlight on/off or
-  // night mode. The switch's position is applied at boot and on each change.
-  enum SLIDE_SWITCH_ACTION : uint8_t {
-    SLIDE_SWITCH_FRONTLIGHT = 0,
-    SLIDE_SWITCH_NIGHT_MODE = 1,
-    SLIDE_SWITCH_TOUCH_CONTROLS = 2,
-  };
-  uint8_t slideSwitchAction = SLIDE_SWITCH_FRONTLIGHT;
   // Language setting (Language enum index, default 0 = EN)
   uint8_t language = 0;
   // Keyboard layouts the user can reach, using keyboard_layouts::ALL table bits.
@@ -473,24 +457,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   SdFontIdResolver sdFontIdResolver = nullptr;
   void* sdFontResolverCtx = nullptr;
 
-  // Every board offers a power double-click action except those whose power
-  // button is also Confirm.
-  static bool hasPowerDoubleClick() {
-    return BoardConfig::ACTIVE.inputStyle != BoardConfig::InputStyle::DigitalConfirmPowerHold;
-  }
-  // Touch boards without a home key open the reader menu with the power button, as the EEGO A4 can.
-  static bool powerOpensReaderMenu() {
-    return BoardConfig::hasTouch() && (!BoardConfig::hasHomeKey() || BoardConfig::isEegoA4());
-  }
-  // Frontlight toggle where it shipped enabled; off elsewhere, so a single
-  // click has no double-click wait unless the user picks an action.
-  static uint8_t defaultDoublePwrBtn() {
-    return (BoardConfig::isX4Pro() || BoardConfig::isEegoA4()) ? PWR_FRONTLIGHT : IGNORE;
-  }
   uint16_t getPowerButtonDuration() const {
     if (shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP) return 10;
-    // EEGO A4: the hold must last 400 ms longer.
-    return PowerButtonInput::LONG_PRESS_MS + (BoardConfig::isEegoA4() ? 400 : 0);
+    return PowerButtonInput::LONG_PRESS_MS;
   }
   int getReaderFontId() const;
   // The reader font nearest pointSize (an SD family has one size).

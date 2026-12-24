@@ -13,8 +13,8 @@
 namespace fui = freeink::ui;
 
 void setThemedListMargins(const GfxRenderer& renderer, UiAppHost::UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, false, false);
+  const auto& metrics = UITheme::getMetrics();
+  const Rect safe = UITheme::getContentArea(renderer);
   screen.setContentMarginFromScreen(
       fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
                   static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), 0});
@@ -25,12 +25,10 @@ int rowsForSwipeTravel(const int travel, const int pitch, const int pageRows) {
   return pitch > 0 ? std::clamp((travel + pitch / 2) / pitch, 1, page) : page;
 }
 
-bool prepareThemedRowList(const GfxRenderer& renderer, fui::ListProps& props) {
-  if (!GUI.hasRowList()) return false;
+void prepareThemedRowList(const GfxRenderer& renderer, fui::ListProps& props) {
   // The theme's row is the minimum height; it grows rows with descriptions.
   props.rowHeight = static_cast<int16_t>(GUI.rowListMinHeight(renderer));
   props.rowGap = 0;
-  return true;
 }
 
 // Same contract as fui::list for what the activities rely on: virtualized from

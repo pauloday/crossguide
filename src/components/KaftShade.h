@@ -2,10 +2,7 @@
 
 #include <HalDisplay.h>
 
-// Kaft's gray tokens as panel levels (0 paper .. 15 ink), named after Figma's
-// UI colour tokens. A 16-gray panel (Metalio E-Ink4-Plus) gets the design's
-// finer grays; a four-tone panel (X4 Pro) gets Figma's "4 shades" (0, 5, 10,
-// 15). Chosen at compile time, so each build carries only its own values.
+// The design's gray tokens as panel levels (0 paper .. 15 ink), named after Figma's UI colour tokens.
 namespace KaftShade {
 constexpr int PAPER = 0;         // surface/default
 constexpr int PLACEHOLDER = 1;   // surface/placeholder, #d0cec9

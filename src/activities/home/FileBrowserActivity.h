@@ -62,23 +62,19 @@ class FileBrowserActivity final : public UiListActivity {
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;
-  bool canSwipeDelete(int index) const override { return mode == Mode::Books && index >= 0 && index < listCount(); }
-  void swipeDelete(int index) override;
   // Long-press BACK goes to root; short Back goes up a directory (home/cancel at
   // root), and Confirm activates on release while a hold opens file actions.
   bool handleCustomInput() override;
   bool handleButtons() override;
   std::string rowKey(int index) const override { return files[index]; }
   // The top folder has the icon strip; the folders in it, and the firmware picker, have a title and a back arrow.
-  bool hasStrip() const { return mode == Mode::Books && basepath == "/" && GUI.hasLibraryHeader(); }
+  bool hasStrip() const { return mode == Mode::Books && basepath == "/"; }
   int headerHeight() const;
   // Header shows the current folder name (battery indicator via GUI.drawHeader);
   // footer labels depend on path depth and picker mode.
   void drawChrome() override;
   void drawFooter() override;
   void activateSelected();
-  // Themes with a breadcrumb bar draw the path there; the header shows the folder's name.
-  bool pathInBar() const;
   // A tap on an ancestor in the breadcrumb bar opens that folder.
   bool handleBreadcrumbTap();
   bool handleStripTap();
@@ -97,9 +93,6 @@ class FileBrowserActivity final : public UiListActivity {
   explicit FileBrowserActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string initialPath = "/",
                                Mode mode = Mode::Books);
   void onEnter() override;
-  NavTabBar::Tab navTab() const override {
-    return mode == Mode::Books ? NavTabBar::Tab::Files : NavTabBar::Tab::None;
-  }
   navstrip::Place place() const override {
     return mode == Mode::Books ? navstrip::Place::Files : navstrip::Place::Settings;
   }

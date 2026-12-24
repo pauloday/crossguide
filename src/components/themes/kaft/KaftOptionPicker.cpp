@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
-#include "KaftTheme.h"
 #include "components/MaskIcon.h"
 #include "components/StripTapTarget.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -65,7 +65,7 @@ void centered(const GfxRenderer& r, const int font, const int x, const int w, co
 }
 }  // namespace
 
-void KaftTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
+void BaseTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
                                    OptionPickerLayout& layout) const {
   layout = OptionPickerLayout();
   int t, rt, b, l;
@@ -95,7 +95,7 @@ void KaftTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPick
   fixed += (groups - 1) * pad;
 
   // Never taller than the screen below the status row.
-  const int maxHeight = H - (D(renderer, 50) + BoardConfig::ACTIVE.headerOffsetY);
+  const int maxHeight = H - D(renderer, 50);
   const int rowsFit = (maxHeight - fixed + pillGap) / (pillH + pillGap);
   const int visible = std::clamp(rowsFit, 1, std::min(spec.optionCount, OPTION_PICKER_MAX_ROWS));
   const int height = fixed + visible * pillH + (visible - 1) * pillGap;
@@ -109,7 +109,7 @@ void KaftTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPick
   }
 }
 
-void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
+void BaseTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
                                  const OptionPickerLayout& layout) const {
   StripTapTarget::clear();  // a tap above the sheet closes it
   int t, rt, b, l;

@@ -31,9 +31,7 @@ LeStream g_leStream;
 
 
 // What a stream on these lanes plays, for the log.
-const char* lanesText(const uint8_t lanes) {
-  return lanes ? "stereo, one device" : "no stream";
-}
+const char* lanesText(const uint8_t lanes) { return lanes ? "stereo, one device" : "no stream"; }
 
 constexpr uint32_t kStreamStartWaitMs = 3000;  // Enable + CIS + the bud's Receiver Start Ready took about 1 s (Build B)
 constexpr uint32_t kFlushWaitMs = 60;
@@ -138,18 +136,11 @@ TaskHandle_t g_feederTask = nullptr;
 
 }  // namespace
 
-LeStream& Output::leStream() { return g_leStream; }
-
 // What AudioOutput.cpp asks of the earbuds route (the same two answers AudioOutputNoLe.cpp gives without it).
 uint32_t Output::leRate() const { return le::kRate; }
 uint32_t Output::leQueuedMs() { return g_leStream.queuedMs(); }
 
 uint32_t Output::startBytes() const { return route_.load() == OutputRoute::LeAudio ? le::kRate * 4 / 2 : 48000 / 4; }
-
-void Output::setLeLink(LeLink* link) {
-  g_leStream.setLink(link);
-  leWatchedOnce_ = false;
-}
 
 LeLink* Output::leLink() const { return g_leStream.link(); }
 
@@ -263,8 +254,7 @@ bool Output::leOpenStream(const uint32_t rate) {
     }
   }
   if (lanes) {
-    log::line("earbuds stream on in %lu ms (%s)", millis() - t0,
-              lanesText(lanes));
+    log::line("earbuds stream on in %lu ms (%s)", millis() - t0, lanesText(lanes));
   } else {
     log::line("earbuds stream did not start within %lu ms", static_cast<unsigned long>(kStreamStartWaitMs));
   }
@@ -325,7 +315,7 @@ void Output::leApplyVolume() {
 
 void Output::leWatch() {
   const bool onRoute = route_.load() == OutputRoute::LeAudio;
-  if (!onRoute && !leEncoderHeld_) return;      // nothing to follow, and nothing to give back
+  if (!onRoute && !leEncoderHeld_) return;  // nothing to follow, and nothing to give back
   if (leWatchBusy_.exchange(true)) return;  // another task is at it
   LeLink* link = leLink();
   // 4c: the radio is off (Disconnect, the wired output, sleep, Wi-Fi): the encoders and their task go back too. They
@@ -433,8 +423,7 @@ void Output::leWatch() {
     g_loggedStates = states;
     log::line("earbuds: left %s%s, right %s%s, %s", stateName(ls.bud[0].state),
               ls.bud[0].security == LeSecurity::Encrypted ? " (encrypted)" : "", stateName(ls.bud[1].state),
-              ls.bud[1].security == LeSecurity::Encrypted ? " (encrypted)" : "",
-              lanesText(lanes));
+              ls.bud[1].security == LeSecurity::Encrypted ? " (encrypted)" : "", lanesText(lanes));
   }
 }
 
@@ -472,11 +461,10 @@ void Output::leLogStats() {
   if (frames != 0 && !g_runMarked.exchange(true) && leLink()) leLink()->memMark("Stream running");
   const uint32_t fifoMinMs = st.fifoMinFrames == 0xFFFFFFFFu ? 0 : st.fifoMinFrames * 1000 / le::kRate;
   const unsigned long stackLeft = g_encoderTask ? uxTaskGetStackHighWaterMark(g_encoderTask) : 0;
-  log::line(
-      "bt 10 s: blocks %lu, FIFO min %lu ms, dry %lu, padded %lu, late %lu, flushes %lu, stack left %lu",
-      static_cast<unsigned long>(frames), static_cast<unsigned long>(fifoMinMs), static_cast<unsigned long>(st.dry),
-      static_cast<unsigned long>(st.padded), static_cast<unsigned long>(st.lateSkips),
-      static_cast<unsigned long>(st.flushes), stackLeft);
+  log::line("bt 10 s: blocks %lu, FIFO min %lu ms, dry %lu, padded %lu, late %lu, flushes %lu, stack left %lu",
+            static_cast<unsigned long>(frames), static_cast<unsigned long>(fifoMinMs),
+            static_cast<unsigned long>(st.dry), static_cast<unsigned long>(st.padded),
+            static_cast<unsigned long>(st.lateSkips), static_cast<unsigned long>(st.flushes), stackLeft);
 }
 
 
@@ -506,8 +494,9 @@ void Output::lePlatformEncoder() {
   // free after it. The task makes no flash or NVS call (log::line only queues).
   BaseType_t ok = xTaskCreatePinnedToCoreWithCaps(leEncoderTask, "le_send", kStack, nullptr, 5, &g_encoderTask, 1,
                                                   MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  const bool stackIn = ok != pdPASS && fits(kStack, kStack) &&
-                       xTaskCreatePinnedToCore(leEncoderTask, "le_send", kStack, nullptr, 5, &g_encoderTask, 1) == pdPASS;
+  const bool stackIn =
+      ok != pdPASS && fits(kStack, kStack) &&
+      xTaskCreatePinnedToCore(leEncoderTask, "le_send", kStack, nullptr, 5, &g_encoderTask, 1) == pdPASS;
   if (stackIn) ok = pdPASS;
   g_encoderStackPsram = !stackIn;
   if (ok != pdPASS) g_encoderTask = nullptr;
@@ -517,8 +506,8 @@ void Output::lePlatformEncoder() {
             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
 }
 
-// 4c: the task given back while the link's radio is off. Called under leWatch's guard, so nothing makes them again meanwhile; no stream runs
-// (the radio is off), and the task is parked between two passes before anything is freed.
+// 4c: the task given back while the link's radio is off. Called under leWatch's guard, so nothing makes them again
+// meanwhile; no stream runs (the radio is off), and the task is parked between two passes before anything is freed.
 void Output::lePlatformEncoderRelease() {
   if (g_encoderTask) {
     g_encoderQuit = true;

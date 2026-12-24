@@ -1,11 +1,14 @@
 #pragma once
 
+#include <BoardConfig.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
+#include "components/KaftShade.h"
 #include "components/NavStrip.h"
 
 class Bitmap;
@@ -32,90 +35,42 @@ struct Rect {
 };
 
 struct ThemeMetrics {
-  int batteryWidth;
-  int batteryHeight;
-
   int topPadding;
-  int batteryBarHeight;
   int headerHeight;
   int verticalSpacing;
 
-  int previewPadding;
-  int previewHeightPercent;
-
   int contentSidePadding;
   int listRowHeight;
-  int listWithSubtitleRowHeight;
   // FreeInkUI list shape, consumed by uiThemeTokens() for screens rendered
   // through FreeInkApp: the theme supplies geometry and selection style, the
-  // uiScale fonts supply the sizes. Plain data by design — the eventual
-  // SD-card theme files will provide exactly these values.
+  // uiScale fonts supply the sizes.
   int listRowGap;          // vertical gap between rows
-  int listRowRadius;       // row corner radius (RoundedRaff cards, Lyra pill)
+  int listRowRadius;       // row corner radius
   int listInset;           // horizontal inset of the whole list band
   int listSidePadding;     // text inset within a row
   int listSelectionStyle;  // 0=invert fill, 1=light pill, 2=underline, 3=triangle (fui::SelectionStyle order)
   int listScrollWidth;     // scroll indicator thickness
   int listScrollSide;      // 0 = right edge, 1 = left edge
-  bool listTitleBold;      // bold row titles (RoundedRaff)
+  bool listTitleBold;      // bold row titles
   // FreeInkUI header shape, same contract as the list fields above.
   int headerSidePadding;    // title text inset
-  int headerUnderlineSize;  // bottom rule thickness (Lyra), 0 = none
+  int headerUnderlineSize;  // bottom rule thickness, 0 = none
   int headerTitleAlign;     // 0 = left, 1 = center, 2 = right (fui::TextAlign order)
-  int headerBatterySide;    // 0 = right edge, 1 = left edge
-  // Header status positioning is shared across built-in themes.
-  // These legacy metrics no longer determine clock visibility or placement.
-  bool headerShowsClock = true;
-  // Ignored: the clock stays in the top-left corner until a user setting exists.
-  bool headerClockCentered = false;
   int menuSpacing;
-
-  int tabSpacing;
   int tabBarHeight;
-  int coverGridTabBarHeight = 72;
-  // Selected-tab pill fills its equal-width slot (legacy RoundedRaff tabs)
-  // instead of shrinking to hug the label (legacy Lyra tabs).
-  bool tabPillFullSlot = false;
-
-  int scrollBarWidth;
-  int scrollBarRightOffset;
-
-  int homeTopPadding;
-  bool homeContinueReadingInMenu;
-  int homeMenuTopOffset;
-
-  int buttonHintsHeight;
-  int sideButtonHintsWidth;
 
   int progressBarHeight;
-  int progressBarMarginTop;
-  int statusBarHorizontalMargin;
   int statusBarVerticalMargin;
   int keyboardKeyHeight;
   int keyboardKeySpacing;
-  bool keyboardCenteredText;
   int keyboardVerticalOffset;
-  int keyboardTextFieldWidthPercent;
-  int keyboardWidthPercent;
-
-  float popupTopOffsetRatio;
-  int popupMarginX;
-  int popupMarginY;
   int popupFrameThickness;
   int popupCornerRadius;
-  bool popupTextBold;
-  bool popupTextInverted;
-  int popupTextBaselineOffsetY;
 
   int optionPopupItemSpacing;
   int optionPopupInnerPadding;
   int optionPopupSelectionVPadding;
   int optionPopupDialogSideMargin;
-
-  int textFieldHorizontalPadding;
-  int textFieldNormalThickness;
-  int textFieldCursorThickness;
-  int textFieldLineEndOffset;
 
   // FreeInkUI control shape (the control center panel), same contract as the
   // list fields above: quick-setting tiles and slider step buttons, the
@@ -133,32 +88,23 @@ struct ThemeMetrics {
 enum UIIcon {
   None = 0,
   Folder,
-  Text,
-  Image,
-  Book,
-  File,
-  Recent,
-  Settings,
   Transfer,
   Library,
-  Plugins,
   Wifi,
   Hotspot,
   Bookmark,
   Usb,
-  Blocks,
   WifiSignal100,  // Wi-Fi network rows: signal strength (full, two bars, one bar)
   WifiSignal66,
   WifiSignal33,
-  Lock,  // trailing mark of an encrypted network
-  Next,  // trailing right-pointing triangle
+  Lock,    // trailing mark of an encrypted network
+  Next,    // trailing right-pointing triangle
   Badge1,  // Button mapping: numbered badge of a row
   Badge2,
   Badge3,
   Badge4,
   RadioChecked,  // option rows of a full-screen choice list
   RadioUnchecked,
-  SettingsFiles,  // Settings root rows (Kaft: secondary-gray icons)
   SettingsPlugins,
   SettingsSystem,
   SettingsDisplay,
@@ -175,7 +121,7 @@ enum UIIcon {
   NextTertiary,  // Kaft: the Next triangle in icon/tertiary, at the end of folder rows
   ClippingRow,   // Kaft: clippings list rows
   Device,        // Kaft: the local side of the sync result
-  Cloud,         // OPDS rows (themes without a cloud draw the book)
+  Cloud,         // OPDS rows
   Speaker,       // Kaft: the audio settings
   Headphones,    // Kaft: the audio rows (other themes draw the book)
   Music,
@@ -190,161 +136,84 @@ enum UIIcon {
   Here      // Kaft: the entry of a list that holds the page being read
 };
 
-// Default theme implementation (Classic Theme)
-// Additional themes can inherit from this and override methods as needed
-
-namespace BaseMetrics {
-constexpr ThemeMetrics values = {.batteryWidth = 15,
-                                 .batteryHeight = 12,
-                                 .topPadding = 5,
-                                 .batteryBarHeight = 20,
-                                 .headerHeight = 84,
-                                 .verticalSpacing = 10,
-                                 .previewPadding = 12,
-                                 .previewHeightPercent = 30,
-                                 .contentSidePadding = 20,
-                                 .listRowHeight = 30,
-                                 .listWithSubtitleRowHeight = 50,
-                                 .listRowGap = 0,
-                                 .listRowRadius = 0,
-                                 .listInset = 0,
-                                 .listSidePadding = 20,
-                                 .listSelectionStyle = 0,  // invert fill
-                                 .listScrollWidth = 4,
-                                 .listScrollSide = 0,
-                                 .listTitleBold = false,
-                                 .headerSidePadding = 18,
-                                 .headerUnderlineSize = 0,
-                                 .headerTitleAlign = 1,  // centered
-                                 .headerBatterySide = 0,
-                                 // Corner clock: a centered clock would collide with the centered title.
-                                 .headerClockCentered = false,
-                                 .menuSpacing = 8,
-                                 .tabSpacing = 10,
-                                 .tabBarHeight = 50,
-                                 .scrollBarWidth = 4,
-                                 .scrollBarRightOffset = 5,
-                                 .homeTopPadding = 40,
-                                 .homeContinueReadingInMenu = false,
-                                 .homeMenuTopOffset = 10,
-                                 .buttonHintsHeight = 40,
-                                 .sideButtonHintsWidth = 30,
-                                 .progressBarHeight = 16,
-                                 .progressBarMarginTop = 1,
-                                 .statusBarHorizontalMargin = 5,
-                                 .statusBarVerticalMargin = 19,
-                                 .keyboardKeyHeight = 56,
-                                 .keyboardKeySpacing = 0,
-                                 .keyboardCenteredText = false,
-                                 .keyboardVerticalOffset = -13,
-                                 .keyboardTextFieldWidthPercent = 85,
-                                 .keyboardWidthPercent = 94,
-                                 .popupTopOffsetRatio = 0.075f,
-                                 .popupMarginX = 15,
-                                 .popupMarginY = 15,
-                                 .popupFrameThickness = 2,
-                                 .popupCornerRadius = 0,
-                                 .popupTextBold = true,
-                                 .popupTextInverted = true,
-                                 .popupTextBaselineOffsetY = -2,
-                                 .optionPopupItemSpacing = 6,
-                                 .optionPopupInnerPadding = 16,
-                                 .optionPopupSelectionVPadding = 4,
-                                 .optionPopupDialogSideMargin = 20,
-                                 .textFieldHorizontalPadding = 6,
-                                 .textFieldNormalThickness = 1,
-                                 .textFieldCursorThickness = 3,
-                                 .textFieldLineEndOffset = 0,
-                                 .controlRadius = 0,
-                                 .sheetRadius = 0,
-                                 .capsuleRadius = 0};
-}
+// Kaft theme metrics (zero runtime cost)
+namespace KaftMetrics {
+// Every tappable button or control is at least 40 design px tall (80 physical
+// px, 53 logical): the same size as D(40) in MaskIcon.h on a 1.5x panel.
+constexpr int MIN_TOUCH_HEIGHT = 53;
+constexpr ThemeMetrics values = {  // Shared anchor for every header band; roomy enough that the strip clears the edge.
+    .topPadding = 10,
+    // Icon strip 57 + header 49 design px (title row 40, 4 above and below, divider 1), less
+    // topPadding.
+    .headerHeight = 131,
+    .verticalSpacing = 16,
+    .contentSidePadding = 20,
+    .listRowHeight = 40,
+    .listRowGap = 0,
+    .listRowRadius = 6,
+    .listInset = 0,
+    .listSidePadding = 16,
+    .listSelectionStyle = 1,  // light pill
+    .listScrollWidth = 4,
+    .listScrollSide = 0,
+    .listTitleBold = false,
+    .headerSidePadding = 18,
+    .headerUnderlineSize = 3,
+    .headerTitleAlign = 0,  // left
+    .menuSpacing = 8,
+    .tabBarHeight = 48,
+    .progressBarHeight = 16,
+    .statusBarVerticalMargin = 35,  // status row + gap: room for a title shown over a bar-only status bar
+    .keyboardKeyHeight = 56,
+    .keyboardKeySpacing = 0,
+    .keyboardVerticalOffset = -7,
+    .popupFrameThickness = 2,
+    .popupCornerRadius = 6,
+    .optionPopupItemSpacing = 8,
+    .optionPopupInnerPadding = 20,
+    .optionPopupSelectionVPadding = 12,
+    .optionPopupDialogSideMargin = 20,
+    .controlRadius = 6,
+    .sheetRadius = 6,
+    .capsuleRadius = 6,
+    .minTouchHeight = MIN_TOUCH_HEIGHT};
+}  // namespace KaftMetrics
 
 class BaseTheme {
  public:
-  virtual ~BaseTheme() = default;
-
   // Component drawing methods
   static void setCheckboxRow(freeink::ui::ListItem& item, bool checked);
   static void drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect);
-  // Draws a pre-dithered cover thumb 1:1, centered and clipped to fill the
-  // slot. Rescaling a dithered bitmap aliases badly, so overflow is cropped.
-  static bool drawCoverThumbFill(const GfxRenderer& renderer, const Bitmap& bitmap, Rect slot, int xOffset = 0);
   static constexpr int PROGRESS_LABEL_GAP = 15;
   static void drawProgressBar(const GfxRenderer& renderer, Rect rect, size_t current, size_t total);
-  void drawBatteryLeft(const GfxRenderer& renderer, Rect rect,
-                       bool showPercentage = true) const;  // Left aligned (reader mode)
-  virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
-                               const char* btn4) const;
-  // The hint row is a picture of four front buttons under the screen. Touch
-  // boards drive the UI by tapping, and boards with only a side rocker never had
-  // that row, so on both the labels name controls the user cannot see. Every
-  // theme's drawButtonHints() returns early on this, and UITheme::getMetrics()
-  // reclaims the reserved strip.
-  static bool buttonHintsHidden();
-  // Shared by every theme's drawButtonHints(): centres a hint label in its box,
-  // wrapping to two lines rather than overflowing when it's too wide to fit.
-  static void drawHintLabel(const GfxRenderer& renderer, int fontId, const char* label, int x, int boxWidth, int boxTop,
-                            int boxHeight);
-  virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const;
   // Also draws the wall clock opposite the battery when the user enabled
-  // SETTINGS.clockShowInHeader and an RTC is present. On touch boards a
+  // SETTINGS.clockShowInHeader and an RTC is present. A
   // tappable back button leads the band (see HeaderBackTapTarget); root
   // screens that own their stack bottom pass backButton = false.
-  virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
-                          bool backButton = true) const;
+  void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
+                  bool backButton = true) const;
   // A header with a secondary value at the right of the title row.
-  virtual void drawValueHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* value) const {
-    drawHeader(renderer, rect, title, value);
-  }
-  // Fill the battery/clock status chrome (settings + theme metrics) into
-  // header props, so FUI-native screens drawing their own interactive header
-  // carry the same band as drawHeader. Status text is styled with the
-  // FONT_LABEL slot (bound to the fixed small font by makeUiTarget and
-  // drawHeader). The label strings point at internal static buffers refreshed
-  // per call (headers draw on the single render task).
-  static void applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::HeaderProps& props);
-  // The header band every screen draws in: the caller's full-width rect inset
-  // by the board's side insets, its top edge lowered by the board's
-  // headerOffsetY (bottom edge fixed, so content below keeps its boundary).
-  // Sets props.bleed so the band's fill and rule still span `rect`, and widens
-  // the status line's edge inset to clear rounded corners. Call after
-  // applyHeaderStatus.
-  static freeink::ui::Rect headerBand(const GfxRenderer& renderer, freeink::ui::Rect rect,
-                                      freeink::ui::HeaderProps& props);
-  // Shared clock/battery positioning copied from Lyra (all themes),
-  // without changing the header or content height.
+  void drawValueHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* value) const;
+  // Top of the status row, on every screen.
   static constexpr int HEADER_STATUS_TOP = 10;
-  static constexpr int HEADER_STATUS_HEIGHT = 20;
-  static constexpr int HEADER_STATUS_EDGE_INSET = 22;
-  static int headerStatusInset();
-  virtual void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
-                             const char* rightLabel = nullptr) const;
-  static void drawSelectionHandle(const GfxRenderer& renderer, Rect rect, bool left);
-  static void drawSelectionActions(const GfxRenderer& renderer, Rect rect, int count = 3, int firstAction = 0);
-  // Designed selection chrome (Kaft, ClipSelectionActivity and the link chooser): a toolbar of tiles in a
-  // bar at the bottom or top of the screen, teardrop handles, and a flat highlight. A theme without it
-  // keeps the pop-up above.
+  void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel = nullptr) const;
+  // Selection chrome (ClipSelectionActivity and the link chooser): a toolbar of tiles in a
+  // bar at the bottom or top of the screen, teardrop handles, and a flat highlight.
   enum class SelectionIcon : uint8_t { None, Lookup, Clip, Bookmark, Previous, Next };
   struct SelectionTool {
     const char* label;
     SelectionIcon icon;
     bool enabled;
   };
-  virtual bool hasSelectionToolbar() const { return false; }
-  virtual int selectionToolbarHeight(const GfxRenderer&) const { return 0; }
-  virtual Rect selectionToolbarTile(const GfxRenderer&, bool /*atTop*/, int /*index*/, int /*count*/) const {
-    return Rect{};
-  }
-  virtual void drawSelectionToolbar(const GfxRenderer&, bool /*atTop*/, const SelectionTool* /*tools*/,
-                                    int /*count*/) const {}
+  int selectionToolbarHeight(const GfxRenderer& renderer) const;
+  Rect selectionToolbarTile(const GfxRenderer& renderer, bool atTop, int index, int count) const;
+  void drawSelectionToolbar(const GfxRenderer& renderer, bool atTop, const SelectionTool* tools, int count) const;
   // `above`: the handle sits above-left or above-right of the word it marks (the start), else below.
   // `leftOfWord`: it sits at the word's left edge, else at its right edge.
-  virtual void drawSelectionTeardrop(const GfxRenderer&, Rect /*rect*/, bool /*above*/, bool /*leftOfWord*/) const {}
-  virtual int selectionHandleSize(const GfxRenderer&) const { return 0; }
+  void drawSelectionTeardrop(const GfxRenderer& renderer, Rect rect, bool above, bool leftOfWord) const;
+  int selectionHandleSize(const GfxRenderer& renderer) const;
   // Highlight over a run of words. Gray frames darken the paper by the design's 30% overlay.
-  virtual void drawSelectionFill(const GfxRenderer& renderer, Rect rect) const;
-  virtual Rect drawPopup(const GfxRenderer& renderer, const char* message) const;
+  void drawSelectionFill(const GfxRenderer& renderer, Rect rect) const;
   // Reader-only status bar data: chapter starts (per mille of the book) cut
   // the book progress bar into segments; a book page count replaces the
   // chapter one when the Page Numbers setting asks for it.
@@ -354,33 +223,19 @@ class BaseTheme {
     int bookPageCount = 0;  // 0 = unknown
     bool battery = true;  // false: left out, whatever the setting says
   };
-  virtual void drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
-                             const int pageCount, std::string title, const int paddingBottom = 0,
-                             const int textYOffset = 0, const bool fillMargin = true,
-                             const bool isPageBookmarked = false, const bool pageCountEstimated = false,
-                             const StatusBarExtras* extras = nullptr) const;
+  void drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage, const int pageCount,
+                     std::string title, const int paddingBottom = 0, const bool isPageBookmarked = false,
+                     const bool pageCountEstimated = false, const StatusBarExtras* extras = nullptr) const;
   // Height the reader's status bar takes: a text row, a progress bar of
   // `barPx` (0 = none), or both.
-  virtual int statusBarReserve(bool textLane, int barPx) const;
-  // The reader status bar's bookmark glyph (BOOKMARK_ICON_W x BOOKMARK_ICON_H), black on white.
-  static constexpr int BOOKMARK_ICON_W = 16;
-  static constexpr int BOOKMARK_ICON_H = 14;
-  static void drawBookmarkStatusIcon(const GfxRenderer& renderer, int x, int y);
-  // Themes that draw their own status row at the top of a header band return
-  // its strip height here; applyHeaderStatus then leaves battery and clock to
-  // drawHeaderStatusRow, which every header calls after drawing the band.
-  virtual int headerStatusRowStrip() const { return 0; }
+  int statusBarReserve(bool textLane, int barPx) const;
   // Status line (components/StatusLine.h): the strip in the header status row where a short
-  // message replaces the clock, and its font. An empty rect: the theme has none (pill fallback).
-  virtual Rect statusLineSlot(const GfxRenderer&) const { return Rect{}; }
-  virtual int statusLineFont() const { return 0; }
-  // Logical pixels of the bottom tab bar (NavTabBar), 0 = the theme has none.
-  virtual int navBarHeight(const GfxRenderer&) const { return 0; }
-  virtual void drawHeaderStatusRow(const GfxRenderer&, const freeink::ui::Rect&) const {}
+  // message replaces the clock, and its font.
+  Rect statusLineSlot(const GfxRenderer& renderer) const;
+  int statusLineFont() const;
+  void drawHeaderStatusRow(const GfxRenderer& renderer) const;
 
-  // Designed frontlight panel ("control center"). A theme that returns true
-  // from hasControlCenter() lays out and draws the whole panel itself;
-  // QuickSettings runs the actions. Other themes keep the generic FreeInkUI sheet.
+  // The light sliders and quick tiles ("control center"); QuickSettings runs the actions.
   // Tiles left to right; Bluetooth is last and optional. CC_TILES is the count.
   enum ControlCenterTile {
     CC_TILE_WIFI,
@@ -394,7 +249,6 @@ class BaseTheme {
     bool warmth = false;      // warmth row, below brightness
     bool lamp = false;        // lamp button after the brightness row
     int tileCount = 0;        // 0 = no quick tiles
-    bool tileTap[CC_TILES] = {};   // false = shows its state but takes no tap
   };
   struct ControlCenterLayout {
     int bottom = 0;  // first y below the panel
@@ -407,13 +261,12 @@ class BaseTheme {
     bool autoWarmth = false;  // the warmth row follows the schedule: shown disabled, takes no input
     bool tileOn[CC_TILES] = {};
   };
-  virtual bool hasControlCenter() const { return false; }
-  virtual void layoutControlCenter(const GfxRenderer&, const ControlCenterSpec&, ControlCenterLayout&) const {}
-  virtual void drawControlCenter(GfxRenderer&, const ControlCenterSpec&, const ControlCenterLayout&,
-                                 const ControlCenterState&) const {}
-  // Designed option picker (bottom sheet). A theme that returns true from
-  // hasOptionPicker() lays out and draws the sheet; OptionPopup keeps the
-  // input, scrolling and hit registration. Other themes keep fui::optionDialog.
+  void layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
+                           ControlCenterLayout& layout) const;
+  void drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& spec, const ControlCenterLayout& layout,
+                         const ControlCenterState& state) const;
+  // Option picker (bottom sheet): the theme lays out and draws the sheet;
+  // OptionPopup keeps the input, scrolling and hit registration.
   static constexpr int OPTION_PICKER_MAX_ROWS = 16;
   struct OptionPickerSpec {
     const char* title = nullptr;     // semibold, centred
@@ -430,9 +283,9 @@ class BaseTheme {
     Rect option[OPTION_PICKER_MAX_ROWS];
     int visible = 0;
   };
-  virtual bool hasOptionPicker() const { return false; }
-  virtual void layoutOptionPicker(const GfxRenderer&, const OptionPickerSpec&, OptionPickerLayout&) const {}
-  virtual void drawOptionPicker(const GfxRenderer&, const OptionPickerSpec&, const OptionPickerLayout&) const {}
+  void layoutOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec, OptionPickerLayout& layout) const;
+  void drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
+                        const OptionPickerLayout& layout) const;
   // The voice and landscape keys. They sit in their own row above the keys, or in
   // `toolArea` when the caller gives one (landscape, where a row more does not fit).
   enum class KeyboardToolIcon : uint8_t { Microphone, Landscape, Portrait };
@@ -442,9 +295,8 @@ class BaseTheme {
     bool on = false;  // drawn as ink
   };
 
-  // Designed keyboard entry. A theme that returns true from hasKeyboard() draws
-  // the key panel, the long-press variant row and their touch hits; the activity
-  // keeps the layouts, selection and routing. Other themes keep fui::keyboard.
+  // Keyboard entry: the theme draws the key panel, the long-press variant row
+  // and their touch hits; the activity keeps the layouts, selection and routing.
   // Columns come from the layout: insetUnits and widthUnits count columns.
   struct KeyboardDrawSpec {
     const freeink::ui::KeyboardLayout* layout = nullptr;
@@ -473,10 +325,9 @@ class BaseTheme {
     bool onlyRedraw = false;
     int16_t redraw[REDRAW_MAX] = {INT16_MIN, INT16_MIN};
   };
-  virtual bool hasKeyboard() const { return false; }
-  virtual int keyboardPanelHeight(const GfxRenderer&, int /*rows*/) const { return 0; }
-  virtual void drawKeyboard(const GfxRenderer&, const freeink::ui::Rect& /*panel*/, const KeyboardDrawSpec&,
-                            freeink::ui::InteractionSink& /*interactions*/) const {}
+  int keyboardPanelHeight(const GfxRenderer& renderer, int rows) const;
+  void drawKeyboard(const GfxRenderer& renderer, const freeink::ui::Rect& panel, const KeyboardDrawSpec& spec,
+                    freeink::ui::InteractionSink& interactions) const;
   // Designed bar for a folder path ("Root > a > b"), at the bottom of the file
   // browser. A theme that returns true from hasBreadcrumbBar() draws it in a
   // band breadcrumbBarHeight() tall; the header then shows only the folder's name.
@@ -488,14 +339,9 @@ class BaseTheme {
     Rect rect[BREADCRUMB_MAX_PIECES];
     int depth[BREADCRUMB_MAX_PIECES] = {};
   };
-  virtual bool hasBreadcrumbBar() const { return false; }
-  virtual int breadcrumbBarHeight(const GfxRenderer&) const { return 0; }
-  virtual void drawBreadcrumbBar(const GfxRenderer&, Rect, const char* /*root*/, const char* /*path*/,
-                                 BreadcrumbLayout& layout) const {
-    layout.count = 0;
-  }
-  // false = root screens of the tab bar draw no back button in the header.
-  virtual bool tabRootsHaveBack() const { return true; }
+  int breadcrumbBarHeight(const GfxRenderer& renderer) const;
+  void drawBreadcrumbBar(const GfxRenderer& renderer, Rect rect, const char* root, const char* path,
+                         BreadcrumbLayout& layout) const;
   // Designed header with up to two action icons and a segmented filter row
   // (Library). A theme that returns true from hasSegmentedHeader() draws the
   // whole band, `segmentedHeaderHeight` tall, and fills `layout` with the hit
@@ -520,28 +366,19 @@ class BaseTheme {
     Rect segment[SEGMENTED_HEADER_MAX];
     int count = 0;
   };
-  virtual bool hasSegmentedHeader() const { return false; }
   // Header height with a `tall` segmented control (SegmentedHeaderSpec::tall).
-  virtual int tallSegmentedHeaderHeight(const GfxRenderer& r) const { return segmentedHeaderHeight(r); }
-  virtual int segmentedHeaderHeight(const GfxRenderer&) const { return 0; }
-  virtual void drawSegmentedHeader(const GfxRenderer&, Rect, const SegmentedHeaderSpec&,
-                                   SegmentedHeaderLayout& layout) const {
-    layout = SegmentedHeaderLayout();
-  }
+  int tallSegmentedHeaderHeight(const GfxRenderer& renderer) const;
+  int segmentedHeaderHeight(const GfxRenderer& renderer) const;
+  void drawSegmentedHeader(const GfxRenderer& renderer, Rect rect, const SegmentedHeaderSpec& spec,
+                           SegmentedHeaderLayout& layout) const;
   // Designed header with an optional search box at the right of the title row
   // (catalog screens). Returns false when the theme has none; the caller then
   // draws the generic header. `searchHit` is the box to hit-test.
-  virtual bool drawSearchHeader(const GfxRenderer&, Rect, const char* /*title*/, bool /*search*/,
-                                Rect& /*searchHit*/) const {
-    return false;
-  }
-  // Designed header with a "+" box at the right of the title row (OPDS servers). Returns false when
-  // the theme has none; the caller then keeps its own "add" row. `addHit` is the box to hit-test.
-  virtual bool drawAddHeader(const GfxRenderer&, Rect, const char* /*title*/, Rect& /*addHit*/) const {
-    return false;
-  }
+  void drawSearchHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool search, Rect& searchHit) const;
+  // Designed header with a "+" box at the right of the title row (OPDS servers). `addHit` is the box to hit-test.
+  void drawAddHeader(const GfxRenderer& renderer, Rect rect, const char* title, Rect& addHit) const;
   // The book list, the audio screen, the wiki and Tools (Kaft): a top row with the icon strip, a
-  // segmented control in a band at the bottom where the tab bar sits, and a Reading shelf above that band. The activity
+  // segmented control in a band at the bottom, and a Reading shelf above that band. The activity
   // hit-tests the rects these hooks fill in.
   struct LibraryHeaderLayout {
     Rect place[navstrip::COUNT];  // by navstrip::Place; empty for a part this build leaves out
@@ -556,22 +393,17 @@ class BaseTheme {
       return false;
     }
   };
-  virtual bool hasLibraryHeader() const { return false; }
   // From metrics.topPadding, like metrics.headerHeight.
-  virtual int libraryHeaderHeight(const GfxRenderer&) const { return 0; }
+  int libraryHeaderHeight(const GfxRenderer& renderer) const;
   // `title` may be null and is left out where it does not fit. `divider`: the line under the title row (the lists have
   // it, Reading not). `here` is the strip icon of this screen.
-  virtual void drawLibraryHeader(const GfxRenderer&, Rect, const char* /*title*/, bool /*divider*/,
-                                 navstrip::Place /*here*/, LibraryHeaderLayout& layout) const {
-    layout = LibraryHeaderLayout();
-  }
+  void drawLibraryHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool divider, navstrip::Place here,
+                         LibraryHeaderLayout& layout) const;
   // Height of the bottom band drawSegmentedFooter fills (the SegmentedHeaderSpec
   // title is ignored; labels, count, selected and focused are used).
-  virtual int segmentedFooterHeight(const GfxRenderer&) const { return 0; }
-  virtual void drawSegmentedFooter(const GfxRenderer&, Rect, const SegmentedHeaderSpec&,
-                                   SegmentedHeaderLayout& layout) const {
-    layout = SegmentedHeaderLayout();
-  }
+  int segmentedFooterHeight(const GfxRenderer& renderer) const;
+  void drawSegmentedFooter(const GfxRenderer& renderer, Rect rect, const SegmentedHeaderSpec& spec,
+                           SegmentedHeaderLayout& layout) const;
   // The Reading shelf: the front book's cover with up to two covers peeking out
   // behind it, its progress bar and a text block, or an empty-state message.
   struct ReadingShelfSpec {
@@ -593,13 +425,11 @@ class BaseTheme {
     Rect addLine;  // Welcome mode: "Tap [+] to start adding books"
   };
   // Cover thumb height (logical px) the shelf draws; the Library makes thumbs of this size.
-  virtual int readingShelfThumbHeight(const GfxRenderer&) const { return 0; }
+  int readingShelfThumbHeight(const GfxRenderer& renderer) const;
   // Drops what the shelf keeps in memory, for when cover files may have changed.
-  virtual void releaseReadingShelf() const {}
-  virtual void drawReadingShelf(GfxRenderer&, Rect /*area*/, const ReadingShelfSpec&,
-                                ReadingShelfLayout& layout) const {
-    layout = ReadingShelfLayout();
-  }
+  void releaseReadingShelf() const;
+  void drawReadingShelf(GfxRenderer& renderer, Rect area, const ReadingShelfSpec& spec,
+                        ReadingShelfLayout& layout) const;
   // An empty Library tab or a message screen (error, result, empty): a 96 px icon, a title and one line
   // of help (body may be null), centred in `area`. SdCard and later are for message screens; see
   // components/StatusMessage.h. None is "no icon" and only drawStatusMessage looks at it.
@@ -628,10 +458,8 @@ class BaseTheme {
   // `lead` is an optional line between the title and the body (15 px, primary ink); `reserveBelow`
   // keeps that much space free under the text inside the centred block (a progress bar). Returns the
   // y under the text.
-  virtual int drawEmptyState(GfxRenderer&, Rect /*area*/, EmptyIcon, const char* /*title*/, const char* /*body*/,
-                             const char* /*lead*/ = nullptr, int /*reserveBelow*/ = 0) const {
-    return 0;
-  }
+  int drawEmptyState(GfxRenderer& renderer, Rect area, EmptyIcon icon, const char* title, const char* body,
+                     const char* lead = nullptr, int reserveBelow = 0) const;
   // Designed list rows. A theme that returns true from hasRowList() sizes and
   // draws each row (full width, divider included); UiListActivity keeps the
   // viewport and hit rects.
@@ -659,46 +487,93 @@ class BaseTheme {
     bool squareCover = false;  // audio: the art is square
   };
   // Height to make list cover thumbs at (as readingShelfThumbHeight); 0 = no covers.
-  virtual int listCoverThumbHeight(const GfxRenderer&) const { return 0; }
-  // Book grid (the Library's grid view): books per page in `area` (0 = no
-  // grid), the cell of page slot `slot`, the thumb height its covers need,
-  // and one cell (ListRowSpec title, description = author, cover).
-  virtual bool hasBookGrid() const { return false; }
-  virtual int bookGridPageSize(const GfxRenderer&, const Rect& /*area*/) const { return 0; }
-  virtual Rect bookGridCell(const GfxRenderer&, const Rect& /*area*/, int /*slot*/) const { return Rect(); }
-  virtual int bookGridThumbHeight(const GfxRenderer&, const Rect& /*area*/) const { return 0; }
-  virtual void drawBookGridCell(const GfxRenderer&, const Rect& /*cell*/, const ListRowSpec&, bool /*highlight*/) const {}
-  virtual bool hasRowList() const { return false; }
-  virtual int rowListMinHeight(const GfxRenderer&) const { return 0; }
-  virtual int rowListHeight(const GfxRenderer&, const ListRowSpec&, int /*width*/) const { return 0; }
+  int listCoverThumbHeight(const GfxRenderer& renderer) const;
+  int bookGridPageSize(const GfxRenderer& renderer, const Rect& area) const;
+  Rect bookGridCell(const GfxRenderer& renderer, const Rect& area, int slot) const;
+  int bookGridThumbHeight(const GfxRenderer& renderer, const Rect& area) const;
+  void drawBookGridCell(const GfxRenderer& renderer, const Rect& cell, const ListRowSpec& spec, bool highlight) const;
+  int rowListMinHeight(const GfxRenderer& renderer) const;
+  int rowListHeight(const GfxRenderer& renderer, const ListRowSpec& spec, int width) const;
   // Height of the heading band that rowListHeight adds when `heading` is set.
-  virtual int rowListHeadingHeight(const GfxRenderer&) const { return 0; }
+  int rowListHeadingHeight(const GfxRenderer& renderer) const;
   // `highlight` paints the focus plate. `row` includes the heading band, if any.
-  virtual void drawRowListRow(const GfxRenderer&, const Rect& /*row*/, const ListRowSpec&, bool /*highlight*/) const {}
+  void drawRowListRow(const GfxRenderer& renderer, const Rect& row, const ListRowSpec& spec, bool highlight) const;
   // A menu tile, as in the reader menu: the icon over the label.
   // `highlight` draws the button cursor round it.
-  virtual void drawMenuTile(const GfxRenderer&, const Rect& /*tile*/, UIIcon, const char* /*label*/,
-                            bool /*highlight*/) const {}
+  void drawMenuTile(const GfxRenderer& renderer, const Rect& tile, UIIcon icon, const char* label,
+                    bool highlight) const;
   // Button mapping: the device drawing with its numbered badges, centred in `area`.
   // Bottom pager of a paged full-screen list: chevrons and "Page x of y".
-  virtual void drawRowPager(const GfxRenderer&, const Rect& /*rect*/, const char* /*text*/, bool /*prevEnabled*/,
-                            bool /*nextEnabled*/) const {}
-  virtual void drawButtonDevice(const GfxRenderer&, const Rect& /*area*/) const {}
+  void drawRowPager(const GfxRenderer& renderer, const Rect& rect, const char* text, bool prevEnabled,
+                    bool nextEnabled) const;
+  void drawButtonDevice(const GfxRenderer& renderer, const Rect& area) const;
   // A full-width action button under a list (e.g. System > Check for updates).
-  virtual void drawWideButton(const GfxRenderer& renderer, const Rect& rect, const char* label, bool pressed) const;
+  void drawWideButton(const GfxRenderer& renderer, const Rect& rect, const char* label, bool pressed) const;
   // The solid (fill/strong) button of a message screen's bottom band; Base draws the wide button.
-  virtual void drawStrongButton(const GfxRenderer& renderer, const Rect& rect, const char* label) const {
-    drawWideButton(renderer, rect, label, false);
-  }
+  void drawStrongButton(const GfxRenderer& renderer, const Rect& rect, const char* label) const;
   static void drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label);
-  virtual void drawTextField(const GfxRenderer& renderer, Rect rect, const int textWidth, bool cursorMode = false,
-                             int contentStartX = 0, int contentWidth = 0) const;
+  void drawTextField(const GfxRenderer& renderer, Rect rect, int textWidth, bool cursorMode = false,
+                     int contentStartX = 0, int contentWidth = 0) const;
   // Keyboard screen (Kaft): the clear button's plate and icon in `button`, and the hint in the band above the keys.
-  virtual void drawTextFieldClear(const GfxRenderer&, Rect /*button*/) const {}
-  virtual void drawKeyboardHint(const GfxRenderer&, Rect /*band*/, const char* /*text*/) const {}
+  void drawTextFieldClear(const GfxRenderer& renderer, Rect button) const;
+  void drawKeyboardHint(const GfxRenderer& renderer, Rect band, const char* text) const;
   // Landscape keyboard, which has no header: the back arrow in `box`, recorded as the Back tap target.
-  virtual void drawKeyboardBack(const GfxRenderer&, Rect /*box*/) const {}
-  virtual bool showsFileIcons() const { return false; }
+  void drawKeyboardBack(const GfxRenderer& renderer, Rect box) const;
 
   static constexpr int batteryPercentSpacing = 4;
 };
+
+// The light button plate shared by the frontlight panel and the option picker
+// (KaftControlCenter.cpp).
+void kaftPlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
+// The same at a panel gray level.
+void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, int level);
+// One cell of a grid that runs to the edges of the screen (KaftControlCenter.cpp): paper, or a light gray when `on`.
+// There are no lines between the cells.
+void kaftCell(const GfxRenderer& r, const Rect& rc, bool on);
+// The top row of the screens with the icon strip, in place of the status bar (KaftStatusBar.cpp): a grid with one cell
+// for each place, the first with the battery. On a landscape screen the free cell after it holds the clock and the
+// title.
+struct KaftStripRow {
+  Rect place[navstrip::COUNT];      // by navstrip::Place; empty for a part this build leaves out
+  int freeLeft = 0, freeRight = 0;  // what is left of the free cell
+};
+// The columns that the icon strip and the light sliders share: one for each place, the battery and wrench cell takes
+// two. A landscape screen has more, for the free cell.
+int kaftColumns(const GfxRenderer& r);
+int kaftColumnX(const GfxRenderer& r, int column);  // its left edge; kaftColumns() = the screen's right edge
+int kaftStripRowTop(const GfxRenderer& r);
+int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top
+// `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.
+KaftStripRow kaftStripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true);
+// Where status line messages go on the screen being drawn (KaftStatusBar.cpp).
+void kaftSetStatusSlots(const Rect& beside, const Rect& over);
+// One line of text at `top`, where the book's menu has its status bar.
+int kaftFootLineHeight();
+// Centred, or at the left with `right` at the other end.
+void kaftFootLine(const GfxRenderer& r, int top, const char* text, const char* right);
+// The title of a text, `right` at the other end, over a progress bar. `sub` is an indented line between them.
+struct KaftTitleFoot {
+  std::string title;
+  std::string right;
+  std::string sub;
+  std::string subRight;
+  int percent = -1;  // -1: not known, the bar stays empty
+};
+int kaftTitleFootHeight(const KaftTitleFoot& foot);
+void kaftTitleFoot(const GfxRenderer& r, int top, const KaftTitleFoot& foot);
+// Height of a tile, design px: with space around it, and as a cell of a grid.
+constexpr int KAFT_TILE_HEIGHT = 64;
+constexpr int KAFT_CELL_HEIGHT = 72;
+// The folded corner of a bookmarked book page, at its top right (KaftStatusBar.cpp).
+void kaftBookmarkCorner(const GfxRenderer& r);
+// A flat rectangle at a panel gray level (0 paper .. 15 ink); a light dither
+// where the frame has no grays (KaftList.cpp).
+void kaftGrayFill(const GfxRenderer& r, int x, int y, int w, int h, int level);
+// Tone curve for cover art on the panel (KaftLibrary.cpp): GfxRenderer::remapGray table.
+const uint8_t* kaftCoverToneLut();
+// A book cover in `box`: the thumb at `coverPath` for Art, else a placeholder (KaftList.cpp).
+void kaftBookCover(const GfxRenderer& r, const Rect& box, BaseTheme::ListRowSpec::Cover cover, const char* coverPath);
+// Sync result block: icon, title, description lines and a secondary button. Returns its height.
+int kaftSyncBlock(const GfxRenderer& r, const Rect& area, UIIcon icon, const char* title, const char* const* lines,
+                  int lineCount, const char* buttonLabel, bool focused, Rect& button);

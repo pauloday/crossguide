@@ -20,7 +20,6 @@
 #include "components/UITheme.h"
 #include "network/WifiSwitch.h"
 #include "util/AutoWarmth.h"
-#include "util/SlideSwitch.h"
 
 namespace {
 // Turning the light off is what the button beside the slider is for.
@@ -41,12 +40,9 @@ BaseTheme::ControlCenterSpec QuickSettings::parts(const int menuTop) {
   spec.top = menuTop;
   spec.brightness = Frontlight.present();
   spec.warmth = spec.brightness && Frontlight.hasColorTemperature();
-  spec.lamp = !slideSwitchOwnsLight();
-  if (BoardConfig::hasTouch() && menuTop < 0) {
+  spec.lamp = true;
+  if (menuTop < 0) {
     spec.tileCount = bleturner::status().compiledIn ? BaseTheme::CC_TILES : BaseTheme::CC_TILES - 1;
-    for (int i = 0; i < spec.tileCount; ++i) spec.tileTap[i] = true;
-    // A tile whose function the slide switch owns shows its state but takes no tap.
-    if (slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE)) spec.tileTap[BaseTheme::CC_TILE_INVERTED] = false;
   }
   return spec;
 }
@@ -86,7 +82,7 @@ void QuickSettings::draw() const {
     inputfeedback::target(renderer_, layout.toggle[i]);
   }
   for (int i = 0; i < what.tileCount; ++i) {
-    if (what.tileTap[i]) inputfeedback::target(renderer_, layout.tile[i]);
+    inputfeedback::target(renderer_, layout.tile[i]);
   }
 }
 
@@ -100,7 +96,7 @@ void QuickSettings::set(const int slider, const int percent) {
   }
   Frontlight.setBrightness(static_cast<uint8_t>(std::clamp(percent, MIN_BRIGHTNESS, 100)));
   brightnessChanged_ = true;
-  if (!Frontlight.isOn() && !slideSwitchOwnsLight()) toggleLight();
+  if (!Frontlight.isOn()) toggleLight();
 }
 
 void QuickSettings::stepBrightness(const int delta) {
@@ -108,7 +104,7 @@ void QuickSettings::stepBrightness(const int delta) {
 }
 
 void QuickSettings::toggleLight() {
-  if (!Frontlight.present() || slideSwitchOwnsLight()) return;
+  if (!Frontlight.present()) return;
   Frontlight.setOn(!Frontlight.isOn());
   lightChanged_ = true;
 }
@@ -182,7 +178,7 @@ QuickSettings::Result QuickSettings::tapped(const int x, const int y) {
     return Result::Redraw;
   }
   for (int i = 0; i < what.tileCount; ++i) {
-    if (!what.tileTap[i] || !contains(layout.tile[i], x, y)) continue;
+    if (!contains(layout.tile[i], x, y)) continue;
     inputfeedback::show(renderer_, layout.tile[i]);
     return runTile(i);
   }

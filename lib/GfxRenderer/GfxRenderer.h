@@ -28,15 +28,12 @@ class TtfEpdFont;
 
 #include "Bitmap.h"
 #include "FontVariantProvider.h"
-#include "ScaledFont.h"
 
 namespace glyphBitmap {
 struct Frame;
 }
 
-// GfxRenderer::drawMask() exists (lets adapters test for it). Only on the
-// gray-UI board, the one it has been checked on; every other board keeps the
-// per-pixel bitmap path it had.
+// Tells the SDK's FreeInkUIGfxRenderer that GfxRenderer::drawMask() exists.
 #define GFX_RENDERER_HAS_DRAW_MASK 1
 
 // Color representation: uint8_t mapped to 4x4 Bayer matrix dithering levels
@@ -89,7 +86,6 @@ class GfxRenderer {
   // (0 paper .. 15 ink) draws at that gray instead of full ink/paper; outside
   // a gray frame it becomes a 50% checker.
   void plotCoverage(int x, int y, bool black, int coverage, int level = -1) const;
-  void drawImageScaled(const uint8_t bitmap[], int x, int y, int width, int height, int outWidth, int outHeight) const;
 
   static constexpr size_t BW_BUFFER_CHUNK_SIZE = 8000;  // 8KB chunks to allow for non-contiguous memory
 
@@ -98,7 +94,6 @@ class GfxRenderer {
   mutable bool absoluteGrayPlanes = false;
   bool ditherImagesInBw = false;
   Orientation orientation;
-  bool fadingFix;
   uint8_t* frameBuffer = nullptr;
   uint32_t frameBufferLoans = 0;
   uint16_t panelWidth = HalDisplay::DISPLAY_WIDTH;
@@ -107,7 +102,6 @@ class GfxRenderer {
   uint32_t frameBufferSize = HalDisplay::BUFFER_SIZE;
   std::vector<uint8_t*> bwBufferChunks;
   std::map<int, EpdFontFamily> fontMap;
-  std::vector<std::unique_ptr<ScaledFont>> scaledFaces_;  // faces built by insertUiFont()
   // Mutable because ensureSdCardFontReady() is const (called from layout code
   // that holds a const GfxRenderer&) but triggers SD card reads and heap
   // allocation inside the SdCardFont objects. Same pragmatic compromise as
@@ -171,12 +165,6 @@ class GfxRenderer {
   bool displayGrayFrame(HalDisplay::RefreshMode refreshMode, bool asyncOk = false) const;
   // Compose rows [y0, y1) of grayImage_ across the full line width.
   void composeGrayImageRows(int y0, int y1) const;
-  // The same frame on a four-tone panel (X4 Pro): each level goes to the
-  // nearest tone, flat: a Direct frame for a new screen, the B/W base plus gray
-  // pass for a small change.
-  bool displayGray4Frame(HalDisplay::RefreshMode refreshMode) const;
-  // A 16-level panel, or a four-tone one that takes a gray pass.
-  bool grayFrameSupported() const;
   // Record the 8-bit gray copy stored after a thumbnail's 1-bit bitmap, if any.
   void recordBitmapGray(const Bitmap& bitmap, int x, int y, float scale, bool isScaled, int cropPixX,
                         int cropPixY) const;
@@ -189,12 +177,9 @@ class GfxRenderer {
   // Set panel pixels [phyX0, phyX1] x [phyY0, phyY1] to `ink`; with preserve,
   // only where that is darker than what is there.
   void grayFill(int phyX0, int phyY0, int phyX1, int phyY1, uint8_t ink, bool preserve) const;
-  // grayFill with GRAY_FOLLOWS_FB: the rect shows the framebuffer's black and white.
-  void clearGrayRect(int x0, int y0, int x1, int y1) const;
   // Soften the outer edge of a quarter disc of `radius` (and the inner edge of
   // a ring from `innerRadius`, 0 = disc) just drawn in `ink` around (cx, cy).
   void grayArcEdge(int radius, int innerRadius, int cx, int cy, int xDir, int yDir, int ink) const;
-  void forgetGray4Frame() const {}
   mutable uint32_t inkResetCount_ = 0;
   mutable int clipLeft_ = 0;
   mutable int clipTop_ = 0;
@@ -244,17 +229,12 @@ class GfxRenderer {
   void fillRectImpl(int x, int y, int width, int height, DitherMode mode = DitherMode::Replace) const;
 
  public:
-  explicit GfxRenderer(HalDisplay& halDisplay)
-      : display(halDisplay), renderMode(BW), orientation(Portrait), fadingFix(false) {}
+  explicit GfxRenderer(HalDisplay& halDisplay) : display(halDisplay), renderMode(BW), orientation(Portrait) {}
   ~GfxRenderer() { freeBwBufferChunks(); }
 
   // Setup
   void begin();  // must be called right after display.begin()
   void insertFont(int fontId, EpdFontFamily font);
-  // Registers a UI font drawn at the board's UI scale: under a scale other than
-  // 1 its glyphs are scaled from `font` at runtime, so text keeps its size
-  // relative to the scaled layout. Call after begin().
-  void insertUiFont(int fontId, const EpdFontFamily& font);
   // Clears the flash-font map, any SD-font registration and the glyph fallback
   // registered for fontId.
   // Coupled to avoid dangling SdCardFont* in sdCardFonts_ when callers free
@@ -337,9 +317,6 @@ class GfxRenderer {
   void setOrientation(const Orientation o) { orientation = o; }
   Orientation getOrientation() const { return orientation; }
 
-  // Fading fix control
-  void setFadingFix(const bool enabled) { fadingFix = enabled; }
-
   // While held, frames are drawn but none reaches the panel. The render lock is held.
   void holdDisplay(const bool held) { displayHeld_ = held; }
 
@@ -349,13 +326,6 @@ class GfxRenderer {
   // Always returns logical UI units, independent of the render task's PhysicalScope.
   void tapToLogical(float nx, float ny, int& outX, int& outY) const;
   void displayBuffer(HalDisplay::RefreshMode refreshMode = HalDisplay::FAST_REFRESH) const;
-  // Four-tone panels (X4 Pro): the next fast frame is a scroll step. It takes
-  // the no-flash overlay path however many rows moved (Direct still when no
-  // earlier frame is recorded); markSettleFrame() then asks for one clean
-  // Direct frame once scrolling has stopped (scrollSettleDue). No-ops elsewhere.
-  void markScrollFrame() const {}
-  bool scrollSettleDue(unsigned long) const { return false; }
-  void markSettleFrame() const {}
   // displayBuffer() for a menu that opens, changes or closes over a page: a shorter frame, whose grays are less exact.
   void displayMenu() const;
   // For typing: the changed pixels go straight to black or white, in fewer scan phases than a normal
@@ -382,13 +352,11 @@ class GfxRenderer {
   // Non-blocking refresh: starts the waveform and returns so CPU work (e.g.
   // grayscale strip rendering) can overlap the panel's refresh time. The
   // framebuffer must stay untouched until waitRefreshComplete(). Falls back to
-  // a blocking refresh when fadingFix is enabled or the panel lacks deferral
-  // support. See HalDisplay::displayBufferAsync for the baseline contract.
+  // a blocking refresh when the panel lacks deferral support. See HalDisplay::displayBufferAsync for the baseline
+  // contract.
   void displayBufferAsync(HalDisplay::RefreshMode refreshMode = HalDisplay::FAST_REFRESH) const;
   void waitRefreshComplete() const;
-  // True when displayBufferAsync() genuinely overlaps: panel defers and
-  // fadingFix isn't forcing the blocking path. Callers can skip overlap
-  // scaffolding (e.g. whole-plane grayscale buffers) when false.
+  // True when displayBufferAsync() genuinely overlaps.
   bool supportsAsyncRefresh() const;
   // When checking stripUploads, pass the grayscale mode used for the planes.
   HalDisplay::GrayscaleCapabilities grayscaleCapabilities(
@@ -399,7 +367,6 @@ class GfxRenderer {
   void adoptShownFrame() const;
   void displayWindow(int x, int y, int width, int height) const;
   // Repaint a B/W rectangle over retained gray pixels; false means the caller must use its normal paint.
-  bool displayRetainedGrayscaleOverlay(int x, int y, int width, int height, bool restore = false) const;
   void invertScreen() const;
   void clearScreen(uint8_t color = 0xFF) const;
   void getOrientedViewableTRBL(int* outTop, int* outRight, int* outBottom, int* outLeft) const;
@@ -465,13 +432,8 @@ class GfxRenderer {
   // PreserveInk adds the pattern's black pixels without clearing existing ink.
   void fillRectDither(int x, int y, int width, int height, Color color, DitherMode mode = DitherMode::Replace) const;
   void fillRoundedRect(int x, int y, int width, int height, int cornerRadius, Color color) const;
-  // Overlay gray passes (GRAYSCALE_LSB/MSB) only: marks a rounded rect light or
-  // dark gray in the planes being rendered. The B/W base must be black there.
-  void fillRoundedOverlayGray(int x, int y, int width, int height, int cornerRadius, bool roundLeft, bool roundRight,
-                              bool dark) const;
   void fillRoundedRect(int x, int y, int width, int height, int cornerRadius, bool roundTopLeft, bool roundTopRight,
                        bool roundBottomLeft, bool roundBottomRight, Color color) const;
-  void drawImage(const uint8_t bitmap[], int x, int y, int width, int height) const;
   void drawIcon(const uint8_t bitmap[], int x, int y, int size) const;
   // Under a UI scale, drawIcon and drawMask draw an icon's hi-res artwork when
   // the table has it. The table must outlive the renderer.
@@ -667,8 +629,6 @@ class GfxRenderer {
   // Gray frames only: record a page's two grayscale planes (panel layout, a set
   // bit in either marks a gray pixel) at the two levels a book page uses.
   void recordGrayPlanes(const uint8_t* lsb, const uint8_t* msb) const;
-  // The panel shows all 16 levels (Metalio E-Ink4-Plus), not four tones.
-  bool hasGray16Panel() const { return display.supportsGray16Image(); }
   // Show a still picture in the panel's 16 levels, placed as drawBitmap()
   // places it, in one clean frame of the panel's own table (smooth levels; a
   // still does not mind that they pass through black). The levels come from
@@ -687,12 +647,8 @@ class GfxRenderer {
   // Grayscale functions
   void setRenderMode(RenderMode mode);
   RenderMode getRenderMode() const { return renderMode; }
-  // Settle the full frame after displaying the B/W base and before writing
-  // the grayscale planes (no-op on X4).
-  void preconditionGrayscale() const;
   // Display the framebuffer as the base frame for a grayscale overlay that
-  // follows (X3: OEM differential base waveform; others: plain display with
-  // `fallback`).
+  // follows, refreshed with `fallback`.
   void displayGrayscaleBase(HalDisplay::RefreshMode fallback = HalDisplay::HALF_REFRESH) const;
   bool displayGrayscaleBase(HalDisplay::GrayscaleMode mode,
                             HalDisplay::RefreshMode fallback = HalDisplay::HALF_REFRESH) const;
@@ -707,7 +663,7 @@ class GfxRenderer {
   void setDitherImagesInBw(bool enabled) { ditherImagesInBw = enabled; }
   bool imagesDitheredInBw() const { return ditherImagesInBw; }
 
-  // Tiled grayscale (X4): stream one band of a plane straight to controller RAM
+  // Tiled grayscale: stream one band of a plane straight to controller RAM
   // from `scratch` (panelWidthBytes * numRows, physical rows [yStart, yStart+
   // numRows)), bypassing the framebuffer. Check grayscaleCapabilities(mode).stripUploads
   // with the same grayscale mode used for the planes.

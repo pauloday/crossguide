@@ -83,7 +83,7 @@ int32_t pngSeekWithHandle(PNGFILE* pFile, int32_t pos) {
 // The PNG decoder (PNGdec) is ~42 KB due to internal zlib decompression buffers.
 // We heap-allocate it on demand rather than using a static instance, so this memory
 // is only consumed while actually decoding/querying PNG images. This is critical on
-// the ESP32-C3 where total RAM is ~320 KB.
+// a device where internal RAM is scarce.
 constexpr size_t PNG_DECODER_APPROX_SIZE = 44 * 1024;                          // ~42 KB + overhead
 constexpr size_t MIN_FREE_HEAP_FOR_PNG = PNG_DECODER_APPROX_SIZE + 16 * 1024;  // decoder + 16 KB headroom
 

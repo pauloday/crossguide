@@ -54,8 +54,6 @@ SinkWrite LeStream::write(const int16_t* stereo, const uint32_t frames) {
 
 void LeStream::requestFlush() { flushReq_.fetch_add(1); }
 
-void LeStream::setBalance(const int balance) { balance_.store(balance < -100 ? -100 : balance > 100 ? 100 : balance); }
-
 uint32_t LeStream::queuedMs() const {
   LeLink* link = link_.load();
   const uint32_t fifoMs = fifoFrames() * 1000 / le::kRate;

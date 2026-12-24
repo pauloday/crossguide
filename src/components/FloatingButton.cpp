@@ -22,7 +22,6 @@ constexpr int OUTLINE = 3;
 
 void FloatingButton::draw(const GfxRenderer& renderer, const Rect& area, const MaskArt* icon) {
   clear();
-  if (!GUI.hasLibraryHeader() || !BoardConfig::hasTouch()) return;
   const auto d = [&renderer](const int px) { return designToLogical(renderer, px); };
   const int size = d(SIZE);
   const Rect box(area.x + area.width - d(EDGE) - size, area.y + area.height - d(EDGE) - size, size, size);

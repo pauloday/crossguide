@@ -1,6 +1,5 @@
 #include "FontCacheManager.h"
 
-#include <FontDecompressor.h>
 #include <Logging.h>
 #include <SdCardFont.h>
 #include <ShapingTokens.h>
@@ -15,10 +14,7 @@ FontCacheManager::FontCacheManager(const std::map<int, EpdFontFamily>& fontMap,
                                    const std::map<int, TtfEpdFont*>& ttfFonts)
     : fontMap_(fontMap), sdCardFonts_(sdCardFonts), ttfFonts_(ttfFonts) {}
 
-void FontCacheManager::setFontDecompressor(FontDecompressor* d) { fontDecompressor_ = d; }
-
 void FontCacheManager::clearCache() {
-  if (fontDecompressor_) fontDecompressor_->clearCache();
   for (auto& [id, font] : sdCardFonts_) {
     font->clearCache();
   }
@@ -29,7 +25,6 @@ void FontCacheManager::clearCache() {
 
 void FontCacheManager::releaseSdFontCaches() {
   if (releaseCb_) releaseCb_(releaseCtx_);
-  if (fontDecompressor_) fontDecompressor_->clearCache();
   for (auto& [id, font] : sdCardFonts_) {
     font->releaseResidentCaches();
   }
@@ -65,20 +60,6 @@ bool FontCacheManager::prewarmCache(int fontId, const char* utf8Text, uint8_t st
     }
     return true;
   }
-
-  // Standard compressed font prewarm path: loop over all requested styles
-  if (!fontDecompressor_ || fontMap_.count(fontId) == 0) return true;
-
-  for (uint8_t i = 0; i < 4; i++) {
-    if (!(styleMask & (1 << i))) continue;
-    auto style = static_cast<EpdFontFamily::Style>(i);
-    const EpdFontData* data = fontMap_.at(fontId).getData(style);
-    if (!data || !data->groups) continue;
-    int missed = fontDecompressor_->prewarmCache(data, utf8Text);
-    if (missed > 0) {
-      LOG_DBG("FCM", "prewarmCache: %d glyph(s) not cached for style %d", missed, i);
-    }
-  }
   return true;
 }
 
@@ -87,7 +68,6 @@ int FontCacheManager::getIdleLookaheadPages(const int fontId) const {
 }
 
 void FontCacheManager::resetStats() {
-  if (fontDecompressor_) fontDecompressor_->resetStats();
   for (auto& [id, font] : sdCardFonts_) {
     font->resetStats();
   }

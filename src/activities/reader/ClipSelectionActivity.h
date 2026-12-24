@@ -81,8 +81,6 @@ class ClipSelectionActivity final : public Activity {
   int firstAction() const { return lookupAvailable ? 0 : 1; }
   int actionCount() const { return mode == Mode::DefinitionLookup ? 1 : 3 - firstAction(); }
   int actionAt(int x, int y) const;
-  // Themed toolbar (BaseTheme::hasSelectionToolbar): three tiles, always shown, some disabled.
-  bool themedToolbar() const;
   bool toolbarAtTop() const;
   bool toolbarContains(int x, int y) const;
   bool toolEnabled(int index) const;

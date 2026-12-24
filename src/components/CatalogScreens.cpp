@@ -10,78 +10,28 @@
 
 #include "HeaderBackTapTarget.h"
 #include "UITheme.h"
-#include "icons/headerIcons.h"
 
 namespace fui = freeink::ui;
 
 fui::Insets catalogContentMargin() {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  return {static_cast<int16_t>(metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing), 0,
-          static_cast<int16_t>(metrics.buttonHintsHeight), 0};
+  const auto& metrics = UITheme::getMetrics();
+  return {static_cast<int16_t>(metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing), 0, 0, 0};
 }
 
 void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, const char* title,
-                         const fui::BitmapRef& trailingIcon, const fui::ActionId trailingAction) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto& theme = screen.theme();
-  // Designed header (Kaft): the theme draws the title row; any trailing action is search.
-  const bool search = trailingIcon && trailingAction != fui::NO_ACTION;
+                         const fui::ActionId searchAction) {
+  const auto& metrics = UITheme::getMetrics();
+  const bool search = searchAction != fui::NO_ACTION;
   Rect searchHit;
-  if (GUI.drawSearchHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
-                           title, search, searchHit)) {
-    if (search && searchHit.width > 0) {
-      screen.frame().hit(fui::Rect{fui::clampI16(searchHit.x), fui::clampI16(searchHit.y),
-                                   fui::clampI16(searchHit.width), fui::clampI16(searchHit.height)},
-                         trailingAction, 0, fui::InputTouch);
-    }
-    screen.setContentMarginFromScreen(
-        fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing), 0,
-                    static_cast<int16_t>(metrics.buttonHintsHeight), 0});
-    return;
+  GUI.drawSearchHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, title,
+                       search, searchHit);
+  if (search && searchHit.width > 0) {
+    screen.frame().hit(fui::Rect{fui::clampI16(searchHit.x), fui::clampI16(searchHit.y), fui::clampI16(searchHit.width),
+                                 fui::clampI16(searchHit.height)},
+                       searchAction, 0, fui::InputTouch);
   }
-  fui::HeaderProps header;
-  header.title = title;
-  header.borderEdges = fui::EdgeBottom;
-  // Same battery/clock band as every GUI.drawHeader screen; the header
-  // heights are unified across themes, so the buttons derive from the band.
-  GUI.applyHeaderStatus(renderer, header);
-  const auto frameRect = screen.frame().screen();
-  const fui::Rect band = BaseTheme::headerBand(renderer,
-                                               fui::Rect{frameRect.x, static_cast<int16_t>(metrics.topPadding),
-                                                         frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
-                                               header);
-  // Back button on touch boards, as on every GUI.drawHeader screen: the rect
-  // goes to HeaderBackTapTarget, which MappedInputManager folds into
-  // Button::Back, so each page's own Back handling applies (leaving a list,
-  // cancelling a download). The action id only makes the header paint the
-  // button; no screen registers it.
-  if (gpio.hasTouch()) {
-    static constexpr fui::ActionId PAINT_ONLY_BACK = 0xFFFF;
-    header.leadingIcon = fui::bitmapFromIcon(icon_header_back_32);
-    header.leadingAction = PAINT_ONLY_BACK;
-    // Every state identical, like the trailing icon: no filled active box,
-    // and a tap flash (never cleared, since no handler owns this action)
-    // renders the same as the resting state instead of sticking.
-    header.leadingStyles = fui::plainStyles(fui::Paint::solid(fui::Color::Black));
-    HeaderBackTapTarget::set(band.x + 4, band.y + 4 + header.actionOffsetY, header.leadingSize, header.leadingSize);
-  }
-  if (trailingIcon && trailingAction != fui::NO_ACTION) {
-    header.trailingIcon = trailingIcon;
-    header.trailingAction = trailingAction;
-  }
-  header.titleText = theme.titleText;
-  header.titleText.align = theme.headerTitleAlign;
-  header.styles = theme.popup;
-  if (header.styles.normal.border.kind == fui::PaintKind::None && theme.headerUnderline > 0) {
-    header.styles.normal.border = fui::Paint::solid(fui::Color::Black);
-    header.styles.normal.borderWidth = theme.headerUnderline;
-  }
-  header.trailingStyles = fui::plainStyles(fui::Paint::solid(fui::Color::Black));
-  header.sidePadding = theme.headerSidePadding;
-  header.minTouchSize = theme.minTouchSize;
-  fui::header(screen.frame(), band, header);
-  GUI.drawHeaderStatusRow(renderer, band);
-  screen.setContentMarginFromScreen(catalogContentMargin());
+  screen.setContentMarginFromScreen(
+      fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing), 0, 0, 0});
 }
 
 void catalogCenteredBlock(UiAppHost::UiScreen& screen, const std::initializer_list<CatalogLine> lines) {
@@ -92,7 +42,7 @@ void catalogCenteredBlock(UiAppHost::UiScreen& screen, const std::initializer_li
   centered.align = fui::TextAlign::Center;
   centered.maxLines = 4;
   const int16_t gap = screen.theme().spaceMd;
-  const int16_t pad = static_cast<int16_t>(UITheme::getInstance().getMetrics().contentSidePadding);
+  const int16_t pad = static_cast<int16_t>(UITheme::getMetrics().contentSidePadding);
   const int16_t width = static_cast<int16_t>(screen.body().width - 2 * pad);
   const auto styleOf = [&](const CatalogLine& line) {
     fui::TextStyle style = centered;
@@ -131,7 +81,7 @@ void catalogDownloadScreen(UiAppHost::UiScreen& screen, const char* status, cons
   fui::TextStyle title = centered;
   title.maxLines = 2;
   const int16_t titleH = static_cast<int16_t>(lh * 2);
-  const int16_t pad = static_cast<int16_t>(UITheme::getInstance().getMetrics().contentSidePadding);
+  const int16_t pad = static_cast<int16_t>(UITheme::getMetrics().contentSidePadding);
   const int16_t blockH = static_cast<int16_t>(lh + titleH + progressH + btnH + gap * (withCancel ? 3 : 2));
   const fui::Rect body = screen.body();
   if (body.height > blockH) screen.spacer(static_cast<int16_t>((body.height - blockH) / 2));

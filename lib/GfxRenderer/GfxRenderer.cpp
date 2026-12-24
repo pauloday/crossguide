@@ -4,7 +4,6 @@
 #include <BoardConfig.h>
 #include <BuildScratch.h>
 #include <ComplexShaper.h>
-#include <FontDecompressor.h>
 #include <HalGPIO.h>
 #include <IndicReorder.h>
 #include <IndicScripts.h>
@@ -131,17 +130,6 @@ const uint8_t* GfxRenderer::getGlyphBitmap(const GlyphBitmapSource& source, cons
   // SdCardFont overflow cast below. nullptr = zero-width glyph (e.g. space).
   if (fontData->vectorBitmapHandler != nullptr) {
     return fontData->vectorBitmapHandler(fontData->glyphMissCtx, glyph);
-  }
-  if (fontData->groups != nullptr) {
-    auto* fd = fontCacheManager_ ? fontCacheManager_->getDecompressor() : nullptr;
-    if (!fd) {
-      LOG_ERR("GFX", "Compressed font but no FontDecompressor set");
-      return nullptr;
-    }
-    // For page-buffer hits the pointer is stable for the page lifetime.
-    // For hot-group hits it is valid only until the next getBitmap() call — callers
-    // must consume it (draw the glyph) before requesting another bitmap.
-    return fd->getBitmap(fontData, glyph, source.index);
   }
   // For SD card fonts, check if the glyph was loaded on demand into the overflow
   // buffer.  getOverflowBitmap() returns:
@@ -323,33 +311,6 @@ void GfxRenderer::relinkGlyphFallbacks() {
     font->second.setGlyphFallback(fallback != fontMap.end() && fallbackId != fontId ? &fallback->second : nullptr,
                                   /*omitMissing=*/false);
   }
-}
-
-void GfxRenderer::insertUiFont(const int fontId, const EpdFontFamily& font) {
-  if (uiScale_ == 1.0f || fontMap.count(fontId) != 0) {
-    insertFont(fontId, font);
-    return;
-  }
-  // One scaled face per distinct source face; a style the family lacks stays
-  // null so the scaled family falls back the same way the source does.
-  const EpdFontData* regularData = font.getData(EpdFontFamily::REGULAR);
-  const EpdFont* faces[4] = {};
-  const EpdFontFamily::Style styles[4] = {EpdFontFamily::REGULAR, EpdFontFamily::BOLD, EpdFontFamily::ITALIC,
-                                          EpdFontFamily::BOLD_ITALIC};
-  for (int i = 0; i < 4; ++i) {
-    const EpdFontData* data = font.getData(styles[i]);
-    if (i > 0 && data == regularData) continue;
-    auto face = std::make_unique<ScaledFont>();
-    if (!face->init(*this, *data, uiScale_)) {
-      LOG_ERR("GFX", "Font %d: cannot scale, drawing it unscaled", fontId);
-      insertFont(fontId, font);
-      return;
-    }
-    faces[i] = face->font();
-    scaledFaces_.push_back(std::move(face));
-  }
-  const auto pointSize = static_cast<uint16_t>(font.getSizeInPixels() * uiScale_ * 72.0f / FONT_RASTER_DPI + 0.5f);
-  insertFont(fontId, EpdFontFamily(pointSize, faces[0], faces[1], faces[2], faces[3]));
 }
 
 int GfxRenderer::resolveTextFontId(const int fontId, const char* text, const EpdFontFamily::Style style) const {
@@ -761,10 +722,6 @@ void GfxRenderer::recordGlyphInk(const uint8_t* bitmap, const int width, const i
   }
 }
 
-void GfxRenderer::clearGrayRect(const int x0, const int y0, const int x1, const int y1) const {
-  grayFill(x0, y0, x1, y1, GRAY_FOLLOWS_FB, false);
-}
-
 void GfxRenderer::grayFill(const int phyX0, const int phyY0, const int phyX1, const int phyY1, const uint8_t ink,
                            const bool preserve) const {
   for (int py = phyY0; py <= phyY1; ++py) {
@@ -830,13 +787,8 @@ static constexpr uint8_t kGrayUiLevels[16][3] = {
     {10, 1, 11}, {12, 1, 11}, {10, 0, 11},              // 13..15
 };
 
-bool GfxRenderer::grayFrameSupported() const {
-  return display.supportsGray16Image() ||
-         display.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay).supported();
-}
-
 bool GfxRenderer::beginGrayFrame() const {
-  if (grayFrameActive_ || !frameBuffer || _stripActive || renderMode != BW || !grayFrameSupported()) {
+  if (grayFrameActive_ || !frameBuffer || _stripActive || renderMode != BW) {
     return false;
   }
   const size_t pixels = static_cast<size_t>(panelWidth) * panelHeight;
@@ -860,14 +812,14 @@ bool GfxRenderer::beginGrayFrame() const {
 }
 
 const uint8_t* GfxRenderer::packGrayScreen(size_t& size) const {
-  if (!grayInkCurrent_ || !grayImage_ || !display.supportsGray16Image()) return nullptr;
+  if (!grayInkCurrent_ || !grayImage_) return nullptr;
   composeGrayImageRows(0, panelHeight);
   size = static_cast<size_t>(panelWidth) * panelHeight / 2;
   return grayImage_;
 }
 
 uint8_t* GfxRenderer::grayScreenStorage(size_t& size) const {
-  if (!display.supportsGray16Image() || !beginGrayFrame()) return nullptr;
+  if (!beginGrayFrame()) return nullptr;
   grayFrameActive_ = false;
   size = static_cast<size_t>(panelWidth) * panelHeight / 2;
   return grayImage_;
@@ -885,17 +837,6 @@ void GfxRenderer::unpackGrayScreen() const {
   grayInkCurrent_ = true;
 }
 
-namespace {
-// Four-tone panel: pictures are dithered between its tones (inks 0, 5, 10, 15)
-// with a 4x4 ordered pattern, so covers keep their shading.
-int ditherFourTone(const int lum, const int x, const int y) {
-  static constexpr uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-  const int scaled = (255 - lum) * 3;  // 0 .. 765, one tone step per 255
-  const int step = (scaled % 255) * 16 / 255 > kBayer[y & 3][x & 3] ? 1 : 0;
-  return std::min(scaled / 255 + step, 3) * 5;
-}
-}  // namespace
-
 // Same placement as the bitmap draw that just ran: display row and column,
 // less the crop, scaled, then offset.
 void GfxRenderer::recordBitmapGray(const Bitmap& bitmap, const int x, const int y, const float scale,
@@ -910,7 +851,6 @@ void GfxRenderer::recordBitmapGray(const Bitmap& bitmap, const int x, const int 
   // levels are stored complemented to come out positive, as its framebuffer
   // bits are (see preserveImagePolarity).
   const bool preInvert = display.isInverted();
-  const bool fullGray = display.supportsGray16Image();
   auto scratch = makeUniqueNoThrow<uint8_t[]>(static_cast<size_t>(width) + gray.getRowBytes());
   if (!scratch) return;
   uint8_t* const lum = scratch.get();
@@ -928,97 +868,14 @@ void GfxRenderer::recordBitmapGray(const Bitmap& bitmap, const int x, const int 
       screenX += x;
       if (screenX < 0) continue;
       if (screenX >= getScreenWidth()) break;
-      const int ink = fullGray ? 15 - lum[col] / 17 : ditherFourTone(lum[col], screenX, screenY);
+      const int ink = 15 - lum[col] / 17;
       grayBlend(screenX, screenY, preInvert ? 15 - ink : ink, 256);
     }
   }
 }
 
-bool GfxRenderer::displayGray4Frame(const HalDisplay::RefreshMode refreshMode) const {
-  // grayImage_ (panel pixels / 2 bytes) holds the saved framebuffer and both
-  // gray planes: 3 x 1/8 byte per pixel.
-  const bool grays = display.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay).supported();
-  // Direct paints all four tones in one clean pass from whatever was on screen,
-  // but drives every pixel through black and white: a full-screen flash. The
-  // overlay path lightens grays over a differential B/W base: no flash, but a
-  // large change leaves a ghost of the old screen in gray areas. So Direct is
-  // for a new screen, the overlay path for a small change on the same one.
-  bool direct = grays && display.grayscaleCapabilities(HalDisplay::GrayscaleMode::Direct).supported();
-  uint8_t* const saved = grayImage_;
-  uint8_t* const lsb = saved + frameBufferSize;
-  uint8_t* const msb = lsb + frameBufferSize;
-  memcpy(saved, frameBuffer, frameBufferSize);
-  memset(lsb, 0, frameBufferSize);
-  memset(msb, 0, frameBufferSize);
-  static constexpr uint64_t kAllFollow = 0x0101010101010101ULL * GRAY_FOLLOWS_FB;
-  for (int py = 0; py < panelHeight; ++py) {
-    const uint8_t* inkRow = grayInk_ + static_cast<size_t>(py) * panelWidth;
-    const size_t rowByte = static_cast<size_t>(py) * panelWidthBytes;
-    for (int px = 0; px < panelWidth; px += 8) {
-      uint64_t ink;
-      memcpy(&ink, inkRow + px, 8);
-      if (ink == kAllFollow) {  // plain black and white
-        if (direct) {
-          // Absolute planes carry every pixel, black and white included.
-          lsb[rowByte + (px >> 3)] = frameBuffer[rowByte + (px >> 3)];
-          msb[rowByte + (px >> 3)] = frameBuffer[rowByte + (px >> 3)];
-        }
-        continue;
-      }
-      uint8_t base = 0, dark = 0, gray = 0;
-      for (int k = 0; k < 8; ++k) {
-        // Nearest of white, light gray, dark gray, black (inks 0, 5, 10, 15).
-        // Kaft's lightest grays (1, 2: plates, keyboard panel, cover progress
-        // track) round to white. To keep them visible, lower kLightFrom to 1.
-        static constexpr int kLightFrom = 3;
-        const int ink = grayUnder(px + k, py);
-        const int tone = ink < kLightFrom ? 0 : ink < 8 ? 1 : ink < 13 ? 2 : 3;
-        const uint8_t bit = 0x80 >> k;
-        // Without a gray pass (night mode), light goes to white, dark to black.
-        if (tone == 0 || (!grays && tone == 1)) base |= bit;  // a set bit is white
-        if (direct) {
-          // Absolute planes (LSB, MSB): black 00, dark 10, light 01, white 11.
-          if (tone == 0 || tone == 2) dark |= bit;
-          if (tone == 0 || tone == 1) gray |= bit;
-        } else {
-          if (tone == 2) dark |= bit;
-          if (tone == 1 || tone == 2) gray |= bit;
-        }
-      }
-      frameBuffer[rowByte + (px >> 3)] = base;
-      lsb[rowByte + (px >> 3)] = dark;
-      msb[rowByte + (px >> 3)] = gray;
-    }
-  }
-  if (direct) {
-    // The planes are in the absolute encoding, which the overlay pass would misread.
-    if (display.displayGrayscaleBase(HalDisplay::GrayscaleMode::Direct, refreshMode)) {
-      display.copyGrayscaleLsbBuffers(lsb);
-      display.copyGrayscaleMsbBuffers(msb);
-      display.displayGrayBuffer(fadingFix);
-    } else {
-      forgetGray4Frame();
-      display.displayBuffer(refreshMode, fadingFix);
-    }
-  } else if (grays) {
-    // Overlay encoding: the base shows every gray as black, then the pass
-    // lightens dark gray (LSB and MSB) and light gray (MSB only).
-    display.displayGrayscaleBase(refreshMode);
-    display.copyGrayscaleLsbBuffers(lsb);
-    display.copyGrayscaleMsbBuffers(msb);
-    display.displayGrayBuffer(fadingFix);
-    display.cleanupGrayscaleBuffers(frameBuffer);
-  } else {
-    forgetGray4Frame();
-    display.displayBuffer(refreshMode, fadingFix);
-  }
-  memcpy(frameBuffer, saved, frameBufferSize);
-  return true;
-}
-
 // Compose rows [y0, y1) of grayImage_ across the full line width.
 void GfxRenderer::composeGrayImageRows(const int y0, const int y1) const {
-  const auto shown = [](const uint8_t ink) { return ink; };
   // Two pixels per byte, left one in the high nibble. Most 8-pixel runs carry
   // no recorded gray, and a framebuffer pixel is shown as 0 or 15 in every mode,
   // so those runs are expanded from their framebuffer byte by table.
@@ -1047,14 +904,13 @@ void GfxRenderer::composeGrayImageRows(const int y0, const int y1) const {
         continue;
       }
       for (int k = 0; k < 4; ++k) {
-        out[k] = static_cast<uint8_t>((shown(grayUnder(px + 2 * k, py)) << 4) | shown(grayUnder(px + 2 * k + 1, py)));
+        out[k] = static_cast<uint8_t>((grayUnder(px + 2 * k, py) << 4) | grayUnder(px + 2 * k + 1, py));
       }
     }
   }
 }
 
 bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode, const bool asyncOk) const {
-  if (!display.supportsGray16Image()) return displayGray4Frame(refreshMode);
   composeGrayImageRows(0, panelHeight);
   // FAST drives the pixels that changed; the cleanup modes drive every pixel.
   const bool fast = refreshMode == HalDisplay::FAST_REFRESH;
@@ -1075,7 +931,7 @@ bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int ma
     if (std::abs(maxHeight - bitmap.getHeight()) <= 1) maxHeight = bitmap.getHeight();
     return displayGray16Bitmap(bitmap, x, y, maxWidth, maxHeight, cropX, cropY);
   }
-  if (!display.supportsGray16Image() || display.isInverted()) return false;
+  if (display.isInverted()) return false;
 
   // Where the luminance comes from.
   Bitmap copy(bitmap.source(), false, false, bitmap.dataEnd());
@@ -2117,29 +1973,6 @@ void GfxRenderer::fillRoundedRect(const int x, const int y, const int width, con
   fillRoundedRect(x, y, width, height, cornerRadius, true, true, true, true, color);
 }
 
-void GfxRenderer::fillRoundedOverlayGray(const int x, const int y, const int width, const int height,
-                                         const int cornerRadius, const bool roundLeft, const bool roundRight,
-                                         const bool dark) const {
-  if (renderMode == BW) return;
-  // In a gray plane a set (white) bit marks the pixel: dark is LSB and MSB,
-  // light is MSB only.
-  const auto mark = [&] {
-    fillRoundedRect(x, y, width, height, cornerRadius, roundLeft, roundRight, roundLeft, roundRight, Color::White);
-  };
-  if (_grayPairMsb) {  // both planes in one pass: write each on its own
-    uint8_t* const lsb = _stripBuf;
-    uint8_t* const msb = _grayPairMsb;
-    _grayPairMsb = nullptr;
-    if (dark) mark();
-    _stripBuf = msb;
-    mark();
-    _stripBuf = lsb;
-    _grayPairMsb = msb;
-    return;
-  }
-  if (dark || renderMode == GRAYSCALE_MSB) mark();
-}
-
 void GfxRenderer::fillRoundedRect(int x, int y, int width, int height, const int cornerRadius, bool roundTopLeft,
                                   bool roundTopRight, bool roundBottomLeft, bool roundBottomRight,
                                   const Color color) const {
@@ -2213,35 +2046,6 @@ void GfxRenderer::fillRoundedRect(int x, int y, int width, int height, const int
   if (roundBottomLeft) {
     fillArcTemplated(maxRadius, x + maxRadius, y + height - maxRadius - 1, -1, 1, color);
   }
-}
-
-void GfxRenderer::drawImage(const uint8_t bitmap[], const int x, const int y, const int width, const int height) const {
-  if (uiScaleActive_) {
-    const PhysicalScope off(*this);
-    drawImageScaled(bitmap, sp(x), sp(y), width, height, sp(x + width) - sp(x), sp(y + height) - sp(y));
-    return;
-  }
-  int rotatedX = 0;
-  int rotatedY = 0;
-  rotateCoordinates(orientation, x, y, &rotatedX, &rotatedY, panelWidth, panelHeight);
-  // Rotate origin corner
-  // The bitmap is unrotated, so use its physical blit dimensions.
-  switch (orientation) {
-    case Portrait:
-      rotatedY -= height - 1;
-      break;
-    case PortraitInverted:
-      rotatedX -= width - 1;
-      break;
-    case LandscapeClockwise:
-      rotatedY -= height - 1;
-      rotatedX -= width - 1;
-      break;
-    case LandscapeCounterClockwise:
-      break;
-  }
-  // TODO: Rotate bits
-  display.drawImage(bitmap, rotatedX, rotatedY, width, height);
 }
 
 const GfxRenderer::HiResIcon* GfxRenderer::hiResIcon(const uint8_t* bits, const int size) const {
@@ -2411,9 +2215,6 @@ void GfxRenderer::drawGrayImage(const uint8_t* gray, const int srcWidth, const i
   // Night mode complements every level on its way to the panel, so the image
   // is stored complemented to come out positive (as recordBitmapGray).
   const bool preInvert = display.isInverted();
-  // A four-tone panel would round flat levels into bands and lose the light
-  // ones, so dither there first, as recordBitmapGray does for drawBitmap.
-  const bool fullGray = display.supportsGray16Image();
   uint8_t shown[256];
   for (int lum = 0; lum < 256; ++lum) shown[lum] = tone[preInvert ? lum / 17 : 15 - lum / 17];
   const int lx1 = std::min({x + width, clipRight_, getScreenWidth()});
@@ -2425,11 +2226,7 @@ void GfxRenderer::drawGrayImage(const uint8_t* gray, const int srcWidth, const i
       rotateCoordinates(orientation, lx, ly, &px, &py, panelWidth, panelHeight);
       if (px < 0 || px >= panelWidth || py < 0 || py >= panelHeight) continue;
       const uint8_t lum = row[(lx - x) * srcWidth / width];
-      uint8_t level = shown[lum];
-      if (!fullGray) {
-        const int ink = ditherFourTone(lum, lx, ly);
-        level = tone[preInvert ? 15 - ink : ink];
-      }
+      const uint8_t level = shown[lum];
       grayInk_[py * panelWidth + px] = level;
       uint8_t& bits = frameBuffer[py * panelWidthBytes + px / 8];
       const uint8_t mask = 0x80u >> (px & 7);
@@ -2523,31 +2320,6 @@ void GfxRenderer::drawIconScaled(const uint8_t bitmap[], const int x, const int 
       if (coverage > 0) plotCoverage(x + (outSize - 1 - row), y + col, true, coverage);
     }
   }
-}
-
-// drawImage of a width x height panel-native bitmap at outWidth x outHeight,
-// smoothly scaled through a temporary enlarged copy.
-void GfxRenderer::drawImageScaled(const uint8_t bitmap[], const int x, const int y, const int width, const int height,
-                                  const int outWidth, const int outHeight) const {
-  if (outWidth == width && outHeight == height) {
-    drawImage(bitmap, x, y, width, height);
-    return;
-  }
-  const int srcRowBytes = (width + 7) / 8;
-  const int outW = (outWidth + 7) & ~7;
-  const int outRowBytes = outW / 8;
-  std::vector<uint8_t> scaled(static_cast<size_t>(outRowBytes) * outHeight, 0xFF);
-  const auto inkAt = [&](const int col, const int row) {
-    return !(bitmap[row * srcRowBytes + (col >> 3)] & (0x80 >> (col & 7)));
-  };
-  for (int row = 0; row < outHeight; ++row) {
-    for (int col = 0; col < outWidth; ++col) {
-      if (smoothInk(inkAt, width, height, col, row, outWidth, outHeight)) {
-        scaled[row * outRowBytes + (col >> 3)] &= static_cast<uint8_t>(~(0x80 >> (col & 7)));
-      }
-    }
-  }
-  drawImage(scaled.data(), x, y, outW, outHeight);
 }
 
 bool GfxRenderer::drawBitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight, const float cropX,
@@ -2945,13 +2717,12 @@ void GfxRenderer::displayBuffer(HalDisplay::RefreshMode refreshMode) const {
   if (grayFrameActive_ && displayGrayFrame(refreshMode)) return;
   // A B/W frame was drawn: the recorded levels may no longer match it.
   if (!grayFrameActive_) grayInkCurrent_ = false;
-  forgetGray4Frame();
-  display.displayBuffer(refreshMode, fadingFix);
+  display.displayBuffer(refreshMode);
 }
 
 void GfxRenderer::displayMenu() const {
 #ifndef SIMULATOR
-  if (!displayHeld_ && grayFrameActive_ && !promotedRefreshPending_ && display.supportsGray16Image()) {
+  if (!displayHeld_ && grayFrameActive_ && !promotedRefreshPending_) {
     composeGrayImageRows(0, panelHeight);
     if (display.displayGray16Menu(grayImage_)) return;
   }
@@ -2961,7 +2732,7 @@ void GfxRenderer::displayMenu() const {
 
 bool GfxRenderer::displayBufferQuick() const {
 #ifndef SIMULATOR
-  if (!displayHeld_ && grayFrameActive_ && !promotedRefreshPending_ && display.supportsGray16Image()) {
+  if (!displayHeld_ && grayFrameActive_ && !promotedRefreshPending_) {
     composeGrayImageRows(0, panelHeight);
     if (display.displayGray16Quick(grayImage_)) return true;
   }
@@ -2984,7 +2755,7 @@ bool GfxRenderer::displayPress(int x, int y, int width, int height) const {
     spRect(x, y, width, height);
     return displayPress(x, y, width, height);
   }
-  if (displayHeld_ || !grayFrameActive_ || promotedRefreshPending_ || !display.supportsGray16Image()) return false;
+  if (displayHeld_ || !grayFrameActive_ || promotedRefreshPending_) return false;
   const auto mem = screenRectToAlignedMemRect(orientation, x, y, width, height, panelWidth, panelHeight);
   if (!mem.valid) return false;
   composeGrayImageRows(mem.y, mem.y + mem.h);
@@ -3003,9 +2774,8 @@ void GfxRenderer::powerUpSoon() const {
 }
 
 void GfxRenderer::adoptShownFrame() const {
-  forgetGray4Frame();
 #ifndef SIMULATOR  // its display redraws the whole window for every frame
-  if (grayInkCurrent_ && grayImage_ && display.supportsGray16Image()) {
+  if (grayInkCurrent_ && grayImage_) {
     composeGrayImageRows(0, panelHeight);
     display.setGlassGray16(grayImage_);
     return;
@@ -3021,8 +2791,10 @@ void GfxRenderer::displayWindow(int x, int y, int width, int height) const {
     return;
   }
   const auto mem = screenRectToAlignedMemRect(orientation, x, y, width, height, panelWidth, panelHeight);
-  if (mem.valid) display.displayWindow(mem.x, mem.y, mem.w, mem.h, fadingFix);
+  if (mem.valid) display.displayBuffer();
 }
+
+bool GfxRenderer::supportsAsyncRefresh() const { return display.supportsAsyncRefresh(); }
 
 void GfxRenderer::displayBufferAsync(HalDisplay::RefreshMode refreshMode) const {
   if (displayHeld_) {
@@ -3032,24 +2804,13 @@ void GfxRenderer::displayBufferAsync(HalDisplay::RefreshMode refreshMode) const 
   refreshMode = applyPromotedRefresh(refreshMode);
   if (grayFrameActive_ && displayGrayFrame(refreshMode, /*asyncOk=*/true)) return;
   if (!grayFrameActive_) grayInkCurrent_ = false;
-  forgetGray4Frame();
-  // The async path has no turn-off-screen hook, which the sunlight fading fix
-  // relies on; keep those users on the blocking path.
-  if (fadingFix) {
-    display.displayBuffer(refreshMode, fadingFix);
-    return;
-  }
   display.displayBufferAsync(refreshMode);
 }
 
 void GfxRenderer::waitRefreshComplete() const { display.waitRefreshComplete(); }
 
-bool GfxRenderer::supportsAsyncRefresh() const { return !fadingFix && display.supportsAsyncRefresh(); }
-
 HalDisplay::GrayscaleCapabilities GfxRenderer::grayscaleCapabilities(HalDisplay::GrayscaleMode mode) const {
-  auto caps = display.grayscaleCapabilities(mode);
-  if (fadingFix) caps.asyncBase = false;
-  return caps;
+  return display.grayscaleCapabilities(mode);
 }
 
 size_t GfxRenderer::readFramebufferRegion(int x, int y, int w, int h, uint8_t* dst, size_t dstCapacity) const {
@@ -3332,8 +3093,7 @@ size_t GfxRenderer::getRegionByteSize(int lx, int ly, int lw, int lh) const {
   const size_t fbBytes = static_cast<size_t>(bytesPerRow) * static_cast<size_t>(rowCount);
   // A snapshot taken during a gray frame also keeps each pixel's level: a
   // flag byte, then one byte per pixel of the same byte-aligned rectangle.
-  if (grayFrameSupported()) return fbBytes + 1 + fbBytes * 8;
-  return fbBytes;
+  return fbBytes + 1 + fbBytes * 8;
 }
 
 bool GfxRenderer::copyRegionToBuffer(int lx, int ly, int lw, int lh, uint8_t* buf, size_t bufSize) const {
@@ -3905,61 +3665,37 @@ size_t GfxRenderer::getBufferSize() const { return frameBufferSize; }
 
 void GfxRenderer::displayGrayscaleBase(HalDisplay::RefreshMode fallback) const {
   if (displayHeld_) return;
-  forgetGray4Frame();
   absoluteGrayPlanes = false;
-  display.displayGrayscaleBase(applyPromotedRefresh(fallback), fadingFix);
+  display.displayGrayscaleBase(applyPromotedRefresh(fallback));
 }
 
 bool GfxRenderer::displayGrayscaleBase(HalDisplay::GrayscaleMode mode, HalDisplay::RefreshMode fallback) const {
   if (displayHeld_) return true;
-  forgetGray4Frame();
   absoluteGrayPlanes = false;
-  if (!display.displayGrayscaleBase(mode, promotedRefreshPending_ ? promotedRefresh_ : fallback, fadingFix))
-    return false;
+  if (!display.displayGrayscaleBase(mode, promotedRefreshPending_ ? promotedRefresh_ : fallback)) return false;
   promotedRefreshPending_ = false;
   absoluteGrayPlanes = mode != HalDisplay::GrayscaleMode::Overlay;
   return true;
 }
 
-bool GfxRenderer::displayRetainedGrayscaleOverlay(int x, int y, int width, int height, bool restore) const {
-  if (displayHeld_) return true;
-  if (x < 0 || y < 0 || width <= 0 || height <= 0 || x >= getScreenWidth() || y >= getScreenHeight() ||
-      width > getScreenWidth() - x || height > getScreenHeight() - y)
-    return false;
-  int ax, ay, bx, by;
-  rotateCoordinates(orientation, x, y, &ax, &ay, panelWidth, panelHeight);
-  rotateCoordinates(orientation, x + width - 1, y + height - 1, &bx, &by, panelWidth, panelHeight);
-  const int x0 = std::min(ax, bx), y0 = std::min(ay, by);
-  forgetGray4Frame();
-  return display.displayRetainedGrayscaleOverlay(x0, y0, std::abs(ax - bx) + 1, std::abs(ay - by) + 1, restore);
-}
-
-void GfxRenderer::preconditionGrayscale() const {
-  if (!displayHeld_) display.preconditionGrayscale();
-}
-
 void GfxRenderer::copyGrayscaleLsbBuffers() const {
   if (displayHeld_) return;
-  forgetGray4Frame();
   display.copyGrayscaleLsbBuffers(frameBuffer);
 }
 
 void GfxRenderer::copyGrayscaleMsbBuffers() const {
   if (displayHeld_) return;
-  forgetGray4Frame();
   display.copyGrayscaleMsbBuffers(frameBuffer);
 }
 
 void GfxRenderer::displayGrayBuffer() const {
   if (displayHeld_) return;
-  forgetGray4Frame();
-  display.displayGrayBuffer(fadingFix);
+  display.displayGrayBuffer();
   absoluteGrayPlanes = false;
 }
 
 void GfxRenderer::setRenderMode(RenderMode mode) {
   if (mode == BW && absoluteGrayPlanes) {
-    forgetGray4Frame();
     display.cleanupGrayscaleBuffers(nullptr);  // cancel an unfinished absolute pass
     absoluteGrayPlanes = false;
   }
@@ -3970,7 +3706,6 @@ void GfxRenderer::writeGrayscalePlaneStrip(bool lsbPlane, const uint8_t* scratch
   // Guard the uint16_t casts below: a negative would wrap to a huge length.
   assert(yStart >= 0 && numRows > 0 && yStart <= static_cast<int>(panelHeight) - numRows);
   if (displayHeld_) return;
-  forgetGray4Frame();
   display.writeGrayscalePlaneStrip(lsbPlane, scratch, static_cast<uint16_t>(yStart), static_cast<uint16_t>(numRows));
 }
 
@@ -4066,7 +3801,6 @@ void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
   grayInkStored_ = false;
 
   if (resyncPanelBaseline && !displayHeld_) {
-    forgetGray4Frame();
     display.cleanupGrayscaleBuffers(frameBuffer);
   }
 
@@ -4080,7 +3814,6 @@ void GfxRenderer::restoreBwBuffer(const bool resyncPanelBaseline) {
  */
 void GfxRenderer::cleanupGrayscaleWithFrameBuffer() const {
   if (frameBuffer && !displayHeld_) {
-    forgetGray4Frame();
     display.cleanupGrayscaleBuffers(frameBuffer);
   }
 }

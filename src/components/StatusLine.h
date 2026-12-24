@@ -39,8 +39,7 @@ bool expiredSinceDrawn();
 // Sets the message and paints it now over the screen on the panel: the strip is cleared, the text
 // drawn and the framebuffer shown with a fast refresh, which on the E-Ink 4 Plus only moves the
 // pixels that changed. For work that blocks the main loop. The caller holds the render lock (or
-// runs in render), as drawPopup required. Does nothing visible while the framebuffer is lent to a
-// chapter build. Themes without a status line (not Kaft) fall back to drawPopup.
+// runs in render). Does nothing visible while the framebuffer is lent to a chapter build.
 void show(GfxRenderer& renderer, const char* text, Tone tone = Tone::Working, Where where = Where::Header);
 
 // A framebuffer loan (chapter builds, progress mapping) hands the buffer back white, while the

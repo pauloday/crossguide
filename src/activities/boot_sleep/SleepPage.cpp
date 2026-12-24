@@ -11,7 +11,7 @@
 
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
-#include "components/themes/kaft/KaftTheme.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace sleeppage {

@@ -34,14 +34,10 @@ class HalPowerManager {
   // Control CPU frequency for power saving
   void setPowerSaving(bool enabled);
 
-  // Setup wake up GPIO and enter deep sleep
-  // Should be called inside main loop() to handle the currentLockMode
-  // wakeOnHeldButton: arm the wake without waiting for the power button's
-  // release, so a press that is still down wakes the device straight back up
-  // through the normal power-button wake path.
-  void startDeepSleep(HalGPIO& gpio, bool wakeOnHeldButton = false) const;
+  // Switch the device off. Should be called inside main loop() to handle the currentLockMode.
+  [[noreturn]] void startDeepSleep(HalGPIO& gpio) const;
 
-  // Metalio Plus fallback for when the power switch did not cut power: deep
+  // Fallback for when the power switch did not cut power: deep
   // sleep woken by the expander's INT (any key), or, if INT is held low, stay
   // awake at the low-power clock until the power key. setup() calls it again
   // straight away after a wake that was not the power key.

@@ -7,18 +7,15 @@ class GfxRenderer;
 
 // Shared FreeInkUI screen builders for the network catalog activities (the
 // OPDS book browser and the SD-plugin catalogs). Both are UiAppHost state
-// machines whose states share the same themed chrome: a header band over the
-// button hints, centered status/message blocks, a download-progress screen,
-// and centered status messages.
+// machines whose states share the same themed chrome: a header band, centered status/message blocks, a
+// download-progress screen, and centered status messages.
 
 freeink::ui::Insets catalogContentMargin();
 
-// Draw the unified themed header (status band, title, rule, and a back button
-// on touch boards) and reserve the button-hint band below the content. A
-// trailing icon (e.g. search) becomes a header button.
+// Draw the header (status band, title, rule and back button). A real
+// searchAction adds a search button to it.
 void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, const char* title,
-                         const freeink::ui::BitmapRef& trailingIcon = {},
-                         freeink::ui::ActionId trailingAction = freeink::ui::NO_ACTION);
+                         freeink::ui::ActionId searchAction = freeink::ui::NO_ACTION);
 
 // One line of a centered message block; bold marks a heading line.
 struct CatalogLine {

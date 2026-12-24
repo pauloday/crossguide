@@ -35,7 +35,7 @@ class LeStream final : public OutputSink {
   static constexpr int kMaxPerPass = 4;
 
   struct Stats {
-    uint32_t blocks = 0;  // blocks handed to the link
+    uint32_t blocks = 0;               // blocks handed to the link
     uint32_t padded = 0;               // blocks completed with silence (end of a pause or a file, a short underrun)
     uint32_t dry = 0;                  // events that went out without a frame while playing
     uint32_t lateSkips = 0;            // events the encoder reached too late (its core was stalled)
@@ -75,8 +75,6 @@ class LeStream final : public OutputSink {
   uint8_t lanes() const;
   // Counters since the last call.
   void takeStats(Stats& out);
-  // Balance for two buds, -100 (left only) .. 0 (centre) .. +100 (right only): the other side is turned down. Any task.
-  void setBalance(int balance);
   int balance() const { return balance_.load(); }
 
  private:

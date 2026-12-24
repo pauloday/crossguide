@@ -13,12 +13,11 @@
 inline freeink::ui::ThemeTokens uiThemeTokens(const freeink::ui::GfxRendererTarget& target,
                                               const bool focusHidden = focusvis::hidden()) {
   namespace fui = freeink::ui;
-  const ThemeMetrics& metrics = UITheme::getInstance().getMetrics();
+  const ThemeMetrics& metrics = UITheme::getMetrics();
 
   fui::ThemeTokens tokens = fui::themeTokensForLineHeight(target.lineHeight(fui::GfxRendererTarget::FONT_BODY));
   // Button-device lists retain the theme's preferred density. The SDK still
   // grows individual rows for wrapping, subtitles and icons.
-  if (!BoardConfig::hasTouch()) tokens.listMinRowHeight = static_cast<int16_t>(metrics.listRowHeight);
   // Minimum control height (Kaft: 40 design px): buttons built from rowHeight
   // and every hit rect widened to minTouchSize meet it.
   if (metrics.minTouchHeight > tokens.minTouchSize) tokens.minTouchSize = static_cast<int16_t>(metrics.minTouchHeight);

@@ -1,5 +1,6 @@
 #include "KOReaderSyncActivity.h"
 
+#include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -20,12 +21,13 @@
 #include "SilentRestart.h"
 #include "activities/ActivityManager.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "components/FocusVisibility.h"
 #include "components/StatusLine.h"
 #include "components/StatusMessage.h"
 #include "components/UITheme.h"
-#include "components/FocusVisibility.h"
-#include "components/UiAppHelpers.h"  // list icons for the compare rows
-#include "components/themes/kaft/KaftTheme.h"
+#include "components/UiAppHelpers.h"
+#include "components/icons/listIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "sync/SyncEngine.h"
@@ -397,7 +399,7 @@ void KOReaderSyncActivity::resultScreen(UiScreen& screen, void* user) {
 }
 
 void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
-  if (state == SHOWING_RESULT && GUI.hasRowList()) {
+  if (state == SHOWING_RESULT) {
     // Kaft draws the two blocks itself (drawKaftResult); here their buttons take taps.
     for (int i = 0; i < 2; ++i) {
       const Rect& r = resultButtons[i];
@@ -407,7 +409,7 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     }
     return;
   }
-  if (state == NO_REMOTE_PROGRESS && GUI.hasRowList()) {
+  if (state == NO_REMOTE_PROGRESS) {
     // Kaft draws the message and its button itself (render()); the button takes the tap.
     const Rect r = statusButtonRect(renderer);
     screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
@@ -415,12 +417,12 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
                        ACTION_ROW, 0, fui::InputTouch);
     return;
   }
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   // Side padding is 0 here (like the other FreeInkApp screens): the action list
   // supplies its own theme side padding, and the raw comparison text is indented
   // to line up with the list rows below (see labelIndent).
-  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
-                                                static_cast<int16_t>(metrics.buttonHintsHeight), 0});
+  screen.setContentMarginFromScreen(
+      fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0, 0, 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
   if (state == SHOWING_RESULT) {
@@ -504,15 +506,7 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     actionProps.action = ACTION_ROW;
     actionProps.inputMask = fui::InputTouch;  // physical buttons stay in loop()
     actionProps.scrollIndicator = false;      // never scrolls; no indicator needed
-    // Non-touch hardware (X3/X4) keeps the original, denser row height instead
-    // of FreeInkUI's touch-target-sized default (see
-    // UiListActivity::syncListViewport); actionsBand must use the same value
-    // or the band and the rows it contains fall out of sync.
-    int16_t actionRowHeight = screen.theme().rowHeight;
-    if (!mappedInput.hasTouch()) {
-      actionRowHeight = static_cast<int16_t>(UITheme::getInstance().getMetrics().listRowHeight);
-      actionProps.rowHeight = actionRowHeight;
-    }
+    const int16_t actionRowHeight = screen.theme().rowHeight;
     // Keep the theme's row inset + side padding so the selected-row highlight has
     // the same padding around its icon/label as every other list in the UI; the
     // labels above are indented to match this content-left.
@@ -543,13 +537,7 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     actionProps.action = ACTION_ROW;
     actionProps.inputMask = fui::InputTouch;
     actionProps.scrollIndicator = false;
-    // See the equivalent override above; keeps actionsBand in sync with the
-    // row height actually used on non-touch hardware (X3/X4).
-    int16_t actionRowHeight = screen.theme().rowHeight;
-    if (!mappedInput.hasTouch()) {
-      actionRowHeight = static_cast<int16_t>(UITheme::getInstance().getMetrics().listRowHeight);
-      actionProps.rowHeight = actionRowHeight;
-    }
+    const int16_t actionRowHeight = screen.theme().rowHeight;
     const auto actionsBand = static_cast<int16_t>(actionRowHeight + screen.theme().spaceMd);
     screen.list(actionProps, actionsBand, fui::LayoutAnchor::Bottom);
   }
@@ -578,7 +566,7 @@ void KOReaderSyncActivity::drawKaftResult() {
   const char* localLines[3] = {localChapter.c_str(), localPage, localOverall};
 
   const Rect content = UITheme::getContentArea(renderer);
-  const Rect header = UITheme::getInstance().getHeaderRect(renderer, true, false);
+  const Rect header = UITheme::getHeaderRect(renderer);
   int y = header.y + header.height;
   const bool cursor = !focusvis::hidden();
   const char* remoteTitle = remoteProgress.device.empty() ? tr(STR_REMOTE_LABEL) : remoteProgress.device.c_str();
@@ -599,9 +587,9 @@ void KOReaderSyncActivity::render(RenderLock&&) {
 
   renderer.clearScreen();
 
-  Rect screen = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  Rect screen = UITheme::getContentArea(renderer);
 
-  GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false),
+  GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer),
                  state == SHOWING_RESULT ? tr(STR_PROGRESS_FOUND) : tr(STR_KOREADER_SYNC));
 
   int top = screen.y + screen.height / 2 - 40;
@@ -611,8 +599,6 @@ void KOReaderSyncActivity::render(RenderLock&&) {
     UITheme::drawCenteredText(renderer, screen, UI_10_FONT_ID, top + 40, tr(STR_KOREADER_SETUP_HINT), true,
                               EpdFontFamily::BOLD);
 
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
@@ -620,11 +606,9 @@ void KOReaderSyncActivity::render(RenderLock&&) {
   if (state == SHOWING_RESULT) {
     // Comparison rows + option selection render through the FreeInkApp
     // (themed rows, tap-flash); the header above shows "Progress Found".
-    if (GUI.hasRowList()) drawKaftResult();
+    drawKaftResult();
     renderUi();
 
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
@@ -632,22 +616,16 @@ void KOReaderSyncActivity::render(RenderLock&&) {
   if (state == NO_REMOTE_PROGRESS) {
     // Prompt text + upload button render through the FreeInkApp (Kaft: the message screen, with the
     // button's tap registered by buildResultScreen).
-    if (GUI.hasRowList()) {
-      drawMessageScreen(renderer, MessageIcon::CrossPoint, tr(STR_NO_REMOTE_MSG), tr(STR_UPLOAD_PROMPT),
-                        tr(STR_UPLOAD_LOCAL), true);
-    }
+    drawMessageScreen(renderer, MessageIcon::CrossPoint, tr(STR_NO_REMOTE_MSG), tr(STR_UPLOAD_PROMPT),
+                      tr(STR_UPLOAD_LOCAL), true);
     renderUi();
 
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_UPLOAD), "", "");
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
 
-  if (state == SYNC_FAILED && GUI.hasRowList()) {
+  if (state == SYNC_FAILED) {
     drawMessageScreen(renderer, MessageIcon::Sync, tr(STR_SYNC_FAILED_MSG), statusMessage.c_str(), nullptr, true);
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }
@@ -656,8 +634,6 @@ void KOReaderSyncActivity::render(RenderLock&&) {
     UITheme::drawCenteredText(renderer, screen, UI_10_FONT_ID, top, tr(STR_SYNC_FAILED_MSG), true, EpdFontFamily::BOLD);
     UITheme::drawCenteredText(renderer, screen, UI_10_FONT_ID, top + 40, statusMessage.c_str());
 
-    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     renderer.displayBuffer();
     return;
   }

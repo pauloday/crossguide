@@ -20,6 +20,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "MappedInputManager.h"
+#include "UiFontIds.h"
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/SleepPage.h"
@@ -27,11 +28,10 @@
 #include "audio/AudioLog.h"
 #include "audio/AudioPlayer.h"
 #include "audio/ListenRules.h"
-#include "components/UITheme.h"
-#include "components/themes/kaft/KaftTheme.h"
 #include "components/MaskIcon.h"
+#include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
-#include "UiFontIds.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 #include "network/WifiSwitch.h"
 #include "util/KeyRepeat.h"
@@ -239,8 +239,7 @@ void wake() {
   if (activityManager.restoreScreens()) return;
   if (g.fromReader && !APP_STATE.openEpubPath.empty()) {
     activityManager.goToReader(APP_STATE.openEpubPath);
-  } else if (audio::Player::get().active() &&
-             (!GUI.hasLibraryHeader() || APP_STATE.lastContent == CrossPointState::Content::Audio)) {
+  } else if (audio::Player::get().active() && (APP_STATE.lastContent == CrossPointState::Content::Audio)) {
     activityManager.goToAudio(/*openPlayer=*/true);
   } else {
     activityManager.goHome();

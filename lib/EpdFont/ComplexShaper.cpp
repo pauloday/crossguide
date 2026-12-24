@@ -845,18 +845,7 @@ void ComplexShaper::deallocate(void* ptr) {
 
 ComplexShaper::MemoryStats ComplexShaper::memoryStats() {
   std::lock_guard<std::recursive_mutex> lock(shaperMutex());
-  return MemoryStats{gCurrent + gPlanBytes,
-                     gPeak + gPlanBytes,
-                     gBudget,
-                     gFailures,
-                     gShapedRuns,
-                     gReusedRuns,
-                     gBudget < kMaxHeapSource ? gBudget : kMaxHeapSource};
-}
-
-void ComplexShaper::setMemoryBudget(const size_t bytes) {
-  std::lock_guard<std::recursive_mutex> lock(shaperMutex());
-  gBudget = bytes;
+  return MemoryStats{gCurrent + gPlanBytes, gPeak + gPlanBytes, gBudget, gFailures, gShapedRuns, gReusedRuns};
 }
 
 void ComplexShaper::releaseCache() {

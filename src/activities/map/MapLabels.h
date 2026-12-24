@@ -232,7 +232,7 @@ struct MapLabelScratch {
   // across them (IMapCanvas::inkCoverage). Counts rather than a time, because
   // a count is the same number on the host preview and on the panel -- the
   // device's per-sample cost is one multiplication away, and a millisecond
-  // measured on a laptop says nothing about a C3.
+  // measured on a laptop says nothing about the device.
   uint16_t inkProbes = 0;
   uint32_t inkSamples = 0;
 

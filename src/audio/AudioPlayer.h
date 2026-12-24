@@ -91,9 +91,6 @@ class Player {
   // playback starts. False without an output stack.
   // `note`: a voice note, which plays on the reader's speaker unless headphones are connected.
   bool ensureOutput(bool note = false);
-  // When an audio app opens: the saved route is chosen and the earbuds route
-  // is started; the wired USB host is NOT (5i: it starts with the first play).
-  void prepareOutput();
 
   // --- Output route (c.9): USB-C earphones or Bluetooth earbuds ---
   // Pauses what plays, switches and remembers the choice (Settings › Sound
@@ -137,8 +134,6 @@ class Player {
   bool playEpisode(const EpisodeToPlay& episode, bool startPaused = false);
   // The episode open in the player (nullptr when it is not a podcast).
   const EpisodeToPlay* episode() const { return source_ == Source::Podcast ? episode_ : nullptr; }
-  // Marks the open episode played (MENU) or not; played also stops it.
-  void markEpisodePlayed(bool played);
 
   // --- Music ---
   // Plays `ids` (library track ids) from `start`; shuffle mixes the rest.

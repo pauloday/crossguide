@@ -7,8 +7,6 @@
 
 class HalDisplay {
  public:
-  using Controller = BoardConfig::DisplayController;
-  Controller getController() const;
 
   using GrayscaleMode = freeink::GrayscaleMode;
   using GrayscaleCapabilities = freeink::GrayscaleCapabilities;
@@ -17,17 +15,10 @@ class HalDisplay {
 
   // When checking stripUploads, pass the grayscale mode used for the planes.
   GrayscaleCapabilities grayscaleCapabilities(GrayscaleMode mode = GrayscaleMode::Overlay) const;
-  // Controller of the driver chosen at boot (null if the driver does not say).
-  const char* controllerName() const { return einkDisplay.getControllerName(); }
-  // Part number of the panel the boot probe identified (null if unknown).
-  const char* panelName() const { return einkDisplay.getPanelName(); }
   // True while book pages are presented; panels with a reading waveform use it.
   void setReaderRefresh(bool reading) { einkDisplay.setReaderRefresh(reading); }
   // True asks text-overlay gray passes for every gray level (image pages).
   void setOverlayFullTone(bool fullTone) { einkDisplay.setOverlayFullTone(fullTone); }
-  bool displayRetainedGrayscaleOverlay(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool restore) {
-    return einkDisplay.displayRetainedGrayscaleOverlay(x, y, w, h, restore);
-  }
 
   // Constructor with pin configuration
   HalDisplay();
@@ -45,9 +36,7 @@ class HalDisplay {
   // Pass seamless=true on any path where the panel already shows the
   // content it should after begin() returns (silent reboot's popup,
   // sleep-wake with a restored buffer). Skips the wakeup-gated
-  // requestResync() and defuses the SDK's X3 _x3InitialFullSyncsRemaining
-  // counter; otherwise the first two paints get promoted to FULL
-  // (~770ms each on X3).
+  // requestResync(), which would make the first paints full refreshes.
   void begin(bool seamless = false);
 
   static constexpr float UI_SCALE = BoardConfig::DEFAULT_DEVICE.uiScale;
@@ -60,11 +49,8 @@ class HalDisplay {
 
   // Frame buffer operations
   void clearScreen(uint8_t color = 0xFF) const;
-  void drawImage(const uint8_t* imageData, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
-                 bool fromProgmem = false) const;
 
-  void displayBuffer(RefreshMode mode = RefreshMode::FAST_REFRESH, bool turnOffScreen = false);
-  void displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool turnOffScreen);
+  void displayBuffer(RefreshMode mode = RefreshMode::FAST_REFRESH);
   // Non-blocking refresh (shadow-free): starts the panel waveform and returns
   // while the panel refreshes on its own. The framebuffer must stay untouched
   // until waitRefreshComplete(), and the caller must rebuild the differential
@@ -86,9 +72,6 @@ class HalDisplay {
   void deepSleep();
   // How light the panel's four image gray levels look (black, dark, light, white; 0-255).
   void imageGrayLevels(uint8_t levels[4]) const { einkDisplay.imageGrayLevels(levels); }
-  // Measures and records VCOM_DC where the panel supports it (EEGO A4). Takes
-  // several seconds and disturbs the image on screen: redraw afterwards.
-  void refreshVcom() { einkDisplay.refreshVcom(); }
   // Power the panel down between frames, keeping its image; the next paint wakes it.
   void controllerIdle();
 
@@ -103,19 +86,10 @@ class HalDisplay {
   uint8_t* lendFrameBufferStorage(uint32_t* sizeOut);
   void returnFrameBufferStorage();
 
-  // X3 grayscale preconditioning (OEM "AA-pre-BW(mid)" settle pass), windowed
-  // to the gray region in physical panel coordinates (no-arg = full frame).
-  // Call after the BW base frame is displayed and before the grayscale planes
-  // are written; no-op on X4. See EInkDisplay::preconditionGrayscale.
-  void preconditionGrayscale();
-  void preconditionGrayscale(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
-
   // Display the framebuffer as the base frame for a grayscale overlay that
-  // follows. On X3, HALF fallback first requests a resync to match
-  // displayBuffer(HALF); FAST fallback keeps the OEM differential base waveform
-  // ("AA-pre-BW(mid)"). Other panels display normally with `fallback` mode.
-  void displayGrayscaleBase(RefreshMode fallback = HALF_REFRESH, bool turnOffScreen = false);
-  bool displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback = HALF_REFRESH, bool turnOffScreen = false);
+  // follows.
+  void displayGrayscaleBase(RefreshMode fallback = HALF_REFRESH);
+  bool displayGrayscaleBase(GrayscaleMode mode, RefreshMode fallback = HALF_REFRESH);
 
   void copyGrayscaleLsbBuffers(const uint8_t* lsbBuffer);
   void copyGrayscaleMsbBuffers(const uint8_t* msbBuffer);
@@ -125,7 +99,7 @@ class HalDisplay {
   // The same for a 16-level image, as displayGray16Image() takes it.
   void setGlassGray16(const uint8_t* levels) { einkDisplay.setGlassGray16(levels); }
 
-  void displayGrayBuffer(bool turnOffScreen = false);
+  void displayGrayBuffer();
 
   // Tiled grayscale: stream one band of a plane (lsbPlane selects LSB/MSB RAM)
   // straight to the controller. Check grayscaleCapabilities(mode).stripUploads
@@ -138,7 +112,6 @@ class HalDisplay {
   // 16-level image: 4 bpp, 0 = white .. 15 = darkest, left pixel in the high
   // nibble, getDisplayWidth() / 2 bytes per panel row. fast drives only the
   // pixels that change.
-  bool supportsGray16Image() const { return einkDisplay.supportsGray16Image(); }
   bool displayGray16Image(const uint8_t* levels, bool fast) {
     return einkDisplay.displayGray16Image(levels, true, fast);
   }

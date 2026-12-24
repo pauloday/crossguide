@@ -12,7 +12,6 @@
 #include <iterator>
 #include <string>
 
-#include "KaftTheme.h"
 #include "UiFontIds.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/InputFeedback.h"
@@ -22,6 +21,7 @@
 #include "components/UITheme.h"
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace {
@@ -51,15 +51,11 @@ struct Band {
 // `belowDesign` design px of extra content (the filter row) sit between the
 // title row and the bottom padding. `withDivider` false leaves the line out (the
 // Library home); the row keeps its place.
-Band drawBand(const KaftTheme& theme, const GfxRenderer& r, const Rect& rect, const int belowDesign,
-              const bool withDivider, const int padDesign) {
+Band drawBand(const GfxRenderer& r, const Rect& rect, const int belowDesign, const bool withDivider,
+              const int padDesign) {
   int t, right, b, left;
   r.getOrientedViewableTRBL(&t, &right, &b, &left);
-  const int shift = BaseTheme::HEADER_STATUS_TOP - UITheme::getInstance().getMetrics().topPadding;
-  const int bandY = rect.y + BoardConfig::ACTIVE.headerOffsetY + shift;
-  theme.drawHeaderStatusRow(
-      r, freeink::ui::Rect{static_cast<int16_t>(rect.x + left), static_cast<int16_t>(bandY),
-                           static_cast<int16_t>(rect.width - left - right), static_cast<int16_t>(rect.height)});
+  GUI.drawHeaderStatusRow(r);
 
   const int bottom = rect.y + rect.height;
   const int divider = D(r, 1);
@@ -153,20 +149,15 @@ void drawTitleRow(const GfxRenderer& renderer, const Band& band, const char* tit
 }
 }  // namespace
 
-void KaftTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
+void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                            const bool backButton) const {
-  // Short bands (home) and untitled ones keep the shared layout.
-  if (!title || rect.height < UITheme::getInstance().getMetrics().headerHeight) {
-    BaseTheme::drawHeader(renderer, rect, title, subtitle, backButton);
-    return;
-  }
-  drawTitleRow(renderer, drawBand(*this, renderer, rect, 0, true, 4), title, subtitle, backButton, 0);
+  drawTitleRow(renderer, drawBand(renderer, rect, 0, true, 4), title, subtitle, backButton, 0);
 }
 
 // The reader sub-header's value style (16 SemiBold, secondary gray), ending 16
 // design px from the edge like the row values below it.
-void KaftTheme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* title, const char* value) const {
-  const Band band = drawBand(*this, r, rect, 0, true, 4);
+void BaseTheme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* title, const char* value) const {
+  const Band band = drawBand(r, rect, 0, true, 4);
   const int w = r.getTextWidth(UI_HEADING_FONT_ID, value, BOLD);
   const int h = r.getLineHeight(UI_HEADING_FONT_ID);
   const int x = band.x1 - D(r, 8) - w;
@@ -222,8 +213,8 @@ void drawSegments(const GfxRenderer& r, const Rect& band, const BaseTheme::Segme
 }
 }  // namespace
 
-int KaftTheme::segmentedHeaderHeight(const GfxRenderer& renderer) const {
-  return UITheme::getInstance().getMetrics().headerHeight + D(renderer, FILTER_ROW + FILTER_GAP);
+int BaseTheme::segmentedHeaderHeight(const GfxRenderer& renderer) const {
+  return UITheme::getMetrics().headerHeight + D(renderer, FILTER_ROW + FILTER_GAP);
 }
 
 // Book details (Figma 456:70050): a higher control under the title row.
@@ -235,14 +226,14 @@ constexpr int TALL_CELLS = 49;                       // the grid at the header's
 constexpr int TALL_EXTRA = 56;                       // Figma: 105 px header less the 49 px plain one
 }  // namespace
 
-int KaftTheme::tallSegmentedHeaderHeight(const GfxRenderer& renderer) const {
-  return UITheme::getInstance().getMetrics().headerHeight + D(renderer, TALL_EXTRA);
+int BaseTheme::tallSegmentedHeaderHeight(const GfxRenderer& renderer) const {
+  return UITheme::getMetrics().headerHeight + D(renderer, TALL_EXTRA);
 }
 
-void KaftTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
+void BaseTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
                                     SegmentedHeaderLayout& layout) const {
   layout = SegmentedHeaderLayout();
-  const Band band = drawBand(*this, r, rect, spec.tall ? TALL_BELOW : FILTER_ROW + FILTER_GAP, true, spec.tall ? 8 : 4);
+  const Band band = drawBand(r, rect, spec.tall ? TALL_BELOW : FILTER_ROW + FILTER_GAP, true, spec.tall ? 8 : 4);
 
   // Actions, right-aligned: refresh, search, online; 40 px boxes with a 24 px icon.
   const int box = D(r, CONTENT);
@@ -265,10 +256,10 @@ void KaftTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const Segme
 }
 
 // Catalog screens: the Header title row with back, plus a 40 px search box at the right.
-bool KaftTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* title, const bool search,
+void BaseTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* title, const bool search,
                                  Rect& searchHit) const {
   searchHit = Rect();
-  const Band band = drawBand(*this, r, rect, 0, true, 4);
+  const Band band = drawBand(r, rect, 0, true, 4);
   int reserve = 0;
   if (search) {
     const int box = D(r, CONTENT);
@@ -280,27 +271,25 @@ bool KaftTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* ti
     reserve = box + D(r, 8);  // 8 px between a long title and the icon
   }
   drawTitleRow(r, band, title ? title : "", nullptr, true, reserve);
-  return true;
 }
 
 // OPDS servers: the Header title row with back, plus a 40 px box with the 24 px plus at the right.
-bool KaftTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title, Rect& addHit) const {
-  const Band band = drawBand(*this, r, rect, 0, true, 4);
+void BaseTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title, Rect& addHit) const {
+  const Band band = drawBand(r, rect, 0, true, 4);
   const int box = D(r, CONTENT);
   const int icon = D(r, 24);
   const int x = band.x1 - box;
   addHit = Rect(x, band.top, box, band.height);
   drawMaskArt(r, icon_cc_plus, CC_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
   drawTitleRow(r, band, title ? title : "", nullptr, true, box + D(r, 8));
-  return true;
 }
 
-int KaftTheme::libraryHeaderHeight(const GfxRenderer& r) const {
-  return kaftStripHeaderHeight(r) - UITheme::getInstance().getMetrics().topPadding;
+int BaseTheme::libraryHeaderHeight(const GfxRenderer& r) const {
+  return kaftStripHeaderHeight(r) - UITheme::getMetrics().topPadding;
 }
 
 // The top row of the screens the icon strip leads to. It takes the status bar's place.
-void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* title, const bool divider,
+void BaseTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* title, const bool divider,
                                   const navstrip::Place here, LibraryHeaderLayout& layout) const {
   layout = LibraryHeaderLayout();
   HeaderBackTapTarget::clear();
@@ -320,9 +309,9 @@ namespace {
 constexpr int FOOTER_HEIGHT = 57;  // design px
 }  // namespace
 
-int KaftTheme::segmentedFooterHeight(const GfxRenderer& renderer) const { return D(renderer, FOOTER_HEIGHT); }
+int BaseTheme::segmentedFooterHeight(const GfxRenderer& renderer) const { return D(renderer, FOOTER_HEIGHT); }
 
-void KaftTheme::drawSegmentedFooter(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
+void BaseTheme::drawSegmentedFooter(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
                                     SegmentedHeaderLayout& layout) const {
   layout = SegmentedHeaderLayout();
   drawSegments(r, rect, spec, layout);
@@ -338,9 +327,9 @@ constexpr int CRUMB_PAD = 16;
 constexpr int CRUMB_GAP = 8;
 constexpr int CRUMB_SHOWN = 5;  // root, first folder, more, parent, current
 
-int KaftTheme::breadcrumbBarHeight(const GfxRenderer& r) const { return D(r, CRUMB_BAR); }
+int BaseTheme::breadcrumbBarHeight(const GfxRenderer& r) const { return D(r, CRUMB_BAR); }
 
-void KaftTheme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* root, const char* path,
+void BaseTheme::drawBreadcrumbBar(const GfxRenderer& r, Rect rect, const char* root, const char* path,
                                   BreadcrumbLayout& layout) const {
   layout.count = 0;
   kaftGrayFill(r, rect.x, rect.y, rect.width, D(r, 1), DIVIDER_LEVEL);

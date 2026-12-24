@@ -57,13 +57,6 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_UI_TEXT_WEIGHT, &CrossPointSettings::uiTextWeight,
                          {StrId::STR_WEIGHT_NORMAL, StrId::STR_WEIGHT_1, StrId::STR_WEIGHT_2, StrId::STR_WEIGHT_3},
                          "uiTextWeight", StrId::STR_CAT_DISPLAY));
-  if (!BoardConfig::hasTouch()) {
-    auto fadingFix = SettingInfo::Toggle(StrId::STR_SUNLIGHT_FADING_FIX, &CrossPointSettings::fadingFix, "fadingFix",
-                                         StrId::STR_CAT_DISPLAY);
-    // Keep it persisted, but do not offer it where the renderer ignores it.
-    if (!CrossPointSettings::fadingFixSupported()) fadingFix.withWebHidden();
-    emit(fadingFix);
-  }
   emit(SettingInfo::Toggle(StrId::STR_RESTORE_LIGHT_ON_WAKE, &CrossPointSettings::frontlightRestoreOnWake,
                            "frontlightRestoreOnWake", StrId::STR_CAT_DISPLAY));
   // Night mode = inverted output polarity everywhere (ActivityManager
@@ -161,33 +154,23 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                          {StrId::STR_SIDE_PREV_NEXT, StrId::STR_SIDE_NEXT_PREV, StrId::STR_DISABLED,
                           StrId::STR_SIDE_NEXT_NEXT, StrId::STR_SIDE_PREV_PREV},
                          "sideButtonLayout", StrId::STR_CAT_CONTROLS));
-  if (BoardConfig::hasTouch()) {
-    emitHidden(SettingInfo::Toggle(StrId::STR_TOUCH_READER_CONTROLS, &CrossPointSettings::touchReaderControls,
-                             "touchReaderControls", StrId::STR_CAT_CONTROLS));
-    emitHidden(SettingInfo::Enum(StrId::STR_NEXT_PAGE_GESTURE, &CrossPointSettings::pageTurnGesture,
-                           {StrId::STR_TAP_AND_SWIPE, StrId::STR_TAP_ONLY, StrId::STR_SWIPE_ONLY,
-                            StrId::STR_INVERTED_TAP, StrId::STR_DISABLED},
-                           "pageTurnGesture", StrId::STR_CAT_CONTROLS));
-    emitHidden(SettingInfo::Enum(StrId::STR_PREV_PAGE_GESTURE, &CrossPointSettings::previousPageGesture,
-                           {StrId::STR_TAP_AND_SWIPE, StrId::STR_TAP_ONLY, StrId::STR_SWIPE_ONLY,
-                            StrId::STR_INVERTED_TAP, StrId::STR_DISABLED},
-                           "previousPageGesture", StrId::STR_CAT_CONTROLS));
-    emit(SettingInfo::Enum(StrId::STR_TAP_TARGETS, &CrossPointSettings::tapTargets,
-                           {StrId::STR_TAP_TARGETS_COLUMNS, StrId::STR_TAP_TARGETS_ROWS,
-                            StrId::STR_TAP_TARGETS_MENU_TOP, StrId::STR_TAP_TARGETS_MENU_MIDDLE},
-                           "tapTargets", StrId::STR_CAT_CONTROLS)
-               .withDeviceHidden());
-  }
+  emitHidden(SettingInfo::Toggle(StrId::STR_TOUCH_READER_CONTROLS, &CrossPointSettings::touchReaderControls,
+                                 "touchReaderControls", StrId::STR_CAT_CONTROLS));
+  emitHidden(SettingInfo::Enum(StrId::STR_NEXT_PAGE_GESTURE, &CrossPointSettings::pageTurnGesture,
+                               {StrId::STR_TAP_AND_SWIPE, StrId::STR_TAP_ONLY, StrId::STR_SWIPE_ONLY,
+                                StrId::STR_INVERTED_TAP, StrId::STR_DISABLED},
+                               "pageTurnGesture", StrId::STR_CAT_CONTROLS));
+  emitHidden(SettingInfo::Enum(StrId::STR_PREV_PAGE_GESTURE, &CrossPointSettings::previousPageGesture,
+                               {StrId::STR_TAP_AND_SWIPE, StrId::STR_TAP_ONLY, StrId::STR_SWIPE_ONLY,
+                                StrId::STR_INVERTED_TAP, StrId::STR_DISABLED},
+                               "previousPageGesture", StrId::STR_CAT_CONTROLS));
+  emit(SettingInfo::Enum(StrId::STR_TAP_TARGETS, &CrossPointSettings::tapTargets,
+                         {StrId::STR_TAP_TARGETS_COLUMNS, StrId::STR_TAP_TARGETS_ROWS, StrId::STR_TAP_TARGETS_MENU_TOP,
+                          StrId::STR_TAP_TARGETS_MENU_MIDDLE},
+                         "tapTargets", StrId::STR_CAT_CONTROLS)
+           .withDeviceHidden());
   // No Settings row on the Metalio (no such buttons); still persisted and read
   // by the input code, so a saved value keeps working.
-  if (!BoardConfig::hasTouch()) {
-    emit(SettingInfo::Toggle(StrId::STR_FRONT_BTN_FOLLOW_ORIENTATION, &CrossPointSettings::frontButtonFollowOrientation,
-                             "frontButtonFollowOrientation", StrId::STR_CAT_CONTROLS)
-             .withDeviceHidden());
-    emit(SettingInfo::Toggle(StrId::STR_BACK_SHORT_TO_FILE_BROWSER, &CrossPointSettings::backShortToFileBrowser,
-                             "backShortToFileBrowser", StrId::STR_CAT_CONTROLS)
-             .withDeviceHidden());
-  }
   emit(SettingInfo::Toggle(StrId::STR_SIDE_BTN_FOLLOW_ORIENTATION, &CrossPointSettings::sideButtonFollowOrientation,
                            "sideButtonFollowOrientation", StrId::STR_CAT_CONTROLS));
   emitHidden(SettingInfo::Enum(StrId::STR_LONG_PRESS_BEHAVIOR, &CrossPointSettings::longPressButtonBehavior,
@@ -195,15 +178,12 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           StrId::STR_LONG_PRESS_BEHAVIOR_ORIENTATION},
                          "longPressButtonBehavior", StrId::STR_CAT_CONTROLS));
   emit(buildLongPressMenuSetting());
-  if (CrossPointSettings::hasPowerDoubleClick()) emit(buildDoublePowerButtonSetting());
+  emit(buildDoublePowerButtonSetting());
   emit(buildShortPowerButtonSetting());
   // Always persisted; isHiddenOnDevice() hides it when the IMU probe fails.
   emitHidden(SettingInfo::Enum(StrId::STR_TILT_PAGE_TURN, &CrossPointSettings::tiltPageTurn,
                          {StrId::STR_STATE_OFF, StrId::STR_NORMAL, StrId::STR_INVERTED}, "tiltPageTurn",
                          StrId::STR_CAT_CONTROLS));
-  if (!BoardConfig::hasTouch())
-    emit(SettingInfo::Toggle(StrId::STR_BACK_SHORT_TO_FILE_BROWSER, &CrossPointSettings::backShortToFileBrowser,
-                             "backShortToFileBrowser", StrId::STR_CAT_CONTROLS));
 
   // Persisted here; set from the System -> Plugins popup.
   emit(SettingInfo::Toggle(StrId::STR_PLUGINS, &CrossPointSettings::pluginsEnabled, "pluginsEnabled").withWebHidden());
@@ -412,15 +392,11 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
              [field](const uint8_t index) { home_button::choose(field, index); }, key, StrId::STR_CAT_CONTROLS)
              .withDeviceHidden());
   };
-  if (BoardConfig::hasHomeKey()) {
-    for (unsigned i = 0; i < 3; ++i) {
-      emitKey(home_button::GESTURE_LABELS[i], home_button::FIELDS[i], home_button::KEYS[i]);
-    }
+  for (unsigned i = 0; i < 3; ++i) {
+    emitKey(home_button::GESTURE_LABELS[i], home_button::FIELDS[i], home_button::KEYS[i]);
   }
-  if (BoardConfig::isMetalioEInk4Plus()) {
-    for (unsigned i = 0; i < 3; ++i) {
-      emitKey(shortcut_button::GESTURE_LABELS[i], shortcut_button::FIELDS[i], shortcut_button::KEYS[i]);
-    }
+  for (unsigned i = 0; i < 3; ++i) {
+    emitKey(shortcut_button::GESTURE_LABELS[i], shortcut_button::FIELDS[i], shortcut_button::KEYS[i]);
   }
 }
 

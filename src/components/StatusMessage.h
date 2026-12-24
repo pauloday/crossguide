@@ -15,7 +15,6 @@ class MappedInputManager;
 //   drawMessageScreen(renderer, BaseTheme::EmptyIcon::Lock, tr(STR_ERROR_MSG), tr(...), tr(STR_RETRY),
 //                     hasHeader);
 // and read input with statusConfirmInput() (Confirm / tap on the button = retry, Back = cancel).
-// Other themes ignore the icon and draw the title and line as text.
 using MessageIcon = BaseTheme::EmptyIcon;
 
 // Space for the message: under the header (when `withHeader`), above the button band when `withButton`.

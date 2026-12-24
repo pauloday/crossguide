@@ -50,8 +50,6 @@
 #include "util/ScreenInsets.h"
 
 namespace {
-// Shown for "no UI font chosen" while the bundled Allo font is in use.
-constexpr const char* kBundledUiFontLabel = "Allo";
 constexpr int FOOTER_BAND = 72;  // design px: the Check for updates button with 16 px around it
 constexpr int FOOTER_PAD = 16;
 }  // namespace
@@ -65,7 +63,6 @@ SettingsSection sectionFor(const SettingInfo& setting);
 
 bool showOnDevice(const SettingInfo& setting) {
   if (sectionFor(setting) == SettingsSection::End) return false;
-  if (setting.valuePtr == &CrossPointSettings::fadingFix && !CrossPointSettings::fadingFixSupported()) return false;
   // The reader menu owns the text settings, orientation and tap targets; the
   // control panel owns invert colors. They stay in the shared list so they
   // keep loading, saving and showing on the web settings page.
@@ -165,9 +162,7 @@ bool quickResumeTimeoutAutoEnabled = false;
 
 // Check for updates: the button under the System list where the designed rows are drawn on a touch
 // screen, a list row everywhere else.
-bool updatesAsButton(const MappedInputManager& input) {
-  return !BoardConfig::isPicco() && input.hasTouch() && GUI.hasRowList();
-}
+bool updatesAsButton(const MappedInputManager& input) { return input.hasTouch(); }
 
 // The Language list's second label: the English name, for finding a language whose own name you
 // cannot read. Also the row label of a language whose own name Allo cannot draw. Left in English
@@ -253,11 +248,8 @@ void SettingsActivity::rebuildSettings() {
     for (size_t i = 0; i < all.size(); ++i) {
       if (used[i] || !inSection(all[i])) continue;
       used[i] = true;
-      if (GUI.hasRowList()) {
-        LOG_DBG("SET", "no designed row for setting %s", all[i].key ? all[i].key : "?");
-        continue;
-      }
-      settings.push_back(std::move(all[i]));
+      LOG_DBG("SET", "no designed row for setting %s", all[i].key ? all[i].key : "?");
+      continue;
     }
   };
 
@@ -268,12 +260,11 @@ void SettingsActivity::rebuildSettings() {
       addAction(StrId::STR_KEYBOARD_LAYOUTS, SettingAction::KeyboardLayouts);
       // Clock configuration only exists where the RTC probe found hardware.
       if (halClock.isAvailable()) addAction(StrId::STR_CLOCK, SettingAction::ClockSettings);
-      // The Picco's stock layout has one app slot (partitions_picco.csv), so it cannot update itself.
-      if (!BoardConfig::isPicco()) addAction(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
+      addAction(StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
       takeAny(&CrossPointSettings::pluginsEnabled);
       addAction(StrId::STR_ABOUT, SettingAction::About);
       addAction(StrId::STR_CLEAR_READING_CACHE, SettingAction::ClearCache);
-      if (!BoardConfig::isPicco() && !updatesAsButton(mappedInput)) {
+      if (!updatesAsButton(mappedInput)) {
         addAction(StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
       }
       takeRest();
@@ -305,14 +296,13 @@ void SettingsActivity::rebuildSettings() {
         default: {
           if (autowarmth::available()) addAction(StrId::STR_AUTO_WARMTH, SettingAction::OpenAutoWarmth);
           addAction(StrId::STR_UI_FONT, SettingAction::OpenUiFont);
-          if (UITheme::getInstance().isKaft()) {
-            // Sleep screen choices directly on this screen, with Picture size under them
-            // while one of the two picture choices is active.
-            take(&CrossPointSettings::sleepScreen);
-            if (!settings.empty() && settings.back().valuePtr == &CrossPointSettings::sleepScreen) {
-              settings.back().staticEnumValues = {};
-              settings.back().enumValues = kaftSleepScreenLabels();
-            }
+          // Sleep screen choices directly on this screen, with Picture size under them
+          // while one of the two picture choices is active.
+          take(&CrossPointSettings::sleepScreen);
+          if (!settings.empty() && settings.back().valuePtr == &CrossPointSettings::sleepScreen) {
+            settings.back().staticEnumValues = {};
+            settings.back().enumValues = kaftSleepScreenLabels();
+          }
             if (SETTINGS.sleepScreen != CrossPointSettings::QUICK_RESUME) {
               take(&CrossPointSettings::sleepScreenCoverMode, StrId::STR_PICTURE_SIZE);
               if (!settings.empty() && settings.back().valuePtr == &CrossPointSettings::sleepScreenCoverMode) {
@@ -320,13 +310,6 @@ void SettingsActivity::rebuildSettings() {
               }
             }
             addAction(StrId::STR_SCREEN_OFFSET, SettingAction::OpenScreenOffset);
-          } else {
-            // sleepScreen is a StaticEnum: the span points at a static table and outlives `all`.
-            for (const auto& s : all) {
-              if (s.valuePtr == &CrossPointSettings::sleepScreen) sleepScreenLabels_ = s.enumLabels();
-            }
-            addAction(StrId::STR_SLEEP_SCREEN, SettingAction::OpenSleepScreen);
-          }
           take(&CrossPointSettings::sleepTimeoutMinutes);
           take(&CrossPointSettings::frontlightRestoreOnWake);
           take(&CrossPointSettings::quickResumeSleepScreen);
@@ -353,16 +336,11 @@ void SettingsActivity::rebuildSettings() {
                       [&](const SettingInfo& s) { return inSection(s) && isButtonMappingSetting(s); })) {
         addAction(StrId::STR_BUTTON_MAPPING, SettingAction::ControlsSide);
       }
-      if (UITheme::getInstance().isKaft()) {
-        // Haptic rows directly on this screen, named to stand alone without the
-        // submenu title; intensity only shows while something vibrates.
-        take(&CrossPointSettings::vibration, StrId::STR_HAPTIC_WHEN);
-        take(&CrossPointSettings::vibrateOnType);
-        take(&CrossPointSettings::hapticIntensity);
-      } else if (std::any_of(all.begin(), all.end(),
-                             [&](const SettingInfo& s) { return inSection(s) && isHapticSetting(s); })) {
-        addAction(StrId::STR_VIBRATION, SettingAction::ControlsHaptic);
-      }
+      // Haptic rows directly on this screen, named to stand alone without the
+      // submenu title; intensity only shows while something vibrates.
+      take(&CrossPointSettings::vibration, StrId::STR_HAPTIC_WHEN);
+      take(&CrossPointSettings::vibrateOnType);
+      take(&CrossPointSettings::hapticIntensity);
       skip([](const SettingInfo& s) { return isButtonMappingSetting(s) || isHapticSetting(s); });
       takeRest();
       break;
@@ -474,7 +452,7 @@ void SettingsActivity::drawChrome() {
   shownWarmth_ = warmth;
   char value[8];
   snprintf(value, sizeof(value), "%u%%", warmth);
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   GUI.drawValueHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
                       headerTitle(), value);
 }
@@ -542,7 +520,7 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
     return;
   }
 
-  if (sleepScreenChanged && UITheme::getInstance().isKaft()) {
+  if (sleepScreenChanged) {
     std::vector<StrId> labels;
     int current = 0;
     for (size_t i = 0; i < std::size(kaftSleepScreenChoices); ++i) {
@@ -711,9 +689,9 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
         englishNames.reserve(getLanguageCount());
         order.reserve(getLanguageCount());
         const auto active = static_cast<uint8_t>(I18N.getLanguage());
-        const bool checkFont = UITheme::getInstance().isKaft();
-        const auto supported = [active, checkFont](const uint8_t index) {
-          return !checkFont || index == active || LANGUAGE_NAME_IN_UI_FONT[index];
+
+        const auto supported = [active](const uint8_t index) {
+          return index == active || LANGUAGE_NAME_IN_UI_FONT[index];
         };
         int current = 0;
         for (const uint8_t index : SORTED_LANGUAGE_INDICES) {
@@ -761,20 +739,17 @@ void SettingsActivity::activateSetting(const int selectedSetting) {
         const auto& families = sdFontSystem.registry().getFamilies();
         fontChoices_.clear();
         fontChoices_.reserve(families.size() + 1);
-        // Metalio builds ship Allo: the built-in row is "Allo", a variable font. A card
+        // The built-in row is "Allo", a variable font. A card
         // family of the same name would be a second "Allo", so it is left out.
-        constexpr bool builtinAllo = CrossPointSettings::BUILTIN_FONT_NAME == StrId::STR_ALLO_FONT;
         std::vector<std::string> values;
         std::vector<UIIcon> marks;
-        fontChoices_.emplace_back(builtinAllo                        ? tr(STR_ALLO_FONT)
-                                  : sdFontSystem.usingBundledUiFont() ? kBundledUiFontLabel
-                                                                      : tr(STR_DEFAULT_VALUE));
-        values.emplace_back(builtinAllo ? tr(STR_VARIABLE_FONT) : "");
+        fontChoices_.emplace_back(tr(STR_ALLO_FONT));
+        values.emplace_back(tr(STR_VARIABLE_FONT));
         marks.push_back(UIIcon::None);
         int current = 0;
         for (const auto& fam : families) {
           if (!SdCardFontSystem::supportsUiFont(fam)) continue;
-          if (builtinAllo && strcasecmp(fam.name.c_str(), tr(STR_ALLO_FONT)) == 0) continue;
+          if (strcasecmp(fam.name.c_str(), tr(STR_ALLO_FONT)) == 0) continue;
           if (fam.name == sdFontSystem.activeUiFontName()) current = static_cast<int>(fontChoices_.size());
           fontChoices_.push_back(fam.name);
           values.emplace_back(fam.variable ? tr(STR_VARIABLE_FONT) : "");
@@ -1009,8 +984,7 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) const
     case SettingAction::OpenUiFont: {
       const char* name = sdFontSystem.activeUiFontName();
       if (name[0] != '\0') return name;
-      if (CrossPointSettings::BUILTIN_FONT_NAME == StrId::STR_ALLO_FONT) return tr(STR_ALLO_FONT);
-      return sdFontSystem.usingBundledUiFont() ? kBundledUiFontLabel : tr(STR_DEFAULT_VALUE);
+      return tr(STR_ALLO_FONT);
     }
     case SettingAction::UiFontScale:
       return std::to_string(SETTINGS.uiFontScale) + "%";
@@ -1120,9 +1094,9 @@ std::string SettingsActivity::settingValueText(const SettingInfo& setting) const
 }
 
 void SettingsActivity::buildScreen(UiScreen& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& metrics = UITheme::getMetrics();
   fui::ListProps props;
-  const bool themed = prepareThemedRows(props);
+  prepareThemedRows(props);
 
   // rowItems_ (label/actionValue) was built by rebuildRowItems(); only the
   // live value text needs refreshing here, by assigning into the existing
@@ -1139,22 +1113,6 @@ void SettingsActivity::buildScreen(UiScreen& screen) {
     }
   }
 
-  if (!themed) {
-    // Content below the GUI.drawHeader band, above the button hints.
-    screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
-                                                  static_cast<int16_t>(metrics.buttonHintsHeight), 0});
-    screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
-    props.items = rowItems_.data();
-    props.count = static_cast<uint16_t>(rowItems_.size());
-    props.action = ACTION_ROW;
-    props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
-    props.valueInset = 8;
-    props.labelText = mappedInput.hasTouch() ? screen.theme().bodyText : screen.theme().smallText;
-    props.labelText.maxLines = 2;
-    syncListViewport(screen, props);
-    screen.list(props);
-    return;
-  }
 
   setThemedListMargins(renderer, screen);
 
@@ -1177,16 +1135,7 @@ void SettingsActivity::buildScreen(UiScreen& screen) {
   props.inputMask = fui::InputTouch;  // physical buttons stay in loop()
   // The last row keeps its line, as in the design.
   syncListViewport(screen, props);
-  drawRows(screen, props, themed);
-}
-
-void SettingsActivity::drawFooter() {
-  const int selected = nav.selected;
-  const bool picker =
-      selected >= 0 && selected < static_cast<int>(settings.size()) && !isToggle(settings[selected]);
-  const auto labels =
-      mappedInput.mapLabels(tr(STR_BACK), picker ? tr(STR_SELECT) : tr(STR_TOGGLE), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  drawRows(screen, props);
 }
 
 void SettingsActivity::render(RenderLock&& lock) {

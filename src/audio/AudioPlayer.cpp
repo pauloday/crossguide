@@ -196,16 +196,6 @@ OutputRoute wantedRoute(const bool note) {
 }
 }  // namespace
 
-void Player::prepareOutput() {
-  chooseRouteOnce();
-#ifndef SIMULATOR
-  // 5i: opening an audio app does not start the wired USB host (it takes internal RAM a Wi-Fi session needs, and
-  // USB serial with it, until a restart): the first play does. The earbuds route starts its feeder as before.
-  if (Output::get().route() != OutputRoute::LeAudio) return;
-#endif
-  ensureOutput();  // the earbuds route, or the pretend earphones of the simulator and the host tests
-}
-
 bool Player::ensureOutput(const bool note) {
   chooseRouteOnce();
   if (holding_) return false;
@@ -412,20 +402,6 @@ void Player::noteRecent() {
   if (!holding_) recent::noteFromPlayer();
 }
 
-void Player::markEpisodePlayed(const bool played) {
-  if (source_ != Source::Podcast || !episode_) return;
-  episodePlayed_ = played;
-  if (played) {
-    if (state_ == PlayState::Playing) pause();
-    Engine::get().stop();
-    state_ = PlayState::Stopped;
-    positionMs_ = 0;
-  }
-  podcast::Library::savePosition(episode_->folder, episode_->id, positionMs_, durationMs_, played);
-  noteRecent();
-  bump();
-}
-
 void Player::leWaitMark() {
   OutputStatus os;
   Output::get().status(os);
@@ -433,9 +409,8 @@ void Player::leWaitMark() {
 }
 
 void Player::leWaitArm() {
-  leWaiting_ =
-      Output::get().route() == OutputRoute::LeAudio &&
-      (source_ == Source::Book || source_ == Source::Music || source_ == Source::Podcast);
+  leWaiting_ = Output::get().route() == OutputRoute::LeAudio &&
+               (source_ == Source::Book || source_ == Source::Music || source_ == Source::Podcast);
 }
 
 void Player::startFile(const int file, const uint32_t positionMs, const bool paused) {

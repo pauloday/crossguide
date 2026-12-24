@@ -8,7 +8,8 @@
 // stream runs.
 //
 // One radio, three users: the page turner's Bluetooth (NimBLE, another Bluetooth library altogether), this, and Wi-Fi.
-// They take turns: radioClaimed() keeps the page turner off, and Wi-Fi's start shuts this down first (the esp_wifi_* wraps at the end).
+// They take turns: radioClaimed() keeps the page turner off, and Wi-Fi's start shuts this down first (the esp_wifi_*
+// wraps at the end).
 
 #ifndef SIMULATOR
 
@@ -28,15 +29,15 @@
 #include <cstdio>
 #include <cstring>
 
+#include "BluetoothRadio.h"
+#include "KnownDevices.h"
+#include "Reconnect.h"
 #include "SbcStream.h"
 #include "audio/AudioLog.h"
 #include "audio/AudioOutput.h"
 #include "audio/AudioPlayer.h"
 #include "audio/AudioSettings.h"
 #include "audio/LeAudioLink.h"
-#include "BluetoothRadio.h"
-#include "KnownDevices.h"
-#include "Reconnect.h"
 #include "util/BackgroundService.h"
 
 namespace {
@@ -85,7 +86,7 @@ std::atomic<uint32_t> s_lastSoundMs{0};
 
 portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 LeLinkStatus s_status;                       // under s_mux
-btaudio::known::Row s_rows[btaudio::known::kListMax];        // under s_mux
+btaudio::known::Row s_rows[btaudio::known::kListMax];  // under s_mux
 int s_nrows = 0;                             // under s_mux
 TaskHandle_t s_task = nullptr;
 std::atomic<bool> s_taskMaking{false};
@@ -226,7 +227,8 @@ void load() {  // NVS; the first caller is setup(), before any other task asks (
   btaudio::known::reset(s_store);
   if (p.begin("bt_audio", true)) {
     btaudio::known::Store st;
-    if (p.getBytesLength("known") == sizeof(st) && p.getBytes("known", &st, sizeof(st)) == sizeof(st) && btaudio::known::valid(st))
+    if (p.getBytesLength("known") == sizeof(st) && p.getBytes("known", &st, sizeof(st)) == sizeof(st) &&
+        btaudio::known::valid(st))
       s_store = st;
     p.end();
   }
@@ -283,8 +285,9 @@ void showUnavailable(const char* why, const bool memory) {
   });
 }
 
-// --- Volume ------------------------------------------------------------------------------------------------------------
-// Volume in software, for a device without a volume control of its own: the sound is scaled by (v / 255)^2. 255 is unity.
+// --- Volume
+// ------------------------------------------------------------------------------------------------------------ Volume
+// in software, for a device without a volume control of its own: the sound is scaled by (v / 255)^2. 255 is unity.
 void setSoft(const int vcs) {
   const int32_t v = vcs < 0 ? 0 : vcs > 255 ? 255 : vcs;
   s_gainQ15 = (v * v * 32768 + 32512) / 65025;
