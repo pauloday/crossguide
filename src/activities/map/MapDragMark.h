@@ -8,7 +8,8 @@ class GfxRenderer;
 
 // What a drag of the map shows, as the map itself moves only when the finger lifts: a circle where the finger landed
 // and a line from its edge along the finger's path. On release the line becomes a straight arrow from the circle to
-// the finger. It stays until the moved map replaces it.
+// the finger, with the circle around its end as well. It stays until the moved map replaces it. On the moved map the
+// circle stays around the end for a moment: the place that was in it at the start is there now.
 //
 // The loop task moves the finger, the render task draws. Points are logical pixels.
 class MapDragMark {
@@ -22,6 +23,7 @@ class MapDragMark {
   void cancel();
   bool following() const;  // the finger is down
   bool wanted() const;     // there is a mark to show
+  bool expired() const;    // the circle on the moved map has been there long enough: cancel() follows
 
   // Render task. The framebuffer holds the map, with nothing over it but this mark.
   uint32_t releasedDrag() const;  // the drag that has its arrow, or 0
@@ -31,7 +33,8 @@ class MapDragMark {
   // Before the framebuffer is used for something else. With `restore`, the map is back without the mark; false when it
   // has to be drawn again.
   bool erase(GfxRenderer& renderer, bool restore);
-  // The map has moved for this releasedDrag(), so its arrow is done. A later drag stays.
+  // The map was drawn again. When it moved for this releasedDrag(), its arrow is done and the circle around its end is
+  // next. A later drag stays.
   void finish(uint32_t drag);
 
  private:
@@ -41,12 +44,13 @@ class MapDragMark {
   };
   // About ten times across the screen. After that the line stops, and the arrow is still right.
   static constexpr int MAX_POINTS = 1024;
-  enum class Phase : uint8_t { None, Following, Released };
+  enum class Phase : uint8_t { None, Following, Released, Landed };
 
-  mutable std::mutex mutex_;  // the next five
+  mutable std::mutex mutex_;  // the next six
   Phase phase_ = Phase::None;
   uint32_t drag_ = 0;
   Point end_;
+  uint32_t landedAt_ = 0;
   int count_ = 0;
   std::array<Point, MAX_POINTS> path_{};  // the first point is the middle of the circle
 

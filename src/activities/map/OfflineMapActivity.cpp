@@ -545,6 +545,8 @@ void OfflineMapActivity::loop() {
     return;
   }
 
+  if (engine_->drag.expired()) cancelDrag();
+
   float pinch = 1.0f;
   if (mappedInput.wasPinch(pinch)) {
     cancelDrag();
@@ -1128,7 +1130,7 @@ void OfflineMapActivity::render(RenderLock&&) {
     menu_.finishFrame();
     mapInFrame_ = !menu_.isOpen();
     frameVisit_ = activityManager.visit();
-    // The arrow has done its work. A drag that began while the map was drawn goes on over the new one.
+    // The arrow has done its work, and the circle around its end stays for a moment. A drag that began while the map was drawn goes on over the new one.
     mark.finish(arrow);
     if (mapInFrame_) mark.draw(renderer);
     renderer.displayBuffer();

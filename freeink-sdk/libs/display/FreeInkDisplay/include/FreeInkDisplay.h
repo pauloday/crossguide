@@ -119,7 +119,7 @@ class FreeInkDisplay {
   // the caller may rebuild the image buffer immediately.
   bool displayGray16ImageAsync(const uint8_t* levels, bool turnOffScreen = true, bool fast = false);
   // For typing and presses: changed pixels go straight to black, white or the
-  // gray of a pressed control (ink 3) in a few frames;
+  // gray of a pressed control (ink 7) in a few frames;
   // the next displayGray16Image() draws their real levels. False when the
   // panel cannot do it now; nothing was drawn.
   bool displayGray16Quick(const uint8_t* levels);

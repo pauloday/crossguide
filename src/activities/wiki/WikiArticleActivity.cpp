@@ -168,9 +168,12 @@ void WikiArticleActivity::turn(const int delta) {
 
 void WikiArticleActivity::toggleSaved() {
   if (failed_) return;
-  RenderLock lock(*this);
-  archive_->marks().toggleSaved(here_.article, title_, placed_ ? pages_.position(page_) : here_.position);
-  archive_->saveMarks();
+  {
+    RenderLock lock(*this);
+    archive_->marks().toggleSaved(here_.article, title_, placed_ ? pages_.position(page_) : here_.position);
+    archive_->saveMarks();
+  }
+  // Takes the render lock itself, which cannot be taken twice.
   menu_.setTileOn(bookmarkTile_, archive_->marks().isSaved(title_));
   requestUpdate();
 }

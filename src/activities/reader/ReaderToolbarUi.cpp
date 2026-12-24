@@ -434,7 +434,6 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
     kaftReaderSubHeader(r, header, sheet_.title.c_str(),
                         sheet_.titleValue.empty() ? nullptr : sheet_.titleValue.c_str());
     const ::Rect back = kaftReaderBackRect(r, header);
-    inputfeedback::drawBorder(r, back);
     // Back chevron target: the first Back item (there is one per sub-sheet).
     for (int i = 0; i < sheet_.count; ++i) {
       if (sheet_.items[i].kind == Kind::Back) {

@@ -1,5 +1,6 @@
 #include "MapDragMark.h"
 
+#include <Arduino.h>
 #include <GfxRenderer.h>
 
 #include <algorithm>
@@ -17,6 +18,9 @@ constexpr int EDGE = 2;  // white on both sides, against dark parts of the map
 constexpr int ARROW_LENGTH = 16;
 constexpr int ARROW_HALF_WIDTH = 9;
 
+// Most of a second on the glass: the frame that shows the moved map takes the rest.
+constexpr uint32_t LANDED_MS = 1400;
+
 constexpr int STEP = 3;  // logical px between the points of the path
 
 // Draws in panel pixels, which keeps the line even at every angle.
@@ -33,11 +37,11 @@ class Pen {
         startY_(px(startY)),
         physical_(renderer) {}
 
-  void circle() const {
+  void circle(const int x0, const int y0) const {
     const float inner = radius_ - line_;
     const int reach = static_cast<int>(std::ceil(radius_ + edge_));
-    const int cx = std::lround(startX_);
-    const int cy = std::lround(startY_);
+    const int cx = std::lround(px(x0));
+    const int cy = std::lround(px(y0));
     for (int y = -reach; y <= reach; ++y) {
       for (int x = -reach; x <= reach; ++x) {
         const float d = std::sqrt(static_cast<float>(x * x + y * y));
@@ -170,14 +174,24 @@ uint32_t MapDragMark::releasedDrag() const {
 
 void MapDragMark::finish(const uint32_t drag) {
   const std::lock_guard<std::mutex> lock(mutex_);
-  if (phase_ == Phase::Released && drag_ == drag) phase_ = Phase::None;
+  if (phase_ == Phase::Released && drag_ == drag) {
+    phase_ = Phase::Landed;
+    landedAt_ = millis();
+  } else if (phase_ == Phase::Landed) {
+    phase_ = Phase::None;  // the map changed once more, for another reason
+  }
+}
+
+bool MapDragMark::expired() const {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return phase_ == Phase::Landed && millis() - landedAt_ >= LANDED_MS;
 }
 
 bool MapDragMark::draw(GfxRenderer& renderer) {
   const std::lock_guard<std::mutex> lock(mutex_);
   if (phase_ == Phase::None) return false;
   const bool sameMark = drawn_ && drawnDrag_ == drag_ && drawnPhase_ == phase_;
-  if (sameMark && (phase_ == Phase::Released || drawnCount_ == count_)) return false;
+  if (sameMark && (phase_ != Phase::Following || drawnCount_ == count_)) return false;
   if (!sameMark) {
     // The arrow replaces the line, and a new drag what is left of the last one.
     const bool clean = erase(renderer, true);
@@ -190,7 +204,9 @@ bool MapDragMark::draw(GfxRenderer& renderer) {
   }
 
   const Pen pen(renderer, path_[0].x, path_[0].y);
-  if (drawnCount_ == 0) pen.circle();
+  if (phase_ != Phase::Following) pen.circle(end_.x, end_.y);
+  if (phase_ == Phase::Landed) return true;
+  if (drawnCount_ == 0) pen.circle(path_[0].x, path_[0].y);
   if (phase_ == Phase::Released) {
     pen.arrow(end_.x, end_.y);
     return true;

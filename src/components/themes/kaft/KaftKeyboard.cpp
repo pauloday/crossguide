@@ -306,7 +306,7 @@ void KaftTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) co
   drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2, box.y + (box.height - icon) / 2,
               icon, true);
   HeaderBackTapTarget::set(box.x, box.y, box.width, box.height);
-  inputfeedback::target(renderer, box, /*border=*/true);
+  inputfeedback::target(renderer, box);
 }
 
 // Allo Regular 14 in text/secondary, centred in the band above the keys.

@@ -23,10 +23,12 @@ struct Saved {
   HalMemory::PsramBuffer pixels;
   size_t bytes = 0;
   Rect rect;
-  uint32_t page = 0;  // GfxRenderer::inkResetCount() when it was painted
+  uint32_t page = 0;   // GfxRenderer::inkResetCount() when it was painted
+  uint32_t loans = 0;  // GfxRenderer::frameBufferLoanCount() then
   GfxRenderer::Orientation orientation = GfxRenderer::Portrait;
   bool inverted = false;
 } saved;
+bool borderShown = false;  // under the render lock
 
 constexpr int MAX_TARGETS = 32;
 struct Targets {
@@ -73,15 +75,22 @@ void savePage(const GfxRenderer& renderer, const Rect& rect) {
   saved.bytes = bytes;
   saved.rect = rect;
   saved.page = renderer.inkResetCount();
+  saved.loans = renderer.frameBufferLoanCount();
   saved.orientation = renderer.getOrientation();
   saved.inverted = display.isInverted();
 }
 
+// False once another page was drawn, or the framebuffer lent out.
+bool savedFits(const GfxRenderer& renderer) {
+  return saved.pixels && renderer.hasFrameBuffer() && saved.page == renderer.inkResetCount() &&
+         saved.loans == renderer.frameBufferLoanCount() && saved.orientation == renderer.getOrientation() &&
+         saved.inverted == display.isInverted();
+}
+
 void putBack(const GfxRenderer& renderer) {
+  borderShown = false;
   if (!saved.pixels) return;
-  // Not over a page that was drawn since.
-  if (saved.page == renderer.inkResetCount() && saved.orientation == renderer.getOrientation() &&
-      saved.inverted == display.isInverted()) {
+  if (savedFits(renderer)) {
     const Rect& r = saved.rect;
 #if CROSSPOINT_GRAY_UI
     // Outside a gray frame the copy would drop the gray levels of the whole page.
@@ -95,7 +104,6 @@ void putBack(const GfxRenderer& renderer) {
   saved.pixels.reset();
 }
 
-// A black control turns into a light one with its icon in ink, so that every press looks the same.
 bool isDark(const GfxRenderer& renderer, const Rect& rect) {
   int dark = 0;
   for (const int x : {rect.x + rect.width / 8, rect.x + rect.width * 7 / 8}) {
@@ -104,35 +112,58 @@ bool isDark(const GfxRenderer& renderer, const Rect& rect) {
   return dark >= 3;
 }
 
-// Under the render lock. Saves what the control looks like, then grays it.
+// Of a black control on paper.
+int cornerRadius(const GfxRenderer& renderer, const Rect& rect) {
+  int radius = 0;
+#if CROSSPOINT_GRAY_UI
+  const int most = std::min(rect.width, rect.height) / 2;
+  while (radius < most && renderer.grayAt(rect.x + radius, rect.y) == KaftShade::PAPER) ++radius;
+#endif
+  return radius;
+}
+
+// In the opposite of the control's color. Inside a black control, where the paper around it would swallow a white line.
+void drawContact(const GfxRenderer& renderer, const Rect& rect, const bool dark) {
+  const int line = std::max(1, designToLogical(renderer, 3));
+  const int inset = dark ? line : 0;
+  const Rect r(rect.x + inset, rect.y + inset, rect.width - 2 * inset, rect.height - 2 * inset);
+  if (r.width <= 2 * line || r.height <= 2 * line) return;
+  borderShown = true;
+  if (const int radius = dark ? cornerRadius(renderer, rect) - inset : 0; radius > 0) {
+    renderer.drawRoundedRect(r.x, r.y, r.width, r.height, line, radius, false);
+    return;
+  }
+  renderer.fillRect(r.x, r.y, r.width, line, !dark);
+  renderer.fillRect(r.x, r.y + r.height - line, r.width, line, !dark);
+  renderer.fillRect(r.x, r.y + line, line, r.height - 2 * line, !dark);
+  renderer.fillRect(r.x + r.width - line, r.y + line, line, r.height - 2 * line, !dark);
+}
+
+// Under the render lock. Saves what the control looks like, then grays it: its background turns to the press gray, and
+// its text and icon stay black, or white on a black control.
 void tint(const GfxRenderer& renderer, const Rect& rect) {
   const auto clip = renderer.getClipRect();
   renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
   savePage(renderer, rect);
+  bool dark = false;
 #if CROSSPOINT_GRAY_UI
   if (renderer.isGrayFrame()) {
-    const bool dark = isDark(renderer, rect);
+    dark = isDark(renderer, rect);
     uint8_t lut[16];
     for (int level = 0; level < 16; ++level) {
-      const int shown = dark && level != KaftShade::INTERACTION_BORDER ? 15 - level : level;
-      lut[level] = static_cast<uint8_t>(std::max(shown, KaftShade::INTERACTION_PRESS));
+      // Gray text would vanish into the press gray.
+      const int shown = !dark && level >= KaftShade::SECONDARY ? KaftShade::INK : level;
+      lut[level] = static_cast<uint8_t>(dark ? std::min(shown, KaftShade::INTERACTION_PRESS)
+                                             : std::max(shown, KaftShade::INTERACTION_PRESS));
     }
     renderer.remapGray(rect.x, rect.y, rect.width, rect.height, lut);
-    if (dark) {
-      // The paper around round corners would turn black.
-      for (uint8_t& level : lut) level = KaftShade::INTERACTION_PRESS;
-      lut[KaftShade::INTERACTION_BORDER] = KaftShade::INTERACTION_BORDER;
-      const int side = std::min(rect.width, rect.height) / 4;
-      for (const int x : {rect.x, rect.x + rect.width - side}) {
-        for (const int y : {rect.y, rect.y + rect.height - side}) renderer.remapGray(x, y, side, side, lut);
-      }
-    }
   } else
 #endif
   {
     renderer.fillRectDither(rect.x, rect.y, rect.width, rect.height, Color::LightGray,
                             GfxRenderer::DitherMode::PreserveInk);
   }
+  if (state.fingerOn()) drawContact(renderer, rect, dark);
   state.painted();
   renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
 }
@@ -173,7 +204,9 @@ void settle() { state.finish(state.current()); }
 
 void reset() { state.reset(); }
 
-Pass::Pass(const bool touching) { state.beginPass(touching); }
+Pass::Pass(const bool touching) {
+  if (state.beginPass(touching)) activityManager.pressLifted();
+}
 
 Pass::~Pass() { end(); }
 
@@ -190,6 +223,26 @@ bool framesWait() { return state.framesWait(); }
 void restorePage(const GfxRenderer& renderer) {
   state.drawn();
   putBack(renderer);
+}
+
+void dropBorder(const GfxRenderer& renderer) {
+  if (state.current() == 0 || state.fingerOn()) return;
+  // The action may hold the lock. It is asked again, or draws the control itself.
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !borderShown || state.current() == 0 || shownRenderer != &renderer || !savedFits(renderer)) {
+    return;
+  }
+#if CROSSPOINT_GRAY_UI
+  const bool ownGrayFrame = !renderer.isGrayFrame() && renderer.beginGrayFrame();
+#endif
+  if (savedFits(renderer)) {  // still: a gray frame can start a new page
+    putBack(renderer);
+    tint(renderer, shownRect);
+    renderer.displayBufferQuick();
+  }
+#if CROSSPOINT_GRAY_UI
+  if (ownGrayFrame) renderer.endGrayFrame();
+#endif
 }
 
 void redrawn(const GfxRenderer& renderer, const Rect& rect) {
@@ -229,12 +282,14 @@ void pressTarget(const GfxRenderer& renderer, const MappedInputManager& input) {
   if (!input.wasScreenTouchPressed(x, y)) {
     if (!fingerDown || input.isScreenTouchHeld(x, y)) return;
     fingerDown = false;
+    if (state.contact(false)) activityManager.pressLifted();
     // Lifted somewhere else: nothing was asked for. In a loop that blocks a pass, the gray would stay on.
     if (state.held() || state.current() == 0 || (input.wasScreenTapped(x, y) && contains(shownRect, x, y))) return;
     cancel();
     return;
   }
   fingerDown = true;
+  state.contact(true);
   Rect hit;
   {
     // A frame in progress is about to change the screen: do not wait for it.

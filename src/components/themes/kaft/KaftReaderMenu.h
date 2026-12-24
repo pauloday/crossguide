@@ -90,6 +90,8 @@ Rect kaftReaderCompactPagerRect(const GfxRenderer& r, const Rect& header, const 
 // With `art` and an empty label the 24 px icon is drawn centred instead of text.
 void kaftReaderSegment(const GfxRenderer& r, const Rect& rc, const char* label, bool selected, bool first, bool last,
                        const MaskArt* art = nullptr);
+// Its text or icon alone, for a cell that draws its own background.
+void kaftReaderSegmentLabel(const GfxRenderer& r, const Rect& rc, const char* label, bool selected, const MaskArt* art);
 
 // Centred secondary text (Medium 15) in `rc`.
 void kaftReaderCaption(const GfxRenderer& r, const Rect& rc, const char* text);

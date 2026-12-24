@@ -1,7 +1,7 @@
 # UI feedback: how it works and what is left
 
-The only target is the Metalio E-Ink 4 Plus (ESP32-S31), environment `metalio_eink4_plus`. The code below has not been
-tried on a device yet.
+The only target is the Metalio E-Ink 4 Plus (ESP32-S31), environment `metalio_eink4_plus`. The gray and its
+colors were changed after a device test and have to be looked at again.
 
 ## What is implemented
 
@@ -14,9 +14,11 @@ tried on a device yet.
 
 ### Interaction feedback
 
-- The gray means "the input was received and is being worked on", not "the finger is down". A control turns light gray
-  (level 3) in its exact touch area when the finger lands, in one quick frame, and stays gray until its action is
-  finished. Text and icons stay readable; a black control turns light, with its icon in ink.
+- The gray means "the input was received and is being worked on", not "the finger is down". A control turns half gray
+  (level 7) in its exact touch area when the finger lands, in one quick frame, and stays gray until its action is
+  finished. Text and icons stay black, or white on a black control.
+- While the finger is on the control it also has a border in the opposite color: black on a white control, white inside a
+  black one. The border goes when the finger lifts, the gray when the action is finished (`dropBorder()`).
   `inputfeedback::show()` in `src/components/InputFeedback.cpp` does it.
 - FreeInkUI controls get this from `UiAppHost`. Everything else registers its rect with `inputfeedback::target()` while
   it draws, after drawing the control: the icon strip, header buttons, segments and breadcrumbs, the library, wide list buttons, the keyboard's
@@ -24,14 +26,16 @@ tried on a device yet.
   keep their own faster path. Tracks that follow the finger (scrubbing, sliders, maps) are left out, and so
   is the page beside a menu, where a tap closes the menu (`UiAppHost::quietAction`).
 - The icon strip, the quick settings, the settings screen and the menu tiles are grids from edge to edge: cells
-  (`kaftCell()`) that share thin gray lines (level 8). A cell that is on or selected is black. The first cell of the
+  (`kaftCell()`) that share thin gray lines (level 8). So are the bars of tabs at the bottom of the library, audio, wiki
+  and player screens and in the book details. A cell that is on or selected is black. The first cell of the
   strip holds the wrench and the battery.
-- List rows have no box. Icons alone beside a title keep a thin border. Sheets do not dim the page behind them; a line
+- List rows have no box. Icons alone beside a title keep a thin border, but not the back arrow. Sheets do not dim the page behind them; a line
   along their edge sets them apart.
 - A quick frame could draw only black and white, so a gray press on white paper did not show on the panel.
-  `EpdiyDriver.cpp` now draws the press gray in it as well, with the pushes of the panel's calibration table: four
-  toward black and two back, so that the control does not flash black on the way. Night mode has its own dark gray.
-- A map drag draws a circle where the finger landed and a line from its edge along the finger's path. On release the line becomes a straight arrow from the circle to the finger, which stays until the moved map is drawn. Letting go inside the circle leaves the map where it was. This is `MapDragMark`, separate from the global feedback token.
+  `EpdiyDriver.cpp` now draws the press gray in it as well. The calibration table reaches that gray through black, which
+  showed as a black flash, so the quick frame has its own way: one or two pushes from whatever is on the glass straight
+  toward the gray. Their number (`quickGrayPushes()`) is an estimate that only the device can confirm.
+- A map drag draws a circle where the finger landed and a line from its edge along the finger's path. On release the line becomes a straight arrow from the circle to the finger, with the circle around its end too, which stays until the moved map is drawn. On the moved map the circle stays around the end for a moment, over the place that was grabbed. Letting go inside the circle leaves the map where it was. This is `MapDragMark`, separate from the global feedback token.
 
 ### The rules of a press
 
@@ -45,6 +49,7 @@ tried on a device yet.
   the screen still shows it (`redrawn()`). The render task gives a tap up to 300 ms to finish first, so that a short
   action takes one frame.
 - When the action opens another screen, the gray stays until that screen is drawn.
+- The render lock cannot be taken twice by one task: the device then stops for good. The simulator does not show it.
 - Work that goes on after the pass calls `hold()`, and `complete(token)` when it is finished: the Wi-Fi tile until the
   network is connected or cannot be (at most 20 s), and the podcast and audiobook search.
 - Before a frame is drawn, the pixels under the gray are put back, for screens that redraw only a part.
@@ -63,8 +68,8 @@ tried on a device yet.
 | Check | Result |
 | --- | --- |
 | Firmware build | Passed before the map drag change was merged: app image 6,400,288 of 6,553,600 bytes, RAM 120,576 of 327,680. `Build firmware` on GitHub builds every pull request. |
-| Press rules | 11 host tests, including every sequence of seven input steps: none leaves gray or loses a frame. |
-| Panel driver | The SDK's EPDiy policy test passed, with added cases for the press gray and for a table too slow for it. |
+| Press rules | 14 host tests, including every sequence of seven input steps: none leaves gray or loses a frame. |
+| Panel driver | The SDK's EPDiy policy test passed, with added cases for the press gray from every level. |
 | SDK patch | Applies forward to the pinned sources and in reverse to `freeink-sdk/`. |
 
 The host tests are not part of this repository. They are in the git history, in the commit "refactor: make the

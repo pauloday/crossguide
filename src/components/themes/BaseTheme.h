@@ -510,8 +510,7 @@ class BaseTheme {
     bool search = false;
     bool online = false;  // online catalogs (OPDS)
     bool back = false;
-    bool topDivider = false;  // footer: a divider along its top edge
-    bool tall = false;        // header: a 40 px control (Book details) instead of the 32 px one
+    bool tall = false;  // header: a higher control (Book details)
   };
   struct SegmentedHeaderLayout {
     Rect refresh;

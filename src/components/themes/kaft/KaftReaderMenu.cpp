@@ -461,6 +461,11 @@ void kaftReaderPager(const GfxRenderer& r, const Rect& rc, const char* text, con
 void kaftReaderSegment(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected, const bool first,
                        const bool last, const MaskArt* art) {
   groupPlate(r, rc, first, last, selected);
+  kaftReaderSegmentLabel(r, rc, label, selected, art);
+}
+
+void kaftReaderSegmentLabel(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected,
+                            const MaskArt* art) {
   if (art && (!label || !*label)) {
     icon(r, *art, rc, 0, !selected);  // paper ink on the dark selected plate
     return;

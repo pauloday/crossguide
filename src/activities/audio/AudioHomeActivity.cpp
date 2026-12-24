@@ -364,7 +364,6 @@ void AudioHomeActivity::drawBottomBand(const Rect& area) {
   spec.labels = labels;
   spec.count = TAB_COUNT;
   spec.selected = tab_;
-  spec.topDivider = true;
   GUI.drawSegmentedFooter(renderer, area, spec, footerHits_);
 }
 

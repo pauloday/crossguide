@@ -90,7 +90,8 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
 // (KaftControlCenter.cpp).
 void kaftPlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
 // One cell of a grid that runs to the edges of the screen (KaftControlCenter.cpp): paper, or black when `on`, with the
-// lines it shares with the cells to its right and below. A cell at the right edge has no line there.
+// lines it shares with the cells to its right and below. A cell at the right or bottom edge of the screen has no
+// line there.
 void kaftCell(const GfxRenderer& r, const Rect& rc, bool on);
 // The top row of the screens with the icon strip, in place of the status bar (KaftStatusBar.cpp): a grid with one cell
 // for each place, the first with the battery. On a landscape screen the free cell after it holds the clock and the title.

@@ -20,6 +20,7 @@
 #define LOG_ERR ESP_LOGE
 #endif
 
+#include <cstdlib>
 #include <cstring>
 
 extern "C" {
@@ -269,19 +270,23 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
 // a ghost of what was there. No flat gray of a keyboard screen has this level.
 constexpr uint8_t kQuickWhite = 13;
 constexpr int kQuickPhases = 10;
-// The one gray a quick frame can draw: the shade of a pressed control, light
-// (ink 3) and in night mode dark (ink 12). From white it is drawn as the
-// calibration table draws it, when those pushes fit in the quick frame's
-// phases. The light one takes few black pushes, so it does not pass through
-// black. From black a few pulls are enough (see pullBlackToGray).
-constexpr uint8_t kQuickLight = 12;
-constexpr uint8_t kQuickDark = 3;
-constexpr int kQuickLightPulls = 3;
-constexpr int kQuickDarkPulls = 2;
-bool g_quickLightFits = false;
-bool g_quickDarkFits = false;
-constexpr bool quickFromWhite(const uint8_t glass) { return glass >= kQuickWhite; }
-bool g_quickBuilt = false;  // cleared when the calibration table changes
+// The one gray a quick frame can draw: the middle gray of a pressed control
+// (ink 7), and the same in night mode (ink 8). The calibration table draws it
+// with eight black pushes and two back, which shows the control turning black
+// first. Here a pixel is only ever driven toward the gray, by a push or two.
+// The counts are estimated from the measured ramp (kGrayUiLevels in
+// GfxRenderer.cpp), not measured.
+constexpr uint8_t kQuickGray = 8;
+constexpr uint8_t kQuickGrayInverted = 7;
+constexpr bool isQuickGray(const uint8_t level) { return level == kQuickGray || level == kQuickGrayInverted; }
+// Pushes toward black (positive) or white (negative) from what the glass shows.
+constexpr int quickGrayPushes(const uint8_t glass) {
+  if (glass >= 12) return 2;
+  if (glass > kQuickGray) return 1;
+  if (glass >= kQuickGrayInverted) return 0;
+  return glass >= 5 ? -1 : -2;
+}
+bool g_quickBuilt = false;
 uint8_t g_quickLuts[kQuickPhases][16][4];
 const EpdWaveform* quickWaveform() {
   static const EpdWaveformPhases phases = {
@@ -310,19 +315,12 @@ const EpdWaveform* quickWaveform() {
       for (int f = 0; f < 8 && from != kQuickWhite; ++f) push(f, kQuickWhite, from, kWhitePush);
     }
     for (int f = 0; f < 2; ++f) push(f, 15, 15, kWhitePush);  // white that stays, as MY_SHORT_DU_WHITE_TOP_UP
-    const auto gray = [&push](const uint8_t level, const int pulls) {
-      const uint8_t* path = g_tunedPaths[15 - level];
-      for (int f = 0; f < pulls; ++f) push(f, level, 0, kWhitePush);
-      const int total = path[0] + path[1];
-      if (path[0] == 0 || total > kQuickPhases) return false;
+    for (const uint8_t to : {kQuickGray, kQuickGrayInverted}) {
       for (int from = 0; from < 16; ++from) {
-        if (!quickFromWhite(from) || from == level) continue;
-        for (int f = 0; f < total; ++f) push(f, level, from, f < path[0] ? kBlackPush : kWhitePush);
+        const int pushes = quickGrayPushes(from);
+        for (int f = 0; f < std::abs(pushes); ++f) push(f, to, from, pushes > 0 ? kBlackPush : kWhitePush);
       }
-      return true;
-    };
-    g_quickLightFits = gray(kQuickLight, kQuickLightPulls);
-    g_quickDarkFits = gray(kQuickDark, kQuickDarkPulls);
+    }
   }
   return &waveform;
 }
@@ -331,8 +329,7 @@ const EpdWaveform* quickWaveform() {
 // the one asked for.
 uint8_t quickLevel(const uint8_t glass, const uint8_t want) {
   if (want == glass) return glass;
-  if (want == kQuickLight && (glass == 0 || (g_quickLightFits && quickFromWhite(glass)))) return want;
-  if (want == kQuickDark && (glass == 0 || (g_quickDarkFits && quickFromWhite(glass)))) return want;
+  if (isQuickGray(want)) return want;
   if (want < 8) return 0;
   return glass == 15 || glass == kQuickWhite ? glass : kQuickWhite;
 }
@@ -895,7 +892,6 @@ bool EpdiyDriver::setGray16Levels(EpdBus& bus, const uint8_t (*paths)[3]) {
   if (my_waveform_tuned_set(levels) == 0) return false;
   pullBlackToGray(levels);
   memcpy(g_tunedPaths, paths, sizeof(g_tunedPaths));
-  g_quickBuilt = false;
   g_tuned = true;
   return true;
 #else
@@ -981,7 +977,6 @@ bool EpdiyDriver::displayGray16Quick(EpdBus& bus, const uint8_t* levels, bool in
       g_basePending) {
     return false;
   }
-  quickWaveform();  // which grays it can draw
   if (mapGray16Quick(levels, inverted) == 0) return true;  // already on the glass
   return drawFront(Draw::Quick);
 }

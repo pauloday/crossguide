@@ -126,7 +126,9 @@ void kaftPlate(const GfxRenderer& r, const Rect& rc, const int radius, const boo
 void kaftCell(const GfxRenderer& r, const Rect& rc, const bool on) {
   r.fillRect(rc.x, rc.y, rc.width, rc.height, on);
   const int line = std::max(1, D(r, 1));
-  kaftGrayFill(r, rc.x, rc.y + rc.height - line, rc.width, line, KaftShade::INTERACTION_BORDER);
+  if (rc.y + rc.height < r.getScreenHeight()) {
+    kaftGrayFill(r, rc.x, rc.y + rc.height - line, rc.width, line, KaftShade::INTERACTION_BORDER);
+  }
   if (rc.x + rc.width >= r.getScreenWidth()) return;
   kaftGrayFill(r, rc.x + rc.width - line, rc.y, line, rc.height, KaftShade::INTERACTION_BORDER);
 }

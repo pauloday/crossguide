@@ -107,7 +107,7 @@ reason next to the code.
   changes in it. The same changes are in `patches/freeink-sdk.patch`; write it
   again after changing SDK code (`docs/submodules.md`).
 - Press feedback: `src/components/InputFeedback.h` paints a tapped control gray
-  until its action is finished. Controls outside FreeInkUI register their rect with
+  until its action is finished, with a border while the finger is down. Controls outside FreeInkUI register their rect with
   `inputfeedback::target` when they are drawn; see `docs/ui-feedback.md`.
 - Version: `[project] version` in `platformio.ini`.
 
