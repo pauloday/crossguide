@@ -514,9 +514,13 @@ class Theme {
 void themePlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
 // The same at a panel gray level.
 void plateLevel(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, int level);
-// One cell of a grid that runs to the edges of the screen (ControlCenter.cpp): paper, or a light gray when `on`.
+// One cell of a grid that runs to the edges of the screen (ControlCenter.cpp): paper, with a gray outline when `on`.
 // There are no lines between the cells.
 void themeCell(const GfxRenderer& r, const Rect& rc, bool on);
+// The outline of a selected button along the inside of `rc`, on paper. The second is the paper alone, over a plate that
+// is already gray.
+void themeSelection(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right);
+void themeSelectionInside(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right);
 // The top row of the screens with the icon strip, in place of the status bar (StatusBar.cpp): a grid with one cell
 // for each place, the first with the battery. On a landscape screen the free cell after it holds the clock and the
 // title.

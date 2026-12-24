@@ -69,6 +69,7 @@
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
 #include "TapTargetsActivity.h"
+#include "XRayActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
@@ -88,6 +89,7 @@ constexpr int PAGE_TURN_RATES[] = {1, 1, 3, 6, 12};
 using MenuAction = EpubReaderMenuActivity::MenuAction;
 // Beside the menu's actions, for repeat(): the definition of a word chosen on the page.
 constexpr int STEP_LOOKUP = 1000;
+constexpr int STEP_XRAY = 1001;  // the same for the X-Ray
 constexpr float bookmarkProgressEpsilon = 0.0001f;
 constexpr int CLIP_SELECTION_PAGE_WINDOW = 3;
 
@@ -320,6 +322,8 @@ bool EpubReaderActivity::loadBook() {
   spineEndsLoaded = false;
   chapterMarksLoaded = false;
   vocabularyMetadata.reset();
+  xrayFile.reset();
+  xrayPath = xray::XRayFile::find(epub->getPath());
   bookFontSystem.open(epub, renderer);
 
   ImageBlock::clearRenderFailures();
@@ -639,7 +643,7 @@ void EpubReaderActivity::idlePrewarmTick() {
 }
 
 void EpubReaderActivity::openDictionaryWordSelect() {
-  if (SETTINGS.dictionaryName[0] == '\0') {
+  if (SETTINGS.dictionaryName[0] == '\0' && xrayPath.empty()) {
     pendingLookupSelection = {};
     showDictionaryMessage = true;
     dictionaryMessageTime = millis();
@@ -707,6 +711,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
                                                            marginTop, initialX, initialY, mode);
   if (activity && restoreSelection.valid) activity->setInitialSelection(restoreSelection);
+  if (activity && !xrayPath.empty()) activity->allowNameLookup();
   // Themed selection: the page's corner and note show when the toolbar moves to the top.
   if (activity) activity->setStatusBar([this] { renderStatusBar(); });
   if (!activity) {
@@ -740,6 +745,12 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       return;
     }
     if (clipping.action == ClippingResult::Action::Lookup) {
+      if (openXRayFor(clipping.text)) return;
+      std::string dictionaryPath;
+      if (!xrayPath.empty() && !DictionaryRegistry::resolveBasePath(SETTINGS.dictionaryName, dictionaryPath)) {
+        if (!showClippingMessage) showNote(StrId::STR_XRAY_NOT_FOUND);  // or the file could not be read
+        return;
+      }
       auto page = section ? section->loadPage(section->currentPage) : nullptr;
       if (!page) {
         LOG_ERR("CLIP", "Failed to load lookup page");
@@ -846,6 +857,104 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
     navigateToHref(footnoteResult.href, true);
     requestUpdate();
   });
+}
+
+void EpubReaderActivity::showNote(const StrId message) {
+  clippingMessage = message;
+  showClippingMessage = true;
+  clippingMessageTime = millis();
+  requestUpdate();
+}
+
+bool EpubReaderActivity::loadXRay() {
+  if (xrayFile) return true;
+  if (xrayPath.empty()) return false;
+  auto file = std::make_shared<xray::XRayFile>();
+  std::vector<std::string> titles;
+  const auto chapterByTitle = [&](const std::string_view title) {
+    if (titles.empty()) {
+      const int count = epub->getTocItemsCount();
+      titles.reserve(count);
+      for (int i = 0; i < count; ++i) titles.push_back(epub->getTocItem(i).title);
+    }
+    const auto found = std::find(titles.begin(), titles.end(), title);
+    return found == titles.end() ? 0 : static_cast<int>(found - titles.begin()) + 1;
+  };
+  bool loaded;
+  {
+    RenderLock lock;  // the render task reads the contents too
+    loaded = file->load(xrayPath, chapterByTitle);
+  }
+  if (!loaded) {
+    showNote(StrId::STR_XRAY_DAMAGED);
+    return false;
+  }
+  xrayFile = std::move(file);
+  return true;
+}
+
+// How far into its contents entry the page is. An entry can cover several files of the book, or start inside one.
+xray::Position EpubReaderActivity::xrayPosition() const {
+  RenderLock lock;
+  const int toc = currentTocIndex();
+  xray::Position at;
+  at.chapter = toc + 1;
+  if (toc >= epub->getTocItemsCount()) return at;
+  const ChapterPosition page = chapterPosition();
+  const float pages = static_cast<float>(std::max(1, page.totalPages));
+  const auto startOf = [&](int index) {
+    auto entry = BookMetadataCache::TocEntry();
+    while (entry.spineIndex < 0) {  // headings without a place of their own
+      if (index >= epub->getTocItemsCount()) return 1.0f;
+      entry = epub->getTocItem(index++);
+    }
+    float within = 0.0f;
+    if (section && entry.spineIndex == currentSpineIndex && !entry.anchor.empty()) {
+      if (const auto anchor = section->getPageForAnchor(entry.anchor)) within = static_cast<float>(*anchor) / pages;
+    }
+    return epub->calculateProgress(entry.spineIndex, within);
+  };
+  const float start = startOf(toc);
+  const float here = epub->calculateProgress(currentSpineIndex, static_cast<float>(page.pageIndex) / pages);
+  const float next = epub->calculateProgress(currentSpineIndex, static_cast<float>(page.pageIndex + 1) / pages);
+  const float last = startOf(toc + 1) - (next - here);  // where its last page starts
+  constexpr float SAME = 1e-5f;
+  if (last > start + SAME) {
+    at.progress = std::clamp((here - start) / (last - start), 0.0f, 1.0f);
+  } else {
+    // One page long; or its end is unknown, and then it counts as not read yet.
+    at.progress = last > start - SAME ? 1.0f : 0.0f;
+  }
+  return at;
+}
+
+void EpubReaderActivity::openXRay() {
+  if (!loadXRay()) return;
+  const auto at = xrayPosition();
+  auto list =
+      makeUniqueNoThrow<XRayActivity>(renderer, mappedInput, tr(STR_XRAY), xrayFile, at, xrayFile->book.visible(at));
+  if (!list) {
+    LOG_ERR("XRAY", "OOM: list");
+    return;
+  }
+  startActivityForResult(std::move(list), [this](const ActivityResult&) { openReaderMenu(Overlay::Navigation); });
+}
+
+bool EpubReaderActivity::openXRayFor(const std::string& text) {
+  if (!loadXRay()) return false;
+  const auto at = xrayPosition();
+  auto found = xrayFile->book.find(text, at);
+  if (found.empty()) return false;
+  std::unique_ptr<Activity> page;
+  if (found.size() == 1) {
+    page = XRayActivity::entryPage(renderer, mappedInput, xrayFile->book, found.front(), at);
+  } else {
+    page = makeUniqueNoThrow<XRayActivity>(renderer, mappedInput, text, xrayFile, at, std::move(found));
+  }
+  if (!page) return false;
+  noteStep({screenstate::Step::Kind::Action, STEP_XRAY, text});
+  startActivityForResult(std::move(page), [this](const ActivityResult&) { requestUpdate(); });
+  return true;
 }
 
 void EpubReaderActivity::openClippings() {
@@ -1522,6 +1631,10 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     }
     case EpubReaderMenuActivity::MenuAction::TOGGLE_BOOKMARK: {
       addBookmark();
+      break;
+    }
+    case EpubReaderMenuActivity::MenuAction::XRAY: {
+      openXRay();
       break;
     }
     case EpubReaderMenuActivity::MenuAction::TAP_TARGETS: {
@@ -2815,6 +2928,7 @@ enum MenuId : int {
   ID_PERCENT_CONFIRM,
   ID_BOOKMARKS,
   ID_CLIPPINGS,
+  ID_XRAY,
   ID_SYNC,
   ID_FONT,
   ID_SIZE,
@@ -3548,6 +3662,7 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
         row(Kind::Row, ID_BOOKMARKS, StrId::STR_BOOKMARKS, std::to_string(cachedBookmarks.size()));
       if (CLIPPINGS.hasClippings())
         row(Kind::Row, ID_CLIPPINGS, StrId::STR_CLIPPINGS, std::to_string(CLIPPINGS.clippingCount()));
+      if (!xrayPath.empty()) row(Kind::Row, ID_XRAY, StrId::STR_XRAY);
       if (syncAvailable()) {
         auto& b = sheet.add(Kind::Button, ID_SYNC);
         b.label = I18N.get(syncStartedFromMenu ? StrId::STR_SYNCING_PROGRESS : StrId::STR_SYNC_PROGRESS);
@@ -4356,6 +4471,9 @@ void EpubReaderActivity::activateMenuId(const int id) {
     case ID_CLIPPINGS:
       runMenuLeaf(MA::VIEW_CLIPPINGS);
       return;
+    case ID_XRAY:
+      runMenuLeaf(MA::XRAY);
+      return;
     case ID_SYNC:
       // The button says "Syncing progress…" while the sync runs over the open menu.
       syncStartedFromMenu = true;
@@ -4817,6 +4935,7 @@ bool EpubReaderActivity::repeat(const screenstate::Step& step, const std::string
     return true;
   }
   if (step.kind != Kind::Action) return false;
+  if (step.index == STEP_XRAY) return openXRayFor(step.what);
   if (step.index == STEP_LOOKUP) {
     reopenLookup(step.what);
     return true;
@@ -4832,6 +4951,7 @@ bool EpubReaderActivity::repeat(const screenstate::Step& step, const std::string
     case MenuAction::BOOKMARKS:
     case MenuAction::SAVE_CLIPPING:
     case MenuAction::VIEW_CLIPPINGS:
+    case MenuAction::XRAY:
     case MenuAction::DISPLAY_QR:
     case MenuAction::DICTIONARY:
     case MenuAction::TAP_TARGETS:

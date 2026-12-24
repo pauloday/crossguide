@@ -36,14 +36,11 @@ void iconLevel(const GfxRenderer& r, const MaskArt& art, const Rect& rc, const i
                true, level);
 }
 
-void textAt(const GfxRenderer& r, const int x, const Rect& rc, const char* text, const bool ink) {
-  r.drawText(FONT, x, rc.y + (rc.height - r.getLineHeight(FONT)) / 2, text, ink, BOLD);
+void textAt(const GfxRenderer& r, const int x, const Rect& rc, const char* text) {
+  r.drawText(FONT, x, rc.y + (rc.height - r.getLineHeight(FONT)) / 2, text, true, BOLD);
 }
 
-// Disabled warmth row (auto warmth on). Figma 269:61240: the track fill is fill/track (#acaaa7,
-// level 5), the minus and plus icon/tertiary, label and value text/primary.
-constexpr int DISABLED_FILL_LEVEL = 5;
-constexpr int DISABLED_ICON_LEVEL = Shade::TERTIARY;  // icon/tertiary
+constexpr int DISABLED_ICON_LEVEL = Shade::TERTIARY;  // the warmth row while auto warmth is on
 
 // A flat gray block: black, then tinted (the plate way); a dither where there are no grays.
 void grayBlock(const GfxRenderer& r, const int x, const int y, const int w, const int h, const int level) {
@@ -56,33 +53,14 @@ void grayBlock(const GfxRenderer& r, const int x, const int y, const int w, cons
   r.fillRectDither(x, y, w, h, Color::LightGray);
 }
 
-// Label and value in a track: ink on the gray, paper over the black fill.
-void trackText(const GfxRenderer& r, const Rect& tr, const char* label, const int percent) {
+// A light slider: the gray of a selected button up to the value, the label and value in ink over it.
+void lightTrack(const GfxRenderer& r, const Rect& tr, const char* label, const int percent) {
   char value[8];
   snprintf(value, sizeof(value), "%d%%", percent);
   const int pad = D(r, 12);
-  const int valueX = tr.x + tr.width - pad - r.getTextWidth(FONT, value, BOLD);
-  const int fill = tr.width * std::clamp(percent, 0, 100) / 100;
-  const auto clip = r.getClipRect();
-  r.setClipRect(tr.x + fill, tr.y, tr.width - fill, tr.height);
-  textAt(r, tr.x + pad, tr, label, true);
-  textAt(r, valueX, tr, value, true);
-  r.setClipRect(tr.x, tr.y, fill, tr.height);
-  textAt(r, tr.x + pad, tr, label, false);
-  textAt(r, valueX, tr, value, false);
-  r.setClipRect(clip[0], clip[1], clip[2], clip[3]);
-}
-
-// The same, disabled: the fill in fill/track gray, label and value in text/primary on both sides of it.
-void disabledTrack(const GfxRenderer& r, const Rect& tr, const char* label, const int percent) {
-  char value[8];
-  snprintf(value, sizeof(value), "%d%%", percent);
-  const int pad = D(r, 12);
-  const int valueX = tr.x + tr.width - pad - r.getTextWidth(FONT, value, BOLD);
-  const int fill = tr.width * std::clamp(percent, 0, 100) / 100;
-  grayBlock(r, tr.x, tr.y, fill, tr.height, DISABLED_FILL_LEVEL);
-  textAt(r, tr.x + pad, tr, label, true);
-  textAt(r, valueX, tr, value, true);
+  grayBlock(r, tr.x, tr.y, tr.width * std::clamp(percent, 0, 100) / 100, tr.height, Shade::SELECTED);
+  textAt(r, tr.x + pad, tr, label);
+  textAt(r, tr.x + tr.width - pad - r.getTextWidth(FONT, value, BOLD), tr, value);
 }
 }  // namespace
 
@@ -117,7 +95,27 @@ void themePlate(const GfxRenderer& r, const Rect& rc, const int radius, const bo
 }
 
 void themeCell(const GfxRenderer& r, const Rect& rc, const bool on) {
-  plateLevel(r, rc, 0, false, false, on ? Shade::SELECTED : Shade::PAPER);
+  if (on) {
+    themeSelection(r, rc, 0, false, false);
+  } else {
+    plateLevel(r, rc, 0, false, false, Shade::PAPER);
+  }
+}
+
+void themeSelection(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right) {
+  plateLevel(r, rc, radius, left, right, Shade::SELECTED);
+  themeSelectionInside(r, rc, radius, left, right);
+}
+
+void themeSelectionInside(const GfxRenderer& r, const Rect& rc, const int radius, const bool left, const bool right) {
+  const int line = std::max(1, D(r, 3));
+  const Rect in(rc.x + line, rc.y + line, rc.width - 2 * line, rc.height - 2 * line);
+  if (in.width <= 0 || in.height <= 0) return;
+  if ((left || right) && radius > line) {
+    r.fillRoundedRect(in.x, in.y, in.width, in.height, radius - line, left, right, left, right, Color::White);
+  } else {
+    r.fillRect(in.x, in.y, in.width, in.height, false);
+  }
 }
 
 void Theme::layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
@@ -176,14 +174,15 @@ void Theme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& sp
     const int inset = D(renderer, 6);
     const Rect tr{layout.track[i].x, layout.track[i].y + inset, layout.track[i].width, layout.track[i].height - 2 * inset};
     const bool locked = i == 1 && state.autoWarmth;
+    lightTrack(renderer, tr,
+               i == 0   ? tr(STR_BRIGHTNESS)
+               : locked ? tr(STR_AUTO_WARMTH)
+                        : tr(STR_WARMTH),
+               state.percent[i]);
     if (locked) {
-      disabledTrack(renderer, tr, tr(STR_AUTO_WARMTH), state.percent[i]);
       iconLevel(renderer, icon_cc_minus, layout.minus[i], DISABLED_ICON_LEVEL);
       iconLevel(renderer, icon_cc_plus, layout.plus[i], DISABLED_ICON_LEVEL);
     } else {
-      const int fill = tr.width * std::clamp(state.percent[i], 0, 100) / 100;
-      if (fill > 0) renderer.fillRect(tr.x, tr.y, fill, tr.height, true);
-      trackText(renderer, tr, i == 0 ? tr(STR_BRIGHTNESS) : tr(STR_WARMTH), state.percent[i]);
       icon(renderer, icon_cc_minus, layout.minus[i]);
       icon(renderer, icon_cc_plus, layout.plus[i]);
     }

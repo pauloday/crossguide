@@ -169,7 +169,7 @@ void Theme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* title, 
 
 namespace {
 // One row of a grid that fills `band` from edge to edge, a cell for each label, the selected one
-// gray, a ring in the one with the button cursor.
+// outlined in gray, a ring in the one with the button cursor.
 void drawSegments(const GfxRenderer& r, const Rect& band, const Theme::SegmentedHeaderSpec& spec,
                   Theme::SegmentedHeaderLayout& layout) {
   const int count = std::min(spec.count, Theme::SEGMENTED_HEADER_MAX);

@@ -74,8 +74,8 @@ ClipSelectionActivity::ClipSelectionActivity(GfxRenderer& renderer, MappedInputM
 void ClipSelectionActivity::onEnter() {
   Activity::onEnter();
   std::string dictionaryPath;
-  lookupAvailable =
-      mode == Mode::DefinitionLookup || DictionaryRegistry::resolveBasePath(SETTINGS.dictionaryName, dictionaryPath);
+  lookupAvailable = nameLookup || mode == Mode::DefinitionLookup ||
+                    DictionaryRegistry::resolveBasePath(SETTINGS.dictionaryName, dictionaryPath);
   fontId = SETTINGS.getReaderFontId();
   lineHeight = renderer.getLineHeight(fontId);
   const bool extracted = extractWords();
@@ -732,8 +732,8 @@ bool ClipSelectionActivity::toolbarContains(const int x, const int y) const {
 }
 
 bool ClipSelectionActivity::toolEnabled(const int index) const {
-  // Look up needs a dictionary and one word; a definition only looks words up.
-  if (index == 0) return lookupAvailable && rangeStart >= 0 && rangeStart == selected;
+  // Look up needs a dictionary and one word, or the book's X-Ray; a definition only looks words up.
+  if (index == 0) return lookupAvailable && rangeStart >= 0 && (nameLookup || rangeStart == selected);
   return mode != Mode::DefinitionLookup;
 }
 

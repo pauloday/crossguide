@@ -77,6 +77,7 @@ Updates are disabled by default. Set `release_url` only when a compatible releas
 - `freeink-sdk/`: submodule with the FreeInk SDK, which holds EPDiy and Lucide as submodules
 - `assets/`, `data/`: icons, screen art, and map style inputs
 - `scripts/`: generators and reproducible dependency patches
+- `setup/`: scripts that make files for the card, run on a computer
 - `patches/`: SDK source patches applied during the build
 - `docs/`: usage, data formats, hardware, and submodules
 

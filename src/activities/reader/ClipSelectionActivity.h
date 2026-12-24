@@ -39,6 +39,8 @@ class ClipSelectionActivity final : public Activity {
 
   // Restore a previous selection (page offsets relative to the first page) on enter.
   void setInitialSelection(const Selection& selection) { initialSelection = selection; }
+  // The book has an X-Ray: Look up works without a dictionary, and on names of several words.
+  void allowNameLookup() { nameLookup = true; }
 
   void onEnter() override;
   void loop() override;
@@ -118,6 +120,7 @@ class ClipSelectionActivity final : public Activity {
   const int initialY;
   const Mode mode;
   bool lookupAvailable = false;
+  bool nameLookup = false;
   std::function<void()> drawStatusBar;
   std::string header;
   OptionPopup actionPopup;

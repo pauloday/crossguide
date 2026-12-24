@@ -1,7 +1,7 @@
 // Option picker, from the Figma "Settings - option picker" frame: a
 // bottom sheet on paper with a title block, a description and a stack of
-// light pills. The current value is the dark pill; the button cursor is an
-// outline around a pill. Sizes are design pixels (designToLogical).
+// options. The current value has a gray outline; the button cursor is a
+// ring around an option. Sizes are design pixels (designToLogical).
 #include <BoardConfig.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
@@ -150,7 +150,7 @@ void Theme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec
     const Rect& rc = layout.option[row];
     const bool current = index == spec.current;
     if (current) {
-      plateLevel(renderer, rc, radius, true, true, Shade::SELECTED);
+      themeSelection(renderer, rc, radius, true, true);
     } else if (spec.current < 0) {  // actions, not a choice
       themePlate(renderer, rc, radius, true, true, false);
     }
@@ -170,7 +170,7 @@ void Theme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec
           renderer.truncatedText(PILL_FONT, spec.options[index].c_str(), labelWidth, EpdFontFamily::BOLD);
       centered(renderer, PILL_FONT, rc.x, rc.width, textY, label, true, EpdFontFamily::BOLD);
     }
-    // The cursor rings the pill from outside, so it also shows on a gray one.
+    // The cursor rings the pill from outside, so it also shows on the current one.
     if (index == spec.cursor) {
       renderer.drawRoundedRect(rc.x - ring, rc.y - ring, rc.width + 2 * ring, rc.height + 2 * ring, 2, radius + ring,
                                true);

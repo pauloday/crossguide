@@ -19,7 +19,7 @@ void readerPaper(const GfxRenderer& r, const Rect& rc);
 // Tile: 24 px icon, label (Medium 14).
 // `enabled` false draws the icon and label in the tertiary gray (a tile that does nothing now).
 void readerTile(const GfxRenderer& r, const Rect& rc, const MaskArt* icon, const char* label, bool enabled = true);
-// The same content in a cell of a grid (themeCell). `on` is a switch that is on: a light gray.
+// The same content in a cell of a grid (themeCell). `on` is a switch that is on: a gray outline.
 void menuCell(const GfxRenderer& r, const Rect& rc, const MaskArt* icon, const char* label, bool on = false);
 
 // Sub-sheet header: back chevron button on the left, title (SemiBold 18), divider.
@@ -30,8 +30,8 @@ Rect readerBackRect(const GfxRenderer& r, const Rect& header);
 void readerSubHeader(const GfxRenderer& r, const Rect& rc, const char* title, const char* value = nullptr);
 
 // Slider row for Go to %: [-] [track] [+], 32 px padding, 40 px controls, divider below if asked.
-// The track fills from the left (permille 0..1000) with a dark fill; static min and max
-// labels sit in it. [-] [track] [+] are clipped to an 8 px outer radius, 2 px between parts.
+// The track fills from the left (permille 0..1000) with the gray of the light sliders; static min and max
+// labels sit in it.
 int readerSliderHeight(const GfxRenderer& r);
 void readerSliderRects(const GfxRenderer& r, const Rect& rc, Rect& minus, Rect& track, Rect& plus);
 void readerSlider(const GfxRenderer& r, const Rect& rc, const char* minLabel, const char* maxLabel, int permille,

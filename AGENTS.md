@@ -1,7 +1,8 @@
 # Crossguide agent guide
 
 Crossguide is firmware for the Metalio E-Ink 4 Plus (ESP32-S31), started as a fork of CrossPoint Reader. The
-repository holds only what the firmware build needs, for this one device. Keep it that way.
+repository holds only what the firmware build needs, for this one device, and in `setup/` the scripts that make files for
+the card. Keep it that way.
 
 Read [.agents/rules/crossguide.md](.agents/rules/crossguide.md) before any work. It
 covers the design philosophy, hardware limits, the code map and how to verify. In short:
