@@ -186,7 +186,7 @@ constexpr int FILTER_GAP = 8;   // title row to filter row
 constexpr int FILTER_CELLS = 41;  // the grid at the header's bottom edge
 
 // One row of a grid that fills `band` from edge to edge, a cell for each label, the selected one
-// gray, a ring in the one with the button cursor.
+// outlined in gray, a ring in the one with the button cursor.
 void drawSegments(const GfxRenderer& r, const Rect& band, const BaseTheme::SegmentedHeaderSpec& spec,
                   BaseTheme::SegmentedHeaderLayout& layout) {
   const int count = std::min(spec.count, BaseTheme::SEGMENTED_HEADER_MAX);

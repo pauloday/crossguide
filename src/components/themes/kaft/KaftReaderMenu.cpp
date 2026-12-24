@@ -460,7 +460,10 @@ void kaftReaderPager(const GfxRenderer& r, const Rect& rc, const char* text, con
 
 void kaftReaderSegment(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected, const bool first,
                        const bool last, const MaskArt* art) {
-  if (selected) groupPlate(r, rc, first, last, KaftShade::SELECTED);
+  if (selected) {
+    groupPlate(r, rc, first, last, KaftShade::SELECTED);
+    kaftSelectionInside(r, rc, kaftReaderPx(r, PLATE_RADIUS), first, last);
+  }
   kaftReaderSegmentLabel(r, rc, label, art);
 }
 
