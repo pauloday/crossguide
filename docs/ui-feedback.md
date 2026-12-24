@@ -40,8 +40,8 @@ colors were changed after a device test and have to be looked at again.
   two and every other icon, minus, plus and toggle one. A landscape screen has 12, four of them for the title.
 - The menu over a book, map or wiki article has from top to bottom: the icon strip, the light sliders, the page, its
   tiles, and title and progress. The Wi-Fi and invert tiles are on the main settings screen. The text settings sheets,
-  which need the page above them, have no strip. A sleeping reader that keeps the page has its title and "Off" at the
-  bottom in the same way.
+  which need the page above them, have no strip. A sleeping reader that keeps the page has its title and "Off" in
+  the same place, white on black.
 - List rows have no box. Icons alone have no border. Sheets do not dim the page behind them; a line
   along their edge sets them apart.
 - A quick frame could draw only black and white, so a gray press on white paper did not show on the panel.

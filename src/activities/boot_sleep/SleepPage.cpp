@@ -86,11 +86,10 @@ void inFrame(GfxRenderer& r, Draw&& draw) {
 
 void drawState(GfxRenderer& r, const Layout& l, const State state) {
   const int x = l.stateLeft - designToLogical(r, 2);
-  const int top = l.top + std::max(1, designToLogical(r, 1));  // the line stays
-  r.fillRect(x, top, r.getScreenWidth() - x, r.getScreenHeight() - top, false);
+  r.fillRect(x, l.top, r.getScreenWidth() - x, r.getScreenHeight() - l.top, true);
   const char* text = word(state);
   const int width = r.getTextWidth(FONT, text, BOLD);
-  r.drawText(FONT, l.right - width, l.textY, text, true, BOLD);
+  r.drawText(FONT, l.right - width, l.textY, text, false, BOLD);
 }
 
 }  // namespace
@@ -104,12 +103,12 @@ bool wanted(const bool fromTimeout) {
 void show(GfxRenderer& r, const std::string& title, const State state) {
   const Layout l = layoutOf(r);
   inFrame(r, [&] {
-    r.fillRect(0, l.top, r.getScreenWidth(), r.getScreenHeight() - l.top, false);
-    kaftGrayFill(r, 0, l.top, r.getScreenWidth(), std::max(1, designToLogical(r, 1)), KaftShade::INTERACTION_BORDER);
+    // White on black, so that it is not taken for a part of the screen under it.
+    r.fillRect(0, l.top, r.getScreenWidth(), r.getScreenHeight() - l.top, true);
     if (!title.empty()) {
       const std::string shown =
           r.truncatedText(FONT, title.c_str(), l.stateLeft - designToLogical(r, GAP) - l.left, BOLD);
-      r.drawText(FONT, l.left, l.textY, shown.c_str(), true, BOLD);
+      r.drawText(FONT, l.left, l.textY, shown.c_str(), false, BOLD);
     }
     drawState(r, l, state);
     r.displayBuffer(HalDisplay::FAST_REFRESH);
