@@ -3222,6 +3222,42 @@ bool GfxRenderer::displayBufferQuick() const {
   return false;
 }
 
+bool GfxRenderer::displayPress(int x, int y, int width, int height) const {
+#if defined(SIMULATOR)
+  (void)x;
+  (void)y;
+  (void)width;
+  (void)height;
+  displayBuffer();
+  return true;
+#elif CROSSPOINT_GRAY_UI
+  if (uiScaleActive_) {
+    const PhysicalScope off(*this);
+    spRect(x, y, width, height);
+    return displayPress(x, y, width, height);
+  }
+  if (displayHeld_ || !grayFrameActive_ || promotedRefreshPending_ || !display.supportsGray16Image()) return false;
+  const auto mem = screenRectToAlignedMemRect(orientation, x, y, width, height, panelWidth, panelHeight);
+  if (!mem.valid) return false;
+  composeGrayImageRows(mem.y, mem.y + mem.h);
+  return display.displayGray16Press(grayImage_, mem.x, mem.y, mem.w, mem.h);
+#else
+  (void)x;
+  (void)y;
+  (void)width;
+  (void)height;
+  return false;
+#endif
+}
+
+bool GfxRenderer::storedGrays() const {
+#if CROSSPOINT_GRAY_UI
+  return grayInkStored_;
+#else
+  return false;
+#endif
+}
+
 void GfxRenderer::powerUpSoon() const {
 #ifndef SIMULATOR
   display.powerUpSoon();

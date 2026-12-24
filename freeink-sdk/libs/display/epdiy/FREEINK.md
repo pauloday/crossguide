@@ -29,7 +29,8 @@ stays LGPL-3.0, as does this fork (`LICENSE`).
   starts a frame partway down the gate register: STV reset as usual, fast 2us
   CKV skip pulses up to the window, then the normal CKV/LCD start. CrossPoint's
   keyboard key-flash clears use it at about 104ms per pass against 175ms for a
-  full-panel DU pass.
+  full-panel DU pass. `epd_hl_update_rows()` drives every pixel of some rows,
+  with `epd_set_min_phase_us()` keeping the phase time of a whole frame.
 - `src/displays.c`: only the `E0470A14_AF` panel, so the built-in waveform
   tables are not linked.
 - `src/waveforms/my_*`: the vendor's E0470A14-AF waveforms. `my_gray8_*.h` are

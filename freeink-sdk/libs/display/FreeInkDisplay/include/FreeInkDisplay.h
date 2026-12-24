@@ -123,6 +123,9 @@ class FreeInkDisplay {
   // the next displayGray16Image() draws their real levels. False when the
   // panel cannot do it now; nothing was drawn.
   bool displayGray16Quick(const uint8_t* levels);
+  // The same for a pressed control: only the pixels in this rectangle (panel
+  // pixels, x and w multiples of 8) change. Returns while it is being drawn.
+  bool displayGray16Press(const uint8_t* levels, uint16_t x, uint16_t y, uint16_t w, uint16_t h);
   // Power the panel in the background, ahead of a frame. Never blocks.
   void powerUpSoon();
   // Calibration hooks: three numbers per level (0 = white .. 15 = darkest),

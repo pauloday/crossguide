@@ -162,6 +162,15 @@ enum EpdDrawError epd_hl_update_window(
 );
 
 /**
+ * epd_hl_update_screen_full() for some rows: drives every pixel of them, and
+ * neither drives nor scans the others. Fewer rows scan faster, which shortens
+ * each push: see epd_set_min_phase_us().
+ */
+enum EpdDrawError epd_hl_update_rows(
+    EpdiyHighlevelState* state, enum EpdDrawMode mode, int temperature, int first, int count
+);
+
+/**
  * Reset the front framebuffer to a white state.
  *
  * @param state: A reference to the `EpdiyHighlevelState` object used.

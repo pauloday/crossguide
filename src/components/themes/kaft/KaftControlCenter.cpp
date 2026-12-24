@@ -141,22 +141,26 @@ void KaftTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCe
 
   int y = spec.top >= 0 ? spec.top : kaftStripHeaderHeight(renderer);
   const bool landscape = renderer.getScreenWidth() > renderer.getScreenHeight();  // the two sliders side by side
-  const int rowWidth = landscape && spec.brightness && spec.warmth ? width / 2 : width;
-  const int button = D(renderer, rowWidth < width ? 44 : 56);  // side by side, the tracks need the room
-  int x = 0;
+  const int columns = kaftColumns(renderer);  // the buttons take one each, the track the rest
+  const int rowColumns = landscape && spec.brightness && spec.warmth ? columns / 2 : columns;
+  int first = 0;
   const bool want[2] = {spec.brightness, spec.warmth};
   for (int i = 0; i < 2; ++i) {
     if (!want[i]) continue;
     const bool toggle = i == 1 || spec.lamp;
-    const bool beside = i == 0 && rowWidth < width;
-    const int end = beside ? rowWidth : width;
-    const int plus = end - (toggle ? 2 : 1) * button;
-    layout.minus[i] = Rect(x, y, button, h);
-    layout.track[i] = Rect(x + button, y, plus - x - button, h);
-    layout.plus[i] = Rect(plus, y, button, h);
-    layout.toggle[i] = toggle ? Rect(end - button, y, button, h) : Rect();
+    const auto cell = [&](const int from, const int to) {
+      const int x = kaftColumnX(renderer, from);
+      return Rect(x, y, kaftColumnX(renderer, to) - x, h);
+    };
+    const bool beside = i == 0 && rowColumns < columns;
+    const int end = beside ? rowColumns : columns;
+    const int plus = end - (toggle ? 2 : 1);
+    layout.minus[i] = cell(first, first + 1);
+    layout.track[i] = cell(first + 1, plus);
+    layout.plus[i] = cell(plus, plus + 1);
+    layout.toggle[i] = toggle ? cell(end - 1, end) : Rect();
     if (beside) {
-      x = rowWidth;
+      first = rowColumns;
     } else {
       y += h;
     }

@@ -188,6 +188,20 @@ class PanelDriver {
     (void)inverted;
     return false;
   }
+  // displayGray16Quick() for one rectangle, in panel pixels with x and w
+  // multiples of 8: nothing outside it changes. Does not wait for the frame,
+  // and `levels` is free again on return.
+  FREEINK_PLUS_VIRTUAL bool displayGray16Press(EpdBus& bus, const uint8_t* levels, bool inverted, uint16_t x,
+                                               uint16_t y, uint16_t w, uint16_t h) {
+    (void)bus;
+    (void)levels;
+    (void)inverted;
+    (void)x;
+    (void)y;
+    (void)w;
+    (void)h;
+    return false;
+  }
   // A frame is about to be requested: power the panel in the background, so
   // that drawing the frame and the power-up overlap. Never blocks.
   FREEINK_PLUS_VIRTUAL void powerUpSoon() {}

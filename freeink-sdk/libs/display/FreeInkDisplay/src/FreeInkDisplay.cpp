@@ -1091,6 +1091,18 @@ bool FreeInkDisplay::displayGray16Quick(const uint8_t* levels) {
   return _driver->displayGray16Quick(_bus, levels, _inverted);
 }
 
+bool FreeInkDisplay::displayGray16Press(const uint8_t* levels, uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+  if (!levels || !supportsGray16Image() || _inversionDirty) return false;
+  cancelGrayscalePass();
+  DisplayPmLock pmLock;
+  syncPendingAsync();
+  _shadowValid = false;
+  _redRamSynced = false;
+  if (!_driver->displayGray16Press(_bus, levels, _inverted, x, y, w, h)) return false;
+  _refreshPending = true;
+  return true;
+}
+
 void FreeInkDisplay::powerUpSoon() {
   if (_driver) _driver->powerUpSoon();
 }

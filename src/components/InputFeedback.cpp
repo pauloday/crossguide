@@ -146,9 +146,21 @@ Token show(const GfxRenderer& renderer, const Rect& rect) {
 #if CROSSPOINT_GRAY_UI
   const bool ownGrayFrame = !renderer.isGrayFrame() && renderer.beginGrayFrame();
 #endif
+  Rect changed = rect;
+  if (saved.pixels) {  // a press that this one replaces
+    const Rect& old = saved.rect;
+    changed.x = std::min(rect.x, old.x);
+    changed.y = std::min(rect.y, old.y);
+    changed.width = std::max(rect.x + rect.width, old.x + old.width) - changed.x;
+    changed.height = std::max(rect.y + rect.height, old.y + old.height) - changed.y;
+  }
   putBack(renderer);
   tint(renderer, rect);
-  renderer.displayBufferQuick();
+  // The panel draws it while the action already runs. Where it cannot, no whole frame is drawn for the gray alone.
+  if (!renderer.displayPress(changed.x, changed.y, changed.width, changed.height)) {
+    putBack(renderer);
+    state.drawn();
+  }
 #if CROSSPOINT_GRAY_UI
   if (ownGrayFrame) renderer.endGrayFrame();
 #endif

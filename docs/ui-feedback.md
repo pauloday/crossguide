@@ -18,6 +18,10 @@ colors were changed after a device test and have to be looked at again.
   exact touch area when the finger lands, in one quick frame, and stays gray until its action is finished. A white
   control turns light gray (level 5) with its text and icon in black, a black one dark gray (level 10) with them in white.
   `inputfeedback::show()` in `src/components/InputFeedback.cpp` does it.
+- The panel redraws as little as it can (`EpdiyDriver.cpp`). A press changes only the pixels of its control
+  (`GfxRenderer::displayPress()`) and does not hold up the action; where the panel cannot draw it alone, there is no
+  gray, never a whole frame for it. Rows of the panel without a change are not driven. Grays that replace ink are pushed
+  straight to their level, which takes 16 phases instead of 27; images with larger gray areas keep the exact table.
 - FreeInkUI controls get this from `UiAppHost`. Everything else registers its rect with `inputfeedback::target()` while
   it draws, after drawing the control: the icon strip, header buttons, segments and breadcrumbs, the library, wide list buttons, the keyboard's
   header keys, quick settings, floating buttons, and the audio, note, tap target and screen offset screens. Letter keys
@@ -27,6 +31,8 @@ colors were changed after a device test and have to be looked at again.
   (`kaftCell()`) that share thin gray lines (level 8). So are the bars of tabs at the bottom of the library, audio, wiki
   and player screens and in the book details. A cell that is on or selected is black. The first cell of the
   strip holds the wrench and the battery.
+- The icon strip and the light sliders share their columns (`kaftColumns()`): 8, of which the wrench and battery take
+  two and every other icon, minus, plus and toggle one. A landscape screen has 12, four of them for the title.
 - The menu over a book, map or wiki article has from top to bottom: title and progress, its tiles, the page, the light
   sliders and the icon strip. The Wi-Fi and invert tiles are on the main settings screen. Its sub-sheets lie at the top too. The text settings sheets, which
   need the page above them, stay at the bottom without the strip.

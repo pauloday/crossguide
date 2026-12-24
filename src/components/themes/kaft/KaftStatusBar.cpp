@@ -452,34 +452,32 @@ int kaftStripRowTop(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOff
 
 int kaftStripHeaderHeight(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOffsetY + designToLogical(r, 57); }
 
+namespace {
+int stripPlaces() {
+  int places = 0;
+  for (int i = 0; i < navstrip::COUNT; ++i) places += navstrip::available(static_cast<navstrip::Place>(i));
+  return places;
+}
+}  // namespace
+
+int kaftColumns(const GfxRenderer& r) { return r.getScreenWidth() > r.getScreenHeight() ? 12 : 1 + stripPlaces(); }
+
+int kaftColumnX(const GfxRenderer& r, const int column) { return r.getScreenWidth() * column / kaftColumns(r); }
+
 KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, const bool withMessage, const int top) {
   using navstrip::Place;
   const auto D = [&r](const int px) { return designToLogical(r, px); };
   KaftStripRow row;
-  const int W = r.getScreenWidth();
   const int height = kaftStripHeaderHeight(r);
   const int centerY = top + kaftStripRowTop(r) + D(20);
   const int icon = D(24);
   const int gap = D(8);
   const int line = std::max(1, D(1));
-  int places = 0;
-  for (int i = 0; i < navstrip::COUNT; ++i) {
-    if (navstrip::available(static_cast<Place>(i))) ++places;
-  }
-
-  // Tools shares its cell with the battery. The cell is as wide as the longest label needs, so that no cell moves when
-  // the reader is charged.
+  // Tools shares its cell with the battery.
   const BatteryLabel battery = batteryLabel();
-  BatteryLabel charging, full;
-  charging.icon = &icon_bolt;
-  snprintf(charging.text, sizeof(charging.text), "88%%");
-  snprintf(full.text, sizeof(full.text), "100%%");
-  const int batterySpace =
-      std::max(batteryLabelRow(r, charging, 0, 0, /*draw=*/false), batteryLabelRow(r, full, 0, 0, /*draw=*/false));
-  const int first = icon + D(4) + batterySpace + 2 * D(6);
-  const int others = places - 1;
-  // A landscape screen has room for a free cell; in portrait the places fill the row.
-  const int free = W > r.getScreenHeight() ? W - first - others * D(56) : 0;
+  const int firstPlace = kaftColumns(r) - (stripPlaces() - 1);  // the others are at the right
+  const int first = kaftColumnX(r, 2);
+  const int free = kaftColumnX(r, firstPlace) - first;
 
   const bool onTools = here == Place::Settings;
   const Rect tools(0, top, first, height);
@@ -489,14 +487,12 @@ KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, cons
     row.freeLeft = first + gap;
     row.freeRight = first + free - line - gap;
   }
-  const int start = first + free;
-  int n = 0;
+  int column = firstPlace;
   for (int i = 0; i < navstrip::COUNT; ++i) {
     const auto place = static_cast<Place>(i);
     if (place == Place::Settings || !navstrip::available(place)) continue;
-    const int x = start + (W - start) * n / others;
-    ++n;
-    const Rect cell(x, top, start + (W - start) * n / others - x, height);
+    const int x = kaftColumnX(r, column++);
+    const Rect cell(x, top, kaftColumnX(r, column) - x, height);
     kaftCell(r, cell, place == here);
     drawMaskArt(r, navstrip::icon(place), KAFT_ICON_SRC, cell.x + (cell.width - icon) / 2, centerY - icon / 2, icon,
                 place != here);

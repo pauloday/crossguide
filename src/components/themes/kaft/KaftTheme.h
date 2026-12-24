@@ -99,6 +99,10 @@ struct KaftStripRow {
   Rect place[navstrip::COUNT];      // by navstrip::Place; empty for a part this build leaves out
   int freeLeft = 0, freeRight = 0;  // what is left of the free cell
 };
+// The columns that the icon strip and the light sliders share: one for each place, the wrench and battery cell takes
+// two. A landscape screen has more, for the free cell.
+int kaftColumns(const GfxRenderer& r);
+int kaftColumnX(const GfxRenderer& r, int column);  // its left edge; kaftColumns() = the screen's right edge
 int kaftStripRowTop(const GfxRenderer& r);
 int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top, with the line below it
 // The strip starts at `top`. `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.

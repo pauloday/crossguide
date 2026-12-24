@@ -2460,7 +2460,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 #endif
   }
   if (grayPage && renderer.beginGrayFrame()) {
-    pageShownWithGrays = true;  // the stored B/W page lacks the grays: redraw after overlays
+    pageShownWithGrays = true;
     if (pageHasImagesNeedingDecode && !sheetOpen) {
       page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
       renderStatusBar();
@@ -3615,8 +3615,8 @@ void EpubReaderActivity::openOverlay(Overlay target) {
   }
 }
 
-// Xteink-class panels, and any page shown with grays, re-render to restore
-// them; otherwise the B/W snapshot is restored.
+// Xteink-class panels, and any page whose grays are not in the snapshot, re-render
+// to restore them; otherwise the snapshot is restored.
 void EpubReaderActivity::closeOverlayToPage() {
   StripTapTarget::clear();  // the page has no icon strip
   mappedInput.resetHomeButtonInput();
@@ -3628,9 +3628,10 @@ void EpubReaderActivity::closeOverlayToPage() {
   }
   toolbarUi.reset();  // ~1 KB of interaction table + props, only needed while open
   if (BoardConfig::isEegoA4()) pagesUntilFullRefresh = 1;
-  // The snapshot is black and white only, so a page shown with grays (images,
-  // anti-aliased text) is re-rendered to get them back.
-  if (!xteinkClassPanel() && overlayPageStored && !pageShownWithGrays) {
+  // A page whose grays are not in the snapshot (images drawn over the B/W page) is
+  // re-rendered to get them back.
+  const bool grays = renderer.storedGrays();
+  if (!xteinkClassPanel() && overlayPageStored && !pageBufferStale && (!pageShownWithGrays || grays)) {
     RenderLock lock;  // the render task shares the framebuffer
     settleOverlayRefresh();
     inputfeedback::settle();
@@ -3639,7 +3640,9 @@ void EpubReaderActivity::closeOverlayToPage() {
     // the differential to keep diffing against the last pushed frame.
     renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
     overlayPageStored = false;
+    const bool grayFrame = grays && renderer.beginGrayFrame();
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    if (grayFrame) renderer.endGrayFrame();
     return;
   }
   discardOverlayPage();

@@ -365,7 +365,7 @@ void UiListActivity::render(RenderLock&&) {
   lastTop_ = top;
   lastCount_ = count;
 #endif
-  const bool contact = app.touchActive() >= 0;
+  const bool contact = app.touchActive();
   const bool clean = cleanNextRefresh;
   cleanNextRefresh = false;
   if (contact && !clean) {

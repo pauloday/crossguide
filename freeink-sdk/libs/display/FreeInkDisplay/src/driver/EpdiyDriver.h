@@ -69,6 +69,8 @@ class EpdiyDriver : public PanelDriver {
   // Ten phases, straight to black, white or a press gray (ink 5 or 10). Grays that do not change are not driven. Needs the calibration table and a glass that matches the
   // last image.
   bool displayGray16Quick(EpdBus& bus, const uint8_t* levels, bool inverted) override;
+  bool displayGray16Press(EpdBus& bus, const uint8_t* levels, bool inverted, uint16_t x, uint16_t y, uint16_t w,
+                          uint16_t h) override;
   void powerUpSoon() override;
   // Calibration. paths[l] = {frames toward black from white, frames back
   // toward white after them, frames toward white that clear the level};
