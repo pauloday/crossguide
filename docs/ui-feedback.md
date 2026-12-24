@@ -1,20 +1,7 @@
-# Current work and remaining tasks
+# UI feedback: how it works and what is left
 
-This is the handoff for the standalone firmware extraction and the e-ink UI feedback overhaul. It is a work-in-progress collaboration checkpoint, not finished or device-validated firmware.
-
-The only target is the Metalio E-Ink 4 Plus (ESP32-S31), using the `metalio_eink4_plus` environment.
-
-## Status at a glance
-
-| Area | Current state |
-| --- | --- |
-| Standalone extraction | Implemented and clean-built before the UI edits. Runtime features still need device acceptance. |
-| Immediate UI feedback | Partially implemented. The current code passes an incremental firmware build and host checks, but has not been tested on a device. |
-| Async actions | Token APIs exist, but real network, library, download, and other jobs have not adopted them. |
-| Final firmware handoff | Not complete. Independent reviews and explicit human design, maintenance, and device acceptance remain. |
-| Vendored modules | Temporary source copies with pinned revisions. Convert them to submodules only after the new project repository is set up and compiling. |
-
-The human owner waived the four-independent-review requirement for this WIP collaboration push only. That waiver is not final design acceptance, device acceptance, or final firmware handoff.
+The only target is the Metalio E-Ink 4 Plus (ESP32-S31), environment `metalio_eink4_plus`. The code below has not been
+tried on a device yet.
 
 ## What is implemented
 
@@ -27,43 +14,53 @@ The human owner waived the four-independent-review requirement for this WIP coll
 
 ### Interaction feedback
 
-- `InputFeedback` provides token-based `show()`, `hold()`, `finish()`, `complete()`, and `reset()` operations. Tokens prevent a late async completion from clearing a newer action's feedback.
-- Non-drag controls can paint their exact hit rectangle on touch-down and request a quick display refresh before dispatch. Paper and light pixels become level-5 grey while darker labels and icons are preserved.
-- Enabled published FreeInkUI interactions receive a distinct level-8 grey border after rendering. Drag and scrub tracks retain their continuous behavior rather than receiving disruptive press overlays.
-- `UiAppHost` handles published hit-testing, press painting, release routing, and rest borders. `ActivityManager` resets feedback during activity transitions and skips routine activity renders while feedback is active.
-- Converted paths include shared FreeInkUI controls, `OptionPopup`, quick settings, and floating action buttons with their five callers.
-- The SDK patch adds any-action published hit-testing and read access to the published interaction table. SDK list rows use the full available width, with zero additional list inset and 16 pixels of side padding.
+- A control turns gray (level 5) in its exact touch area when the finger lands, in one quick frame, before its action
+  runs. Darker text and icons stay as they are. `inputfeedback::show()` in `src/components/InputFeedback.cpp` does it.
+- FreeInkUI controls get this from `UiAppHost`. Everything else registers its rect with `inputfeedback::target()` while
+  it draws: the icon strip, header buttons, segments and breadcrumbs, the library, wide list buttons, the keyboard's
+  header keys, quick settings, floating buttons, and the audio, note, tap target and screen offset screens. Letter keys
+  keep their own faster path. Tracks that follow the finger (scrubbing, sliders, maps) are left out.
+- Controls have a thin gray border (level 8) at rest.
+- A quick frame could draw only black and white, so a gray press on white paper did not show on the panel.
+  `EpdiyDriver.cpp` now draws the press gray in it as well, with the pushes of the panel's calibration table. In night
+  mode it does the same from black.
 - A map drag draws a circle where the finger landed and a line from its edge along the finger's path. On release the line becomes a straight arrow from the circle to the finger, which stays until the moved map is drawn. Letting go inside the circle leaves the map where it was. This is `MapDragMark`, separate from the global feedback token.
 
-The intended contract is that the exact action area remains grey until the action completes. That contract is only partially implemented: synchronous converted paths finish their feedback, while real async owners must explicitly hold and complete it.
+### The rules of a press
 
-## Remaining work, in priority order
+`src/components/FeedbackState.h` holds them, apart from the drawing:
 
-1. **Prevent stuck feedback and blocked renders.** Routine activity renders are skipped while a token is active. Audit every `show()` and `hold()` path so success, failure, cancellation, and navigation all finish, complete, or reset the token. Add a recovery policy and tests. Done when no input sequence can leave grey feedback or block routine renders indefinitely.
-2. **Define and fix update-wait behavior.** `ActivityManager::requestUpdateAndWait()` currently returns without its usual completed frame while feedback is active. Decide how callers that require an intermediate frame should wait or proceed, then implement and test that policy.
-3. **Review the input state model.** One global token does not fully model multi-touch or moving directly from one control to another. Review long press, late async completion, and thread confinement. Done when an older action cannot clear newer feedback and every touch sequence ends cleanly.
-4. **Finish control coverage.** The global icon strip, header Back, custom library headers and footers, breadcrumbs, map/reader-specific handlers, and direct keyboard router still need exact-rectangle feedback and, where missing, rest borders. Preserve continuous map drags and scrubbing.
-5. **Connect real async completion.** Network, library, download, and other jobs must call `hold()` during dispatch and `complete(token)` at their actual completion point, including error and cancellation paths. Returning from dispatch is not necessarily completion.
-6. **Review the visual design on device.** Check square borders around rounded plates, the enlarged list metrics, touch-target sizes, grey contrast, and both orientations. Adjust the design where the panel or touch behavior does not match the intent.
-7. **Make host verification repeatable.** The standalone tree does not currently include the FreeInkUI host-suite commands used for this checkpoint. Add focused token/router lifecycle tests and document their commands. After any SDK edit, regenerate `patches/freeink-sdk.patch` and repeat pristine forward/reverse checks.
-8. **Run final verification and acceptance.** Run a clean build of the current UI code, complete human device testing, obtain the required independent reviews, and get explicit human acceptance of behavior, architecture, and maintenance ownership.
-9. **Convert vendored modules to submodules.** Do this only after the new project repository is set up and compiling, using the exact revisions in [Vendored module pins](submodules.md).
+- One press at a time. A newer press replaces an older one, and an old token cannot end a newer press.
+- Frames wait only while the finger is down, so that a frame does not wipe the gray at once. A frame that waited is
+  always drawn afterwards.
+- A press ends at the end of the first loop pass after the finger is gone, whatever the screen did with the touch. A
+  swipe, a long press, a second finger or a cancelled action cannot leave gray behind.
+- Work that runs inside a tap (network, library, downloads) draws its own progress after the lift; the first frame
+  takes the gray away. `requestUpdateAndWait()` always draws.
+- Work that goes on in the background after the tap would call `hold()` and later `complete(token)`. Nothing does yet:
+  no such job starts from a control today.
+- Before a frame is drawn, the pixels under the gray are put back, for screens that redraw only a part.
 
-## Verification at this checkpoint
+## Remaining work
 
-| Check | Result and limit |
+1. **Device test**, with the checklist below. Hardware is the only place where the gray and its speed show.
+2. **Design review on the device**: borders around rounded plates, list spacing, gray contrast, both orientations.
+3. **Map buttons**: the zoom buttons and the name bar act on touch but have no press gray. Painting over the map needs
+   `mapInFrame_` in `OfflineMapActivity` to be cleared, or the next drag starts from a wrong picture.
+4. **Code review and the owner's acceptance.** The four independent reviews of the earlier handoff were not done.
+5. **Vendored modules**: convert them to submodules when the project wants that; see [Vendored module pins](submodules.md).
+
+## Checks done without a device
+
+| Check | Result |
 | --- | --- |
-| Standalone extraction clean build | Passed before UI edits in 925.29 seconds: RAM 119,984 / 327,680 bytes (36.6%), flash 6,378,682 / 6,553,600 bytes (97.3%). |
-| Current UI code incremental build | Passed in 338.51 seconds: RAM 120,016 / 327,680 bytes (36.6%), flash 6,381,144 / 6,553,600 bytes (97.4%). This is +32 bytes RAM and +2,462 bytes flash from the extraction baseline. A clean build of the current UI code is still required. |
-| FreeInkUI host suites | Passed 321,940 and 322,464 checks with zero failures using `-Wno-error=extra`. The baseline `extra` warning at `components/lists/list.h:854` also fails the unmodified SDK under the strict command. |
-| Focused host hit-testing | Any-action, long-press, disabled, and published-table checks passed. |
-| SDK patch | Pristine forward application and reverse checking passed; both modified UI headers matched the patched files byte-for-byte. |
-| Formatting | `clang-format` was unavailable, so no formatting-tool pass is claimed. |
-| Device validation | No device was flashed or tested. |
+| Firmware build | Passed before the map drag change was merged: app image 6,400,288 of 6,553,600 bytes, RAM 120,576 of 327,680. `Build firmware` on GitHub builds every pull request. |
+| Press rules | 11 host tests, including every sequence of seven input steps: none leaves gray or loses a frame. |
+| Panel driver | The SDK's EPDiy policy test passed, with added cases for the press gray and for a table too slow for it. |
+| SDK patch | Applies forward to the pinned sources and in reverse to `freeink-sdk/`. |
 
-Local build logs and review artifacts are under `build/`, which is intentionally ignored and not included in the branch. The results above are the tracked record; rerun the checks after subsequent changes.
-
-Flash is already at 97.4%, so further changes need to watch the remaining partition headroom.
+The host tests are not part of this repository. They are in the git history, in the commit "refactor: make the
+standalone firmware the project root" (`test/input_feedback`, `test/freeink_sdk`).
 
 ## Device acceptance checklist
 

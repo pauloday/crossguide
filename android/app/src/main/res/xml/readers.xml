@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Espressif's USB serial port, in the reader's chip: while it runs, and in download mode. -->
-<resources>
-    <usb-device product-id="4097" vendor-id="12346" />
-    <usb-device product-id="32" vendor-id="12346" />
-</resources>

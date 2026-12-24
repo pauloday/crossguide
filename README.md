@@ -12,7 +12,7 @@ This project configures only this device. It has no desktop, simulator, Android,
 
 ## Current development status
 
-The standalone extraction and UI feedback overhaul are at a work-in-progress collaboration checkpoint, not device-validated final firmware. See [Current work and remaining tasks](docs/ui-feedback.md) for the implemented paths, known risks, verification results, prioritized next steps, and device acceptance checklist.
+The firmware builds, but the press and map drag feedback still need a test on the device. [UI feedback](docs/ui-feedback.md) lists what is done, what is left and what to check.
 
 ## Features
 

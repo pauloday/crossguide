@@ -1,31 +1,3 @@
-.idea
-.DS_Store
-.vscode
-.zed
-.codex
-.artifacts
-.impeccable
-fs_
-lib/EpdFont/fontsrc
-lib/I18n/I18nKeys.h
-lib/I18n/I18nStrings.h
-lib/I18n/I18nStrings.cpp
-src/activities/map/MapModeMaskDefaults.h
-src/activities/map/MapStyleDefaults.h
-*.generated.h
-.vs
-**/__pycache__/
-/compile_commands.json
-.history/
-*.local*
-*.cpfont
-lib/EpdFont/scripts/downloaded_fonts/
-lib/EpdFont/scripts/instanced_fonts/
-lib/EpdFont/scripts/output/
-# Claude Code: keep local agent state out (worktrees, scheduled-task
-# locks, settings.local, scout CLEANUP.md).
-.claude/*
-/managed_components
 .pio/
 .cache/
 .venv/
@@ -37,3 +9,9 @@ sdkconfig
 sdkconfig.*
 __pycache__/
 *.py[cod]
+*.generated.h
+lib/I18n/I18nKeys.h
+lib/I18n/I18nStrings.h
+lib/I18n/I18nStrings.cpp
+src/activities/map/MapModeMaskDefaults.h
+src/activities/map/MapStyleDefaults.h

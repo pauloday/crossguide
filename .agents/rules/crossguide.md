@@ -5,8 +5,7 @@ scratch. CrossPoint reads books and drives the hardware; Crossguide replaces wha
 people see and touch. It is made for the Metalio E-Ink 4 Plus, the
 only device this repository builds for.
 
-This file is for any agent working on Crossguide or on a fork of it. Where it
-conflicts with the CrossPoint guidance in the root `AGENTS.md`, this file wins.
+This file is for any agent working on Crossguide.
 
 ### Who it is for
 
@@ -56,8 +55,7 @@ control does not help someone read, it should not be there.**
 ### Waiting states
 
 Every visible "please wait" costs a refresh. Crossguide has no "Loading" box; use
-the status line (`src/components/StatusLine.h`), described in
-`THEME-NOTES.md` ("Status line") and `docs/proposals/waiting-states.md`.
+the status line (`src/components/StatusLine.h`).
 
 - Show nothing for waits under 1 second, unless the work is known to be long.
 - One fixed spot: the centre of the header status row on main UI screens (in
@@ -78,7 +76,7 @@ the status line (`src/components/StatusLine.h`), described in
 
 When a design detail cannot work on the hardware (for example a gray reads
 too light on the glass), say so, propose the smallest change, and record the
-reason next to the code or in `THEME-NOTES.md`.
+reason next to the code.
 
 ### Hardware realities
 
@@ -88,14 +86,10 @@ reason next to the code or in `THEME-NOTES.md`.
 - Crossguide targets the Metalio E-Ink 4 Plus (ESP32-S31, touch, 16 grays,
   PSRAM). Features may assume these.
 - Internal RAM is still small even with PSRAM. Put large buffers (fonts,
-  covers, caches) in PSRAM and budget internal heap separately; see
-  [hardware-resources.md](hardware-resources.md).
+  covers, caches) in PSRAM and budget internal heap separately.
 - Flash is about 97% full. New assets and fonts must earn their bytes.
 
 ### Code map
-
-[THEME-NOTES.md](../../THEME-NOTES.md) is the detailed map of every Crossguide
-change. Read the entry for the area you are changing. In short:
 
 - Theme: `src/components/themes/kaft/`. `KaftTheme.h` holds the design numbers
   (`KaftMetrics`); the other files draw one part each (header, list, library,
@@ -103,12 +97,10 @@ change. Read the entry for the area you are changing. In short:
 - Crossguide draws through hooks on `BaseTheme` (`hasRowList`, `hasOptionPicker`,
   `hasKeyboard`, ...). Activities keep input, state and hit rects; the theme
   only draws. Follow this split for new screens.
-- Icons and screen art: export from Figma into `assets/kaft/`, then run
-  `python3 scripts/make_screen_art.py` to regenerate the icon headers. Do not
-  hand-edit the generated headers.
+- Icons and screen art: the sources are in `assets/kaft/`. The script that turned them into the icon headers,
+  `scripts/make_screen_art.py`, is in the git history.
 - Strings: every user-facing string uses `tr(STR_*)`. Add keys to
-  `lib/I18n/translations/english.yaml` and regenerate; see the
-  [translation workflow](generated-files-cache.md#translation-workflow).
+  `lib/I18n/translations/english.yaml` and build: `scripts/gen_i18n.py` runs before it.
 - Fonts: `src/SdCardFontSystem.cpp` loads Allo and card fonts through
   FreeType (`lib/EpdFont/TtfEpdFont.cpp`).
 - FreeInk SDK: `freeink-sdk/` is a copy of a fork of the SDK with this project's
@@ -123,16 +115,10 @@ change. Read the entry for the area you are changing. In short:
 
 - Build: `pio run -e metalio_eink4_plus` (needs PlatformIO 6.2+ on Python
   3.13).
-- Preview without the device: the Android app in `android/` (layout and gray
-  frames, not refresh speed or touch feel).
-- Host tests: `cmake -S test -B build/test -G Ninja && cmake --build build/test
-  && ctest --test-dir build/test`.
 - Flash a connected device: `pio run -e metalio_eink4_plus -t upload`. Only
   flash when the human asks you to.
 - Hardware testing is the human's job. A build that compiles is not a
   finished change. Tell the human what to check on the device.
-- Firmware changes still go through the
-  [firmware handoff](../skills/firmware-handoff/SKILL.md).
 
 ### Taking changes from CrossPoint
 
@@ -145,6 +131,4 @@ every CrossPoint user belong upstream; mention them to the human.
 - `README.md` is the public front page. Update it in the same change when the
   design choices, supported devices, install steps, versions or build steps
   change.
-- `THEME-NOTES.md` records how each Crossguide change works and where it lives. Add
-  or update its entry with every Crossguide change.
 - Write in plain English for non-native readers. No marketing.
