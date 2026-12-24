@@ -38,8 +38,8 @@ control does not help someone read, it should not be there.**
   see on the page (the Font, Spacing & layout and Advanced settings sheets, and
   the pickers that change how the page looks) shows the live book with
   no header. Every other sheet (the main menu, navigation, actions, page
-  turning, dictionary) lies at the top, with the page below it and the quick
-  settings and icon strip at the bottom. No sheet dims the page behind it.
+  turning, dictionary) lies at the top, with the page below it and the light
+  sliders and icon strip at the bottom. No sheet dims the page behind it.
 - **Real type.** Text uses TrueType: the built-in Allo typeface or any `.ttf`
   or `.otf` on the memory card, including variable fonts. Do not add bitmap
   fonts or `.cpfont` paths for Crossguide features.

@@ -175,10 +175,10 @@ int ReaderToolbarUi::rowBudget(const GfxRenderer& r, const bool withPager) {
 int ReaderToolbarUi::bandRowBudget(const GfxRenderer& r, const bool withPager) {
   int t = 0, rt = 0, b = 0, l = 0;
   r.getOrientedViewableTRBL(&t, &rt, &b, &l);
-  // A landscape screen has no room for the quick settings under a list.
+  // A landscape screen has no room for the light sliders under a list.
   const int line = std::max(1, px(r, 1));
   const int band = kaftStripHeaderHeight(r) + line +
-                   (r.getScreenWidth() > r.getScreenHeight() ? 0 : QuickSettings::height(r));
+                   (r.getScreenWidth() > r.getScreenHeight() ? 0 : QuickSettings::menuHeight(r));
   const int aboveBand = r.getScreenHeight() - std::max(0, b) - band - topInset(r) - subSheetTop(r) - line -
                         pagerRowHeight(r, withPager);
   return std::min(aboveBand, rowBudget(r, withPager));
@@ -249,7 +249,7 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   const bool empty = body == sheet_.count;  // the strip alone
   // Rows have their own padding and tiles fill theirs.
   const bool flush = !sub && (empty || isRowKind(sheet_.items[body].kind) || sheet_.items[body].kind == Kind::Tile);
-  // The menu itself lies at the top, with the title and progress first; the strip and quick settings are at the bottom.
+  // The menu itself lies at the top, with the title and progress first; the strip and light sliders are at the bottom.
   const bool atTop = !overPage && !full;
   const int foot = std::max(sheet_.bottomReserve, !sheet_.titleFoot.title.empty() ? kaftTitleFootHeight(sheet_.titleFoot)
                                                   : sheet_.foot.empty()           ? 0
@@ -414,18 +414,18 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   const int pageTop = atTop ? total : 0;
   int pageBottom = atTop ? r.getScreenHeight() : sheetTop;
   bool quick = false;
-  // Bottom rows: the icon strip, with the title where there is room for it, and the quick settings above it.
+  // Bottom rows: the icon strip, with the title where there is room for it, and the light sliders above it.
   if (atTop) {
     StripTapTarget::clear();  // the strip below is the menu's own
     const int stripTop = r.getScreenHeight() - bottomInset - kaftStripHeaderHeight(r);
-    const int quickTop = stripTop - QuickSettings::height(r);
+    const int quickTop = stripTop - QuickSettings::menuHeight(r);
     quick = quickTop - line >= total;
     pageBottom = (quick ? quickTop : stripTop) - line;
     kaftReaderPaper(r, ::Rect(0, pageBottom, W, r.getScreenHeight() - pageBottom));
     kaftGrayFill(r, 0, pageBottom, W, line, KaftShade::INTERACTION_BORDER);
     const KaftStripRow row = kaftStripRow(r, sheet_.here, /*withMessage=*/true, stripTop);
     if (quick) {
-      quick_.setTop(quickTop);
+      quick_.setMenuTop(quickTop);
       quick_.draw();
     }
     for (int i = 0; i < sheet_.count; ++i) {

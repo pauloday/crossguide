@@ -36,12 +36,13 @@ bool contains(const Rect& r, const int x, const int y) {
 bool warmthFollowsSchedule() { return autowarmth::target() >= 0; }
 }  // namespace
 
-BaseTheme::ControlCenterSpec QuickSettings::parts() {
+BaseTheme::ControlCenterSpec QuickSettings::parts(const int menuTop) {
   BaseTheme::ControlCenterSpec spec;
+  spec.top = menuTop;
   spec.brightness = Frontlight.present();
   spec.warmth = spec.brightness && Frontlight.hasColorTemperature();
   spec.lamp = !slideSwitchOwnsLight();
-  if (BoardConfig::hasTouch()) {
+  if (BoardConfig::hasTouch() && menuTop < 0) {
     spec.tileCount = bleturner::status().compiledIn ? BaseTheme::CC_TILES : BaseTheme::CC_TILES - 1;
     for (int i = 0; i < spec.tileCount; ++i) spec.tileTap[i] = true;
     // A tile whose function the slide switch owns shows its state but takes no tap.
@@ -50,23 +51,15 @@ BaseTheme::ControlCenterSpec QuickSettings::parts() {
   return spec;
 }
 
-BaseTheme::ControlCenterSpec QuickSettings::spec() const {
-  BaseTheme::ControlCenterSpec spec = parts();
-  spec.top = top_;
-  return spec;
-}
-
 int QuickSettings::bottom(const GfxRenderer& renderer) {
   BaseTheme::ControlCenterLayout layout;
-  GUI.layoutControlCenter(renderer, parts(), layout);
+  GUI.layoutControlCenter(renderer, parts(-1), layout);
   return layout.bottom;
 }
 
-int QuickSettings::height(const GfxRenderer& renderer) {
+int QuickSettings::menuHeight(const GfxRenderer& renderer) {
   BaseTheme::ControlCenterLayout layout;
-  auto spec = parts();
-  spec.top = 0;
-  GUI.layoutControlCenter(renderer, spec, layout);
+  GUI.layoutControlCenter(renderer, parts(0), layout);
   return layout.bottom;
 }
 

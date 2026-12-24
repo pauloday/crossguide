@@ -19,7 +19,7 @@ class MappedInputManager;
 //  - the sheet: the main menu (2x3 tiles) or a sub-sheet (back header, tile row, list rows, toggles, radio rows,
 //    pager, segmented control, full-width button);
 //  - the page between, where a tap closes the menu;
-//  - at the bottom of the screen the quick settings, where the sheet leaves room for them (not under the longer sheets
+//  - at the bottom of the screen the light sliders, where the sheet leaves room for them (not under the longer sheets
 //    of a landscape screen), and the icon strip with the battery.
 //
 // A text settings sheet (Sheet::overPage) has no strip and lies at the bottom:

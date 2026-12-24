@@ -28,7 +28,7 @@ colors were changed after a device test and have to be looked at again.
   and player screens and in the book details. A cell that is on or selected is black. The first cell of the
   strip holds the wrench and the battery.
 - The menu over a book, map or wiki article has from top to bottom: title and progress, its tiles, the page, the light
-  sliders, the quick settings tiles and the icon strip. Its sub-sheets lie at the top too. The text settings sheets, which
+  sliders and the icon strip. The Wi-Fi and invert tiles are on the main settings screen. Its sub-sheets lie at the top too. The text settings sheets, which
   need the page above them, stay at the bottom without the strip.
 - List rows have no box. Icons alone beside a title keep a thin border, but not the back arrow. Sheets do not dim the page behind them; a line
   along their edge sets them apart.
