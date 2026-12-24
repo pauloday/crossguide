@@ -42,12 +42,10 @@ bool framesWait();
 void restorePage(const GfxRenderer& renderer);
 // A frame has drawn the control at `rect`: puts the gray back on it while its press lasts.
 void redrawn(const GfxRenderer& renderer, const Rect& rect);
-void drawBorder(const GfxRenderer& renderer, const Rect& rect);
 
 // Controls that are drawn without FreeInkUI and route their own taps. Each frame that draws one says where it is, after
-// drawing it; the press is then shown for it by pressTarget(). `border`: outline it too, where it has no plate of its
-// own.
-void target(const GfxRenderer& renderer, const Rect& rect, bool border = false);
+// drawing it; the press is then shown for it by pressTarget().
+void target(const GfxRenderer& renderer, const Rect& rect);
 void clearTargets();  // for an overlay: what lies under it cannot be pressed
 // Loop task. ActivityManager calls it on every pass, so only loops that block a pass need to.
 void pressTarget(const GfxRenderer& renderer, const MappedInputManager& input);

@@ -465,7 +465,7 @@ void WikiArticleActivity::render(RenderLock&&) {
   if (!menu_.pageReady(!changed_)) drawPage();
   changed_ = false;
   menu_.finishFrame();
-  renderer.displayBuffer();
+  menu_.show();
 }
 
 void WikiArticleActivity::drawPage() {

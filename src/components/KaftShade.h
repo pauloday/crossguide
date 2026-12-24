@@ -11,6 +11,7 @@ namespace KaftShade {
 constexpr int PAPER = 0;         // surface/default
 constexpr int PLACEHOLDER = 5;   // surface/placeholder
 constexpr int DIVIDER = 5;       // border/subtle
+constexpr int SELECTED = 5;      // under a selected item
 constexpr int TRACK = 5;         // fill/track
 constexpr int TERTIARY = 5;      // text/tertiary, icon/tertiary
 constexpr int INTERACTION_BORDER = 10;
@@ -22,6 +23,7 @@ constexpr int INK = 15;          // text/primary
 constexpr int PAPER = 0;         // surface/default
 constexpr int PLACEHOLDER = 1;   // surface/placeholder, #d0cec9
 constexpr int DIVIDER = 3;       // border/subtle, #b8b6b2
+constexpr int SELECTED = 3;      // under a selected item, lighter than INTERACTION_PRESS
 constexpr int TRACK = 4;         // fill/track, #c4c2be
 constexpr int TERTIARY = 6;      // text/tertiary, icon/tertiary, #92908d
 constexpr int INTERACTION_BORDER = 8;

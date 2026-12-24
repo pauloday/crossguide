@@ -126,7 +126,6 @@ class ActivityManager {
   void goToReader(std::string path, bool allowFastInitialRefresh = false);
   // The name of the book, area or sound on screen; empty for the other screens.
   std::string contentTitle() const;
-  bool fillsScreen() const;
   // The part of the reader the current screen belongs to.
   navstrip::Place place() const;
   bool goToSleep(bool fromTimeout = false);

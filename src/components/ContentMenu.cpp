@@ -242,6 +242,7 @@ void ContentMenu::leaveFor(const navstrip::Place place) {
 bool ContentMenu::pageReady(const bool unchanged) {
   const bool inFrame = clean_ && isOpen() && cleanVisit_ == activityManager.visit();
   clean_ = false;
+  erased_ = false;
   if (!unchanged) {
     release();
     return false;
@@ -250,6 +251,7 @@ bool ContentMenu::pageReady(const bool unchanged) {
   // No resync: the glass still shows the menu, and the next refresh has to erase it.
   renderer_.restoreBwBuffer(/*resyncPanelBaseline=*/false);
   kept_ = false;
+  erased_ = true;
   return true;
 }
 
@@ -262,6 +264,14 @@ void ContentMenu::finishFrame() {
   kept_ = renderer_.storeBwBuffer();
   buildSheet();
   ui_->render();
+}
+
+void ContentMenu::show() {
+  if (isOpen() || erased_) {
+    renderer_.displayMenu();
+  } else {
+    renderer_.displayBuffer();
+  }
 }
 
 void ContentMenu::buildSheet() {

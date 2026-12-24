@@ -151,7 +151,11 @@ void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
     if (index >= spec.optionCount) break;
     const Rect& rc = layout.option[row];
     const bool current = index == spec.current;
-    kaftPlate(renderer, rc, radius, true, true, current);
+    if (current) {
+      kaftPlateLevel(renderer, rc, radius, true, true, KaftShade::SELECTED);
+    } else if (spec.current < 0) {  // actions, not a choice
+      kaftPlate(renderer, rc, radius, true, true, false);
+    }
     const int textY = rc.y + (rc.height - renderer.getLineHeight(PILL_FONT)) / 2;
     if (isDeleteAction(spec.options[index])) {
       // 18 px icon, 4 px gap, label: centred as one group.
@@ -161,14 +165,14 @@ void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
                                                        labelWidth - icon - gap, EpdFontFamily::BOLD);
       const int groupW = icon + gap + renderer.getTextWidth(PILL_FONT, label.c_str(), EpdFontFamily::BOLD);
       const int gx = rc.x + (rc.width - groupW) / 2;
-      drawMaskArt(renderer, icon_k_trash, KAFT_ICON_SRC, gx, rc.y + (rc.height - icon) / 2, icon, !current);
-      renderer.drawText(PILL_FONT, gx + icon + gap, textY, label.c_str(), !current, EpdFontFamily::BOLD);
+      drawMaskArt(renderer, icon_k_trash, KAFT_ICON_SRC, gx, rc.y + (rc.height - icon) / 2, icon, true);
+      renderer.drawText(PILL_FONT, gx + icon + gap, textY, label.c_str(), true, EpdFontFamily::BOLD);
     } else {
       const std::string label =
           renderer.truncatedText(PILL_FONT, spec.options[index].c_str(), labelWidth, EpdFontFamily::BOLD);
-      centered(renderer, PILL_FONT, rc.x, rc.width, textY, label, !current, EpdFontFamily::BOLD);
+      centered(renderer, PILL_FONT, rc.x, rc.width, textY, label, true, EpdFontFamily::BOLD);
     }
-    // The cursor rings the pill from outside, so it also shows on the dark one.
+    // The cursor rings the pill from outside, so it also shows on a gray one.
     if (index == spec.cursor) {
       renderer.drawRoundedRect(rc.x - ring, rc.y - ring, rc.width + 2 * ring, rc.height + 2 * ring, 2, radius + ring,
                                true);

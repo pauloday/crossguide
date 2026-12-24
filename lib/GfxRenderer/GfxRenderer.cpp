@@ -1178,11 +1178,10 @@ bool GfxRenderer::displayGrayFrame(const HalDisplay::RefreshMode refreshMode, co
   const bool fast = refreshMode == HalDisplay::FAST_REFRESH;
   if (asyncOk && display.supportsAsyncRefresh()) return display.displayGray16ImageAsync(grayImage_, fast);
   if (display.displayGray16Image(grayImage_, fast)) return true;
-  // A draw the panel could not finish leaves pixels half driven. The B/W
-  // fallback would show this frame's grays as solid black, so first draw the
-  // gray image again, every pixel.
+  // The B/W fallback would show this frame's grays as solid black, so first
+  // draw the gray image again.
   LOG_ERR("GFX", "gray frame failed; drawing it again");
-  return display.displayGray16Image(grayImage_, false);
+  return display.displayGray16Image(grayImage_, fast);
 }
 
 bool GfxRenderer::displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight,
@@ -3209,6 +3208,16 @@ void GfxRenderer::displayBuffer(HalDisplay::RefreshMode refreshMode) const {
 #endif
   forgetGray4Frame();
   display.displayBuffer(refreshMode, fadingFix);
+}
+
+void GfxRenderer::displayMenu() const {
+#if CROSSPOINT_GRAY_UI && !defined(SIMULATOR)
+  if (!displayHeld_ && grayFrameActive_ && !promotedRefreshPending_ && display.supportsGray16Image()) {
+    composeGrayImageRows(0, panelHeight);
+    if (display.displayGray16Menu(grayImage_)) return;
+  }
+#endif
+  displayBuffer();
 }
 
 bool GfxRenderer::displayBufferQuick() const {

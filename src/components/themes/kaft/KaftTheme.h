@@ -89,9 +89,10 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
 // The light button plate shared by the frontlight panel and the option picker
 // (KaftControlCenter.cpp).
 void kaftPlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
-// One cell of a grid that runs to the edges of the screen (KaftControlCenter.cpp): paper, or black when `on`, with the
-// lines it shares with the cells to its right and below. A cell at the right or bottom edge of the screen has no
-// line there.
+// The same at a panel gray level.
+void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, int level);
+// One cell of a grid that runs to the edges of the screen (KaftControlCenter.cpp): paper, or a light gray when `on`.
+// There are no lines between the cells.
 void kaftCell(const GfxRenderer& r, const Rect& rc, bool on);
 // The top row of the screens with the icon strip, in place of the status bar (KaftStatusBar.cpp): a grid with one cell
 // for each place, the first with the battery. On a landscape screen the free cell after it holds the clock and the title.
@@ -99,14 +100,14 @@ struct KaftStripRow {
   Rect place[navstrip::COUNT];      // by navstrip::Place; empty for a part this build leaves out
   int freeLeft = 0, freeRight = 0;  // what is left of the free cell
 };
-// The columns that the icon strip and the light sliders share: one for each place, the wrench and battery cell takes
+// The columns that the icon strip and the light sliders share: one for each place, the battery and wrench cell takes
 // two. A landscape screen has more, for the free cell.
 int kaftColumns(const GfxRenderer& r);
 int kaftColumnX(const GfxRenderer& r, int column);  // its left edge; kaftColumns() = the screen's right edge
 int kaftStripRowTop(const GfxRenderer& r);
-int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top, with the line below it
-// The strip starts at `top`. `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.
-KaftStripRow kaftStripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true, int top = 0);
+int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top
+// `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.
+KaftStripRow kaftStripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true);
 // Where status line messages go on the screen being drawn (KaftStatusBar.cpp).
 void kaftSetStatusSlots(const Rect& beside, const Rect& over);
 // One line of text at `top`, where the book's menu has its status bar.

@@ -11,11 +11,10 @@ class SleepActivity final : public Activity {
  public:
   // Runs its own grayscale passes over a full-screen image.
   bool wantsGrayFrame() const override { return false; }
-  explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title, bool fullPage,
+  explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
                          bool fromTimeout = false)
       : Activity("Sleep", renderer, mappedInput),
         title(std::move(title)),
-        fullPage(fullPage),
         orientation(renderer.getOrientation()),
         fromTimeout(fromTimeout) {}
   void onEnter() override;
@@ -35,7 +34,6 @@ class SleepActivity final : public Activity {
 
   // Of what was on screen. A book turns the renderer back to portrait as it closes.
   std::string title;
-  bool fullPage;
   GfxRenderer::Orientation orientation;
   bool fromTimeout = false;
   // Set once onEnter has cleaned the panel to white for an image sleep screen.
