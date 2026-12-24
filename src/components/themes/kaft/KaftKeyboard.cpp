@@ -318,7 +318,5 @@ void KaftTheme::drawKeyboardHint(const GfxRenderer& renderer, const Rect band, c
   const int x = band.x + (band.width - w) / 2;
   const int y = band.y + (band.height - h) / 2;
   renderer.drawText(font, x, y, line.c_str(), true);
-#if CROSSPOINT_GRAY_UI
   if (renderer.isGrayFrame()) renderer.tintGray(x, y, w, h, KaftShade::SECONDARY);
-#endif
 }

@@ -1,7 +1,5 @@
 #include "AudioRowsActivity.h"
 
-#if CROSSFADE_AUDIO
-
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -260,4 +258,3 @@ void AudioRowsActivity::render(RenderLock&& lock) {
   UiListActivity::render(std::move(lock));
 }
 
-#endif  // CROSSFADE_AUDIO

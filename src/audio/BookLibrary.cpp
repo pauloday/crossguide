@@ -1,6 +1,3 @@
-#include "AudioConfig.h"
-
-#if CROSSFADE_AUDIO
 
 #include <Arduino.h>
 #include <HalStorage.h>
@@ -800,4 +797,3 @@ bool deleteBook(const char* bookPath) {
 
 }  // namespace audio
 
-#endif  // CROSSFADE_AUDIO

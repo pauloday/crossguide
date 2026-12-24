@@ -1,6 +1,3 @@
-#include "AudioConfig.h"
-
-#if CROSSFADE_AUDIO
 
 #include <HalStorage.h>
 
@@ -278,4 +275,3 @@ bool resume(const Item& item) {
 
 }  // namespace audio::recent
 
-#endif  // CROSSFADE_AUDIO

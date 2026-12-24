@@ -147,9 +147,7 @@ class MappedInputManager {
   HomeButtonAction homeButtonAction() const { return homeAction; }
   void resetHomeButtonInput() const {
     homeButtonInput.reset();
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS
     shortcutButtonInput.reset();
-#endif
     deferredHomeAction = HomeButtonAction::Ignore;
   }
   bool wasMenuGesture() const;
@@ -191,9 +189,7 @@ class MappedInputManager {
   bool wasBottomEdgeUpSwipe() const;
   // Fetch the pending swipe (if any) and map both endpoints to logical screen coords
   bool decodeSwipe(int& sx, int& sy, int& ex, int& ey) const;
-#if FREEINK_CAP_TOUCH
   bool wasPowerConfirmClick() const;
-#endif
   void rememberTouchHeldTime() const;
   void suppressNextRelease(Button button) const;
 
@@ -202,11 +198,9 @@ class MappedInputManager {
 #endif
   mutable RemoteButtonInput remoteInput;
   mutable HomeButtonInput homeButtonInput;
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS
   // Metalio E-Ink4-Plus side shortcut key (BOOT, read as BTN_CONFIRM).
   mutable HomeButtonInput shortcutButtonInput;
   mutable bool shortcutLongFired = false;
-#endif
   mutable PowerButtonInput powerButtonInput;
   mutable PowerButtonClickInput powerButtonClickInput;
   mutable bool powerSingleClickFrame = false;

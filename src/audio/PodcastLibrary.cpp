@@ -1,6 +1,3 @@
-#include "AudioConfig.h"
-
-#if CROSSFADE_AUDIO
 
 #include <HalStorage.h>
 #include <strings.h>
@@ -1056,4 +1053,3 @@ bool Library::loadPosition(const char* folder, const uint32_t id, EpisodeState& 
 
 }  // namespace audio::podcast
 
-#endif  // CROSSFADE_AUDIO

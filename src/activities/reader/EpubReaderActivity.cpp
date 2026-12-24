@@ -286,9 +286,7 @@ EpubReaderActivity::~EpubReaderActivity() {
 
   section.reset();
   CLIPPINGS.unload();
-#if CROSSPOINT_VECTOR_FONTS
   bookFontSystem.close();  // holds a reference to epub
-#endif
   if (pendingReadFolderMove && epub) {
     const std::string srcPath = epub->getPath();
     const std::string oldCachePath = epub->getCachePath();
@@ -330,9 +328,7 @@ bool EpubReaderActivity::loadBook() {
   spineEndsLoaded = false;
   chapterMarksLoaded = false;
   vocabularyMetadata.reset();
-#if CROSSPOINT_VECTOR_FONTS
   bookFontSystem.open(epub, renderer);
-#endif
 
   ImageBlock::clearRenderFailures();
   ImageBlock::setExtractor(epub.get(), [](void* ctx, const char* src, const char* dest) {
@@ -1627,9 +1623,7 @@ bool EpubReaderActivity::launchKOReaderSync(const bool fromMenu) {
     // The destructor can no longer save the back-stack once epub is gone.
     if (footnoteDepth > 0) saveLinkStack();
     rememberBookOnceRendered();
-#if CROSSPOINT_VECTOR_FONTS
     bookFontSystem.close();
-#endif
     epub.reset();
   }
   LOG_DBG("KOSync", "Epub released (heap after: %u)", (unsigned)ESP.getFreeHeap());
@@ -2434,7 +2428,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     if (absoluteImageGrayscale || BoardConfig::isEegoA4()) renderStatusBar();
   };
 
-#if CROSSPOINT_GRAY_UI
   // A page goes out as one gray frame, as the menus do, so its edges and the
   // status bar get the UI's gray levels instead of the B/W base plus overlay
   // below. Images add their two grayscale planes to the same frame. In night
@@ -2447,7 +2440,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   bool grayPage = renderer.hasGray16Panel() ? needsTextGrayscale && (!page->hasImages() || !display.isInverted())
                                             : sheetOpen && !page->hasImages();
   if (grayPage && pageHasImages) {
-#ifdef BOARD_HAS_PSRAM
     if (!grayPlanes || grayPlaneCapacity < imagePlaneBytes) {
       grayPlanes.reset();
       grayPlaneCapacity = 0;
@@ -2455,9 +2447,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       if (grayPlanes) grayPlaneCapacity = imagePlaneBytes;
     }
     grayPage = static_cast<bool>(grayPlanes);
-#else
-    grayPage = false;
-#endif
   }
   if (grayPage && renderer.beginGrayFrame()) {
     pageShownWithGrays = true;
@@ -2470,7 +2459,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
     page->render(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     renderStatusBar();
-#ifdef BOARD_HAS_PSRAM
     if (pageHasImages) {
       uint8_t* const lsb = grayPlanes.get();
       uint8_t* const msb = lsb + imagePlaneBytes;
@@ -2484,7 +2472,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       renderer.setRenderMode(GfxRenderer::BW);
       renderer.recordGrayPlanes(lsb, msb);
     }
-#endif
     // A menu sheet is open: renderBook() paints it over this page and pushes
     // the one frame, so the bare page is never shown. endGrayFrame keeps the
     // recorded levels for the sheet's own gray frame to build on.
@@ -2495,7 +2482,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     LOG_DBG("ERS", "Page render (gray frame): images=%d total=%lums", pageHasImages ? 1 : 0, millis() - t0);
     return;
   }
-#endif
 
   if (pageHasImagesNeedingDecode) {
     page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
@@ -2553,18 +2539,14 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     const int gwBytes = renderer.getDisplayWidthBytes();
     const size_t planeBytes = static_cast<size_t>(gwBytes) * gh;
 
-#ifdef BOARD_HAS_PSRAM
     if (!grayPlanes || grayPlaneCapacity < planeBytes) {
       grayPlanes.reset();
       grayPlaneCapacity = 0;
       grayPlanes = HalMemory::allocatePsram(2 * planeBytes);
       if (grayPlanes) grayPlaneCapacity = planeBytes;
     }
-#endif
     const int stripRows =
-#ifdef BOARD_HAS_PSRAM
         grayPlanes ? gh :
-#endif
                    STRIP_ROWS;
 
     auto renderPlaneToBuffer = [&](const bool lsbPlane, uint8_t* buf) {
@@ -2586,12 +2568,10 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     };
     uint8_t* lsbPlaneBuf = nullptr;
     uint8_t* msbPlaneBuf = nullptr;
-#ifdef BOARD_HAS_PSRAM
     if (grayPlanes) {
       lsbPlaneBuf = grayPlanes.get();
       msbPlaneBuf = grayPlanes.get() + planeBytes;
     }
-#endif
     auto internalLsb =
         (!lsbPlaneBuf && overlapRefresh && planeBufFits()) ? makeUniqueNoThrow<uint8_t[]>(planeBytes) : nullptr;
     auto internalMsb = (internalLsb && planeBufFits()) ? makeUniqueNoThrow<uint8_t[]>(planeBytes) : nullptr;
@@ -2601,7 +2581,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     }
 
     if (lsbPlaneBuf) {
-#ifdef BOARD_HAS_PSRAM
       // Images and EEGO A4 clipping highlights need separate plane passes.
       if (grayPlanes && !page->hasImages() && (!drewClippingHighlights || !BoardConfig::isEegoA4())) {
         renderer.setRenderMode(GfxRenderer::GRAYSCALE_LSB);
@@ -2610,7 +2589,6 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
         renderGrayscalePass();
         renderer.endStripTarget();
       } else
-#endif
       {
         renderPlaneToBuffer(true, lsbPlaneBuf);
         if (msbPlaneBuf) renderPlaneToBuffer(false, msbPlaneBuf);
@@ -3227,12 +3205,10 @@ constexpr OptionSheet kStatusBarOptions[] = {
 };
 static_assert(std::size(kStatusBarOptions) < ID_AUTO_OPTION - ID_STATUS_BAR_OPTION, "status bar option ids run over");
 
-#if CROSSPOINT_VECTOR_FONTS
 constexpr StrId kWeightIds[] = {StrId::STR_WEIGHT_NORMAL, StrId::STR_WEIGHT_1, StrId::STR_WEIGHT_2,
                                 StrId::STR_WEIGHT_3};
 constexpr StrId kPublisherIds[] = {StrId::STR_STATE_OFF, StrId::STR_PUBLISHER_FONTS_ACCENTS,
                                    StrId::STR_PUBLISHER_FONTS_ALL};
-#endif
 static_assert(std::size(kAlignIds) == CrossPointSettings::PARAGRAPH_ALIGNMENT_COUNT, "alignment labels");
 constexpr const char* kLineHeightLabels[] = {"0", "10", "20", "30", "45", "60", "75"};
 static_assert(std::size(kLineHeightLabels) == CrossPointSettings::LINE_COMPRESSION_COUNT, "line height labels");
@@ -3423,14 +3399,12 @@ void EpubReaderActivity::selectSheetOption(const int option) {
       repaintOverlay();  // the bar is in the menu only
       return;
     }
-#if CROSSPOINT_VECTOR_FONTS
     case Overlay::FontWeight:
       set(SETTINGS.readerTextWeight, option);
       return;
     case Overlay::Publisher:
       set(SETTINGS.publisherFonts, option);
       return;
-#endif
     default:
       return;
   }
@@ -3493,9 +3467,7 @@ void EpubReaderActivity::pushOverlayRefresh() {
 }
 
 void EpubReaderActivity::endOverlayGrayFrame() {
-#if CROSSPOINT_GRAY_UI
   if (overlayGrayFrame) renderer.endGrayFrame();
-#endif
   overlayGrayFrame = false;
 }
 
@@ -3658,10 +3630,8 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
     rows[n++] = ID_STATUS_BAR;
     rows[n++] = ID_PAGE_TURNING;
     rows[n++] = ID_EMBEDDED;
-#if CROSSPOINT_VECTOR_FONTS
     // Publisher fonts only apply with the book's styles on; the saved value is kept while hidden.
     if (SETTINGS.embeddedStyle != 0) rows[n++] = ID_PUBLISHER;
-#endif
     rows[n++] = ID_IMAGE_DISPLAY;
     rows[n++] = ID_DICTIONARY;
     return n;
@@ -3873,9 +3843,7 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
       back(StrId::STR_FONT);
       // Rows in order; Font weight only with vector fonts.
       static constexpr int kIds[] = {ID_FONT, ID_SIZE,
-#if CROSSPOINT_VECTOR_FONTS
                                      ID_WEIGHT,
-#endif
                                      ID_TEXT_AA, ID_FOCUS};
       pagedRows(static_cast<int>(std::size(kIds)), settingsPage, 0, [&](ReaderToolbarUi::Item& it, const int i) {
         switch (kIds[i]) {
@@ -3887,12 +3855,10 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
             setRow(it, Kind::Row, ID_SIZE, StrId::STR_READER_MENU_FONT_SIZE,
                    std::to_string(readerSizeLabel(SETTINGS.fontPointSize)) + (readerSizesInRealPoints() ? "pt" : ""));
             break;
-#if CROSSPOINT_VECTOR_FONTS
           case ID_WEIGHT:
             setRow(it, Kind::Row, ID_WEIGHT, StrId::STR_READER_MENU_FONT_WEIGHT,
                    I18N.get(kWeightIds[SETTINGS.readerTextWeight % std::size(kWeightIds)]));
             break;
-#endif
           case ID_TEXT_AA:
             setRow(it, Kind::Toggle, ID_TEXT_AA, StrId::STR_TEXT_AA, {}, SETTINGS.textAntiAliasing,
                    I18N.get(StrId::STR_TEXT_AA_DETAIL));
@@ -3957,14 +3923,12 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
             setRow(it, Kind::Toggle, ID_EMBEDDED, StrId::STR_EMBEDDED_STYLE, {}, SETTINGS.embeddedStyle,
                    I18N.get(StrId::STR_EMBEDDED_STYLE_DETAIL));
             break;
-#if CROSSPOINT_VECTOR_FONTS
           case ID_PUBLISHER:
             setRow(it, Kind::Row, ID_PUBLISHER, StrId::STR_PUBLISHER_FONTS,
                    I18N.get(kPublisherIds[SETTINGS.publisherFonts % std::size(kPublisherIds)]), false,
                    I18N.get(StrId::STR_PUBLISHER_FONTS_DETAIL));
             it.child = true;  // a property of Embedded style
             break;
-#endif
           case ID_IMAGE_DISPLAY:
             setRow(it, Kind::Row, ID_IMAGE_DISPLAY, StrId::STR_IMAGE_DISPLAY,
                    I18N.get(kImageIds[SETTINGS.imageRendering % CrossPointSettings::IMAGE_RENDERING_COUNT]));
@@ -4268,7 +4232,6 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
       break;
     }
 
-#if CROSSPOINT_VECTOR_FONTS
     case Overlay::FontWeight: {
       back(StrId::STR_READER_MENU_FONT_WEIGHT);
       const int cur = SETTINGS.readerTextWeight % static_cast<int>(std::size(kWeightIds));
@@ -4290,11 +4253,6 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
           true);
       break;
     }
-#else
-    case Overlay::FontWeight:
-    case Overlay::Publisher:
-      break;
-#endif
 
     case Overlay::Orientation: {
       back(StrId::STR_ORIENTATION);
@@ -4446,13 +4404,11 @@ void EpubReaderActivity::selectFont(const int index) {
 
 void EpubReaderActivity::renderOverlay() {
   if (!epub || !section || !toolbarUi) return;
-#if CROSSPOINT_GRAY_UI
   // The page under the sheet stays as the framebuffer has it; only what is
   // drawn from here on has its levels recorded.
   if (!overlayGrayFrame) {
     overlayGrayFrame = renderer.beginGrayFrame();
   }
-#endif
   ReaderToolbarUi::Sheet& sheet = toolbarUi->sheet();
   sheet.clear();
   sheet.headerTitle = epub->getTitle();
@@ -4713,14 +4669,12 @@ void EpubReaderActivity::activateMenuId(const int id) {
     case ID_MARGIN:
       openOverlay(Overlay::Margin);
       return;
-#if CROSSPOINT_VECTOR_FONTS
     case ID_WEIGHT:
       openOverlay(Overlay::FontWeight);
       return;
     case ID_PUBLISHER:
       openOverlay(Overlay::Publisher);
       return;
-#endif
     case ID_FOCUS:
       SETTINGS.focusReadingEnabled = SETTINGS.focusReadingEnabled ? 0 : 1;
       applyTextSettingLive();

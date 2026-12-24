@@ -6,22 +6,6 @@ namespace navstrip {
 
 bool available(const Place place) {
   switch (place) {
-#if !CROSSPOINT_OFFLINE_MAPS
-    case Place::Map:
-      return false;
-#endif
-#if !CROSSPOINT_WIKI
-    case Place::Wiki:
-      return false;
-#endif
-#if !(CROSSFADE_AUDIO && CROSSPOINT_VOICE_NOTES)
-    case Place::Recorder:
-      return false;
-#endif
-#if !CROSSFADE_AUDIO
-    case Place::Audio:
-      return false;
-#endif
     default:
       return true;
   }

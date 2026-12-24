@@ -30,30 +30,11 @@ std::recursive_mutex& shaperMutex() {
 // running total exact. The header keeps the platform's malloc alignment.
 constexpr size_t kHeader = alignof(std::max_align_t) > sizeof(size_t) ? alignof(std::max_align_t) : sizeof(size_t);
 
-#ifdef BOARD_HAS_PSRAM
 constexpr size_t kDefaultBudget = 1024 * 1024;
 constexpr size_t kInternalReserve = 0;
 constexpr size_t kMaxLiveFaces = 8;
-#else
-// An Indic face's 5-80 KB of layout tables are flash-mapped (see
-// FlashBlobCache.h); when they are not, they count here. When the budget runs
-// out, appendShapedRun() drops every face and retries with just the one it
-// needs. The reserve is free heap left to the section build and page render.
-// It is counted against the total, not the largest block: shaping allocates
-// at most a few KB at a time, and a fragmented C3 heap rarely has a 20 KB
-// block to spare while reading.
-constexpr size_t kDefaultBudget = 64 * 1024;
-constexpr size_t kInternalReserve = 20 * 1024;
-constexpr size_t kMaxLiveFaces = 2;  // regular + bold without rebuilding on every style change
-#endif
 
-#ifdef BOARD_HAS_PSRAM
 constexpr size_t kMaxHeapSource = SIZE_MAX;  // the budget alone bounds it
-#else
-// The small layout fonts (Tamil, Gurmukhi, Malayalam, Sinhala Sans: 7-16 KB)
-// may sit in the heap; larger ones shape only mapped from flash.
-constexpr size_t kMaxHeapSource = 16 * 1024;
-#endif
 
 size_t gBudget = kDefaultBudget;
 uint32_t gShapedRuns = 0;
@@ -141,13 +122,8 @@ void* budgetedRealloc(void* ptr, const size_t size) {
 // is shaped at least twice; common words recur throughout a chapter. A small
 // direct-mapped cache over one fixed arena serves repeats without touching
 // the allocator: when the arena fills it is simply reset.
-#ifdef BOARD_HAS_PSRAM
 constexpr uint32_t kCacheSlots = 256;
 constexpr uint32_t kCacheArenaBytes = 32 * 1024;
-#else
-constexpr uint32_t kCacheSlots = 128;
-constexpr uint32_t kCacheArenaBytes = 4 * 1024;
-#endif
 
 struct CacheSlot {
   const ComplexShaper* owner;
@@ -210,13 +186,8 @@ void cacheStore(const ComplexShaper* owner, const uint32_t scale, const uint32_t
 // every text that failed to shape (an entry with no output), so the second
 // pass fails it too and draws the fallback the first pass measured. Entries
 // are appended until the cap and then the memo simply stops growing.
-#ifdef BOARD_HAS_PSRAM
 constexpr uint32_t kMemoMaxEntries = 2048;
 constexpr uint32_t kMemoMaxBytes = 128 * 1024;
-#else
-constexpr uint32_t kMemoMaxEntries = 384;
-constexpr uint32_t kMemoMaxBytes = 16 * 1024;
-#endif
 
 CacheSlot* gMemo = nullptr;
 uint32_t gMemoCount = 0;

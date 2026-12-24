@@ -33,7 +33,6 @@ SdCardFontSystem::~SdCardFontSystem() = default;
 
 namespace {
 
-#if CROSSPOINT_VECTOR_FONTS
 int computeTtfFontId(const char* familyName, const uint32_t contentKey, const uint8_t pointSize,
                      const bool uiFallback = false) {
   static constexpr char VERSION_SALT[] = "TTF-content-v1";
@@ -127,7 +126,6 @@ size_t computeTtfPrefixBytes(HalFile& file, const size_t fileLen, const size_t m
   }
   return foundCoreTable ? neededEnd : fallback;
 }
-#endif  // CROSSPOINT_VECTOR_FONTS
 
 // Point the reader font size at a size the given family actually ships, and
 // persist the change so the settings UI and the loaded font never disagree.
@@ -174,11 +172,7 @@ static_assert(std::size(kUiMediumFaces) == 6, "SdCardFontSystem::uiMediumTtf_ ho
 
 // The Metalio E-Ink 4 Plus has no raster UI faces, so Allo is its only UI font:
 // every path that would restore the built-ins rebuilds Allo instead.
-#if CROSSPOINT_ALLO_ONLY_UI
 constexpr bool kAlloOnlyUi = true;
-#else
-constexpr bool kAlloOnlyUi = false;
-#endif
 
 // A UI slot's point size at the user's UI font size.
 uint8_t scaledUiPointSize(const uint8_t pointSize) {
@@ -203,7 +197,6 @@ void SdCardFontSystem::begin(GfxRenderer& renderer, const EpdFontFamily* small, 
   refreshRegistry();
   renderer_ = &renderer;
   cpfontVariants_.reserve(MAX_CPFONT_VARIANTS);
-#if CROSSPOINT_VECTOR_FONTS
   ttfVariants_.reserve(MAX_TTF_VARIANTS);
   if (auto* fcm = renderer.getFontCacheManager()) {
     fcm->setReleaseCallback(
@@ -213,23 +206,18 @@ void SdCardFontSystem::begin(GfxRenderer& renderer, const EpdFontFamily* small, 
         },
         this);
   }
-#endif
   FontVariantProvider provider;
   provider.ctx = this;
   provider.resolve = [](void* ctx, const int fontId, const float scale) {
     return static_cast<SdCardFontSystem*>(ctx)->resolveVariant(fontId, scale);
   };
   provider.load = [](void* ctx, const int fontId) {
-#if CROSSPOINT_VECTOR_FONTS
     if (bookFontSystem.load(fontId)) return true;
-#endif
     return static_cast<SdCardFontSystem*>(ctx)->loadVariant(fontId);
   };
-#if CROSSPOINT_VECTOR_FONTS
   provider.resolveFamily = [](void*, const uint32_t family, const float scale) {
     return bookFontSystem.resolve(family, scale);
   };
-#endif
   renderer.setFontVariantProvider(provider);
 
   // Register this system as the SD font ID resolver in settings.
@@ -243,14 +231,12 @@ void SdCardFontSystem::begin(GfxRenderer& renderer, const EpdFontFamily* small, 
   if (SETTINGS.sdFontFamilyName[0] != '\0') {
     const auto* family = registry_.findFamily(SETTINGS.sdFontFamilyName);
     if (family) {
-#if CROSSPOINT_VECTOR_FONTS
       if (family->vector) {
         // Vector (.ttf/.otf) families load through the FreeInkFont path; the
         // .cpfont manager below rejects them ("Invalid magic bytes") and would
         // wipe the user's selection on every boot.
         loadTtfFamily(*family, renderer, /*registryWasDirty=*/false, /*setupFallbacks=*/false);
       } else
-#endif
           if (manager_.loadFamily(*family, renderer, SETTINGS.fontPointSize)) {
         snapFontPointSizeTo(manager_.currentPointSize());
         LOG_DBG("SDFS", "Loaded SD card font family: %s", SETTINGS.sdFontFamilyName);
@@ -263,9 +249,7 @@ void SdCardFontSystem::begin(GfxRenderer& renderer, const EpdFontFamily* small, 
     }
   }
 
-#if CROSSPOINT_VECTOR_FONTS
   if (kAlloOnlyUi) loadBundledReaderTtf(renderer);
-#endif
 
   // The optional UI faces must fit alongside the saved reader font.
   applyUiFont(renderer, SETTINGS.uiFontFamilyName);
@@ -277,14 +261,9 @@ void SdCardFontSystem::refreshIfDirty() {
 }
 
 void SdCardFontSystem::refreshRegistry() {
-#if CROSSPOINT_VECTOR_FONTS
   scanSavedFamilies(/*automaticRetry=*/false);
-#else
-  registry_.discover();
-#endif
 }
 
-#if CROSSPOINT_VECTOR_FONTS
 void SdCardFontSystem::scanSavedFamilies(const bool automaticRetry) {
   // The same scan serves both roles that were already waiting for discovery.
   readerFontRetrySpent_ = automaticRetry && (readerFontRetrySpent_ || readerFontUnavailable_);
@@ -301,15 +280,12 @@ void SdCardFontSystem::scanSavedFamilies(const bool automaticRetry) {
     uiFontRecoveryPending_ = false;
   }
 }
-#endif
 
 void SdCardFontSystem::handleMissingFamily() const {
-#if CROSSPOINT_VECTOR_FONTS
   if (readerFontUnavailable_) {
     LOG_DBG("SDFS", "SD font scan incomplete; keeping selection: %s", SETTINGS.sdFontFamilyName);
     return;
   }
-#endif
   LOG_DBG("SDFS", "SD font family not found on card: %s (clearing)", SETTINGS.sdFontFamilyName);
   SETTINGS.clearSdFontFamily();
 }
@@ -325,7 +301,6 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer, [[maybe_unused]] cons
     refreshRegistry();
   }
 
-#if CROSSPOINT_VECTOR_FONTS
   const char* wantedFamily = SETTINGS.sdFontFamilyName;
   const char* savedUiFamily = SETTINGS.uiFontFamilyName;
   if (!*savedUiFamily || (uiFontRecoveryPending_ && strcmp(savedUiFamily, activeUiFontName_) == 0)) {
@@ -338,15 +313,11 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer, [[maybe_unused]] cons
   if (retryReader) {
     scanSavedFamilies(/*automaticRetry=*/true);
   }
-#endif
 
   ensureReaderFontLoaded(renderer, registryWasDirty);
-#if CROSSPOINT_VECTOR_FONTS
   // Metalio: no SD reader face loaded (none chosen, or it failed or was dropped): read Allo.
   if (kAlloOnlyUi) loadBundledReaderTtf(renderer);
-#endif
 
-#if CROSSPOINT_VECTOR_FONTS
   if (retryUnavailable && uiFontRecoveryPending_) {
     if (!registryWasDirty && !retryReader && !uiFontRetrySpent_ && !registry_.findFamily(savedUiFamily)) {
       // A UI-only retry must not force a working reader font to reload.
@@ -358,12 +329,10 @@ void SdCardFontSystem::ensureLoaded(GfxRenderer& renderer, [[maybe_unused]] cons
       applyUiFont(renderer, savedUiFamily);
     }
   }
-#endif
 }
 
 void SdCardFontSystem::ensureReaderFontLoaded(GfxRenderer& renderer, const bool registryWasDirty) {
   const char* wantedFamily = SETTINGS.sdFontFamilyName;
-#if CROSSPOINT_VECTOR_FONTS
   // Vector (.ttf/.otf) family selected: route through the FreeInkFont path and
   // drop any pre-rasterized (.cpfont) font that was loaded.
   if (wantedFamily[0] != '\0') {
@@ -382,7 +351,6 @@ void SdCardFontSystem::ensureReaderFontLoaded(GfxRenderer& renderer, const bool 
   // Not on a vector family — ensure any previously-loaded TTF font is released
   // before the pre-rasterized/built-in path below takes over.
   if (!ttfFamily_.empty() || readerBundledAllo_) unloadTtf(renderer);
-#endif
 
   const std::string& currentFamily = manager_.currentFamilyName();
 
@@ -514,9 +482,7 @@ int SdCardFontSystem::variantFontId(const int readerFontId, const uint8_t pointS
 }
 
 void SdCardFontSystem::releaseForStorage(GfxRenderer& renderer) {
-#if CROSSPOINT_VECTOR_FONTS
   unloadTtf(renderer);
-#endif
   unloadCpfonts(renderer);
   applyUiFont(renderer, "");
 }
@@ -540,14 +506,12 @@ void SdCardFontSystem::clearCpfontUiFallbacks(GfxRenderer& renderer) {
 }
 
 const char* SdCardFontSystem::activeUiFontName() const {
-#if CROSSPOINT_VECTOR_FONTS
   if (uiTtfFailed()) return "";
-#endif
   return activeUiFontName_;
 }
 
 bool SdCardFontSystem::supportsUiFont(const SdCardFontFamilyInfo& family) {
-  if (family.vector) return CROSSPOINT_VECTOR_FONTS;
+  if (family.vector) return true;
   return std::all_of(std::begin(kUiFontSizes), std::end(kUiFontSizes),
                      [&](const UiFontSize& ui) { return family.hasSize(bitmapUiSize(family, ui.pointSize)); });
 }
@@ -569,10 +533,8 @@ bool SdCardFontSystem::loadUiCpfonts(const SdCardFontFamilyInfo& family, GfxRend
 }
 
 bool SdCardFontSystem::applyUiFont(GfxRenderer& renderer, const char* want) {
-#if CROSSPOINT_VECTOR_FONTS
   unloadUiTtf(renderer);
   uiTtfFailed_.store(false, std::memory_order_relaxed);
-#endif
   uiCpfonts_.unloadAll(renderer);
   activeUiFontName_[0] = '\0';
   bundledUiActive_ = false;
@@ -585,29 +547,20 @@ bool SdCardFontSystem::applyUiFont(GfxRenderer& renderer, const char* want) {
       // reader-based fallbacks first to make room for the new font.
       renderer.clearFallbackFonts();
       clearCpfontUiFallbacks(renderer);
-#if CROSSPOINT_VECTOR_FONTS
       clearTtfUiFallbacks(renderer);
       const bool loaded = family->vector ? loadUiTtf(*family, renderer) : loadUiCpfonts(*family, renderer);
-#else
-      const bool loaded = loadUiCpfonts(*family, renderer);
-#endif
       if (loaded) {
-#if CROSSPOINT_VECTOR_FONTS
         uiFontRecoveryPending_ = false;
-#endif
         snprintf(activeUiFontName_, sizeof(activeUiFontName_), "%s", want);
         LOG_DBG("SDFS", "UI font: %s", want);
         return true;
       }
     }
     LOG_ERR("SDFS", "UI font '%s' missing or failed to load; using built-in", want);
-#if CROSSPOINT_VECTOR_FONTS
     unloadUiTtf(renderer);
     uiTtfFailed_.store(false, std::memory_order_relaxed);
-#endif
     uiCpfonts_.unloadAll(renderer);
   }
-#if CROSSPOINT_VECTOR_FONTS
   // No UI font chosen (or, on a board without raster faces, any UI font that
   // failed): Allo from flash. Other boards also keep the built-in bitmap faces
   // for any glyph it lacks.
@@ -627,12 +580,9 @@ bool SdCardFontSystem::applyUiFont(GfxRenderer& renderer, const char* want) {
     unloadUiTtf(renderer);
     uiTtfFailed_.store(false, std::memory_order_relaxed);
   }
-#endif
   restoreBuiltinUiFonts(renderer);
   setupUiFallbacks(renderer);
-#if CROSSPOINT_VECTOR_FONTS
   setupTtfUiFallbacks(renderer);
-#endif
   return *want == '\0';
 }
 
@@ -661,9 +611,7 @@ void SdCardFontSystem::rebuildScaledUiFonts(GfxRenderer& renderer) {
   if (SETTINGS.uiFontScale == scaledUiPercent_) return;
   // Fallbacks loaded at the old size; applyUiFont sets them up again.
   clearCpfontUiFallbacks(renderer);
-#if CROSSPOINT_VECTOR_FONTS
   clearTtfUiFallbacks(renderer);
-#endif
   for (const auto& ui : kUiFontSizes) renderer.removeFont(ui.fontId);
   for (auto& family : scaledUiFamilies_) family.reset();
   scaledUiFaces_.clear();
@@ -701,7 +649,6 @@ int SdCardFontSystem::resolveVariant(const int fontId, const float scale) {
   if (const int builtin = builtinReaderFontVariant(fontId, scale); builtin != 0) {
     return renderer_->getFontMap().count(builtin) ? builtin : 0;
   }
-#if CROSSPOINT_VECTOR_FONTS
   if (ttf_ && fontId == ttfFontId_) {
     // Vector faces render at any size.
     const int pointSize = std::clamp(static_cast<int>(ttfPointSize_ * scale + 0.5f), 6, 72);
@@ -709,7 +656,6 @@ int SdCardFontSystem::resolveVariant(const int fontId, const float scale) {
     const int id = variantFontId(fontId, static_cast<uint8_t>(pointSize));
     return loadTtfVariant(static_cast<uint8_t>(pointSize), id) ? id : 0;
   }
-#endif
   const std::string& familyName = manager_.currentFamilyName();
   if (familyName.empty() || fontId != manager_.getFontId(familyName)) return 0;
   const auto* family = registry_.findFamily(familyName);
@@ -740,7 +686,6 @@ int SdCardFontSystem::resolveVariant(const int fontId, const float scale) {
 }
 
 bool SdCardFontSystem::loadVariant(const int fontId) {
-#if CROSSPOINT_VECTOR_FONTS
   if (ttf_) {
     for (int pointSize = 6; pointSize <= 72; ++pointSize) {
       if (variantFontId(ttfFontId_, static_cast<uint8_t>(pointSize)) == fontId) {
@@ -749,7 +694,6 @@ bool SdCardFontSystem::loadVariant(const int fontId) {
     }
     return false;
   }
-#endif
   const std::string& familyName = manager_.currentFamilyName();
   if (familyName.empty()) return false;
   const auto* family = registry_.findFamily(familyName);
@@ -795,20 +739,16 @@ bool SdCardFontSystem::loadCpfontVariant(const SdCardFontFamilyInfo& family, con
 }
 
 int SdCardFontSystem::resolveFontId(const char* familyName, uint8_t /*pointSize*/) const {
-#if CROSSPOINT_VECTOR_FONTS
   // A loaded vector (.ttf) family answers first — it isn't in the .cpfont manager.
   // The bundled Allo reader answers to the built-in (empty) name.
   if (ttfFontId_ != 0 && familyName && (ttfFamily_ == familyName || (readerBundledAllo_ && !*familyName))) {
     return ttfFontId_;
   }
-#endif
   // The manager holds exactly one reader-size font, already selected for
   // SETTINGS.fontPointSize, so the size argument is implicit — always return
   // that font's ID. ensureLoaded() must have run for the current settings first.
   return manager_.getFontId(familyName);
 }
-
-#if CROSSPOINT_VECTOR_FONTS
 
 SdCardFontSystem::TtfSource* SdCardFontSystem::unusedTtfSources(const TtfSource* other) {
   return other == sourceSlots_[0] ? sourceSlots_[1] : sourceSlots_[0];
@@ -1319,4 +1259,3 @@ void SdCardFontSystem::loadTtfFamily(const SdCardFontFamilyInfo& family, GfxRend
   LOG_DBG("SDFS", "Loaded TTF font: %s @ %upt (id %d)", family.name.c_str(), size, ttfFontId_);
 }
 
-#endif  // CROSSPOINT_VECTOR_FONTS

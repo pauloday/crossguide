@@ -1,7 +1,5 @@
 #include "NoteActivity.h"
 
-#if CROSSFADE_AUDIO && CROSSPOINT_VOICE_NOTES
-
 #include <GfxRenderer.h>
 #include <I18n.h>
 
@@ -97,4 +95,3 @@ bool NoteActivity::handleFoot() {
 
 const char* NoteActivity::confirmLabel() const { return tr(STR_AUDIO_PLAY_PAUSE); }
 
-#endif

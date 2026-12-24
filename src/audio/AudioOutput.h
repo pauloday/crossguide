@@ -5,8 +5,7 @@
 #include <atomic>
 #include <cstdint>
 
-#include "AudioConfig.h"
-#if CROSSFADE_AUDIO_LE
+#ifndef SIMULATOR
 #include "LeAudioLink.h"
 #endif
 
@@ -24,18 +23,16 @@
 // plays in real time. Both go through feedStep(), so what moves sound to the
 // earphones and counts it as played is the same code everywhere.
 //
-// There is a second route: Bluetooth LE Audio earbuds (LeAudioLink.h, with
-// CROSSFADE_AUDIO_LE). The ring, the fades, feedStep() and the played count
-// are the same; the sink is LeStream (48 kHz stereo into a 60 ms FIFO, LC3
-// frames out per bud) and the USB host is never started on that route, so the
-// serial log stays.
+// There is a second route: Bluetooth headphones (LeAudioLink.h). The ring, the
+// fades, feedStep() and the played count are the same; the sink is LeStream
+// (48 kHz stereo into a 60 ms FIFO) and the USB host is never started on that
+// route, so the serial log stays.
 //
-// Without CROSSFADE_AUDIO_LE the route is still part of this class: every
-// place that depends on the route asks the le...() hooks below, and
-// AudioOutputNoLe.cpp answers them ("not here"). setRoute(LeAudio) is refused.
+// The simulator has no Bluetooth route: AudioOutputNoLe.cpp answers the
+// le...() hooks below ("not here") and setRoute(LeAudio) is refused.
 namespace audio {
 
-#if CROSSFADE_AUDIO_LE
+#ifndef SIMULATOR
 class LeStream;
 #endif
 
@@ -179,12 +176,13 @@ class Output {
   void simPump();
 
   // --- Route ---
-  // True when this build has the route (Usb needs CROSSFADE_AUDIO_WIRED, LeAudio needs CROSSFADE_AUDIO_LE, Speaker
-  // needs CROSSFADE_AUDIO_SPEAKER).
-  static constexpr bool routeAvailable(const OutputRoute route) {
-    return route == OutputRoute::Usb       ? CROSSFADE_AUDIO_WIRED != 0
-           : route == OutputRoute::Speaker ? CROSSFADE_AUDIO_SPEAKER != 0
-                                           : CROSSFADE_AUDIO_LE != 0;
+  // True when this build has the route: all but Bluetooth in the simulator.
+  static constexpr bool routeAvailable([[maybe_unused]] const OutputRoute route) {
+#ifdef SIMULATOR
+    return route != OutputRoute::LeAudio;
+#else
+    return true;
+#endif
   }
   // Whether the earbuds are the output for a saved choice (0 wired, 1 earbuds): the choice where the build has
   // both routes, else the one it has.
@@ -204,16 +202,12 @@ class Output {
   // The earbuds route's codec rate, and the sound its FIFO still holds.
   uint32_t leRate() const;
   uint32_t leQueuedMs();
-#if CROSSFADE_AUDIO_LE
-  // The earbuds' link (the encoder test without a radio in this build). Set
-  // before the route starts; tests put their own.
+#ifndef SIMULATOR
+  // The Bluetooth link. Set before the route starts.
   void setLeLink(LeLink* link);
   LeLink* leLink() const;
-  // The LC3 encoder the earbuds route uses (liblc3; tests may put a recorder).
-  void setLeEncoder(LeFrameEncoder* encoder) { leEncoder_ = encoder; }
-  // 5j: the encoder (its states and, on the device, its tasks) is held right now; leWatch() gives it back once the
-  // link's radio is off.
-  bool leEncoderHeld() const { return leEncoder_ != nullptr; }
+  // The sending task is held right now; leWatch() gives it back once the link's radio is off.
+  bool leEncoderHeld() const { return leEncoderHeld_; }
   LeStream& leStream();
   // Follows the link (feeder side; also called by setRoute and openStream):
   // earbuds gone while present = unplugged, their own volume changes. Cheap
@@ -225,14 +219,14 @@ class Output {
   // 10 s statistics line.
   FeedStep leFeedOnce();
   int leEncodeOnce();
-#endif  // CROSSFADE_AUDIO_LE
+#endif  // SIMULATOR
 
   // The feeder (the device's feeder task, simPump() elsewhere): moves one
   // chunk from the ring to `sink`. Sound counts as played only once the sink
   // took it; a chunk it would not take is kept and offered again.
   FeedStep feedStep(OutputSink& sink);
 
-#if !CROSSFADE_AUDIO_USB
+#ifdef SIMULATOR
   // --- The pretend earphones (simulator and host tests) ---
   struct Sim {
     bool resumeFails = false;      // they refuse to run the stream
@@ -265,7 +259,7 @@ class Output {
   void fadeOutAndDrain();
   void noteFlush() { flushSerial_.fetch_add(1); }
   // The earbuds route: what AudioOutput.cpp asks wherever the route matters.
-  // AudioOutputLe.cpp with CROSSFADE_AUDIO_LE, else AudioOutputNoLe.cpp.
+  // AudioOutputLe.cpp on the device, AudioOutputNoLe.cpp in the simulator.
   // The reader's speaker (AudioOutputSpeaker.cpp; the simulator plays it on the pretend earphones).
   bool speakerStart();
   bool speakerOpenStream(uint32_t rate);
@@ -277,12 +271,12 @@ class Output {
   bool leSetRunning(bool running, uint32_t fadeMs);
   void leFlush();
   void leSimPump();  // simulator and tests: feeder and encoder in one go
-#if CROSSFADE_AUDIO_LE
+#ifndef SIMULATOR
   void leApplyVolume();
   void leLogStats();
   void lePlatformStart();     // device: the feeder task
-  void lePlatformEncoder();   // device: the encoder states and task, once the buds stream (c.9.2)
-  void lePlatformEncoderRelease();  // device: both given back once the link's radio is off (4c)
+  void lePlatformEncoder();   // device: the sending task, once the headphones stream
+  void lePlatformEncoderRelease();  // device: given back once the link's radio is off (4c)
   void leCpuLock(bool held);  // device: full CPU speed while the earbuds play
   bool leFeederBusy() const;
 #endif
@@ -290,8 +284,8 @@ class Output {
   std::atomic<OutputRoute> route_{OutputRoute::Usb};
   std::atomic<bool> leStarted_{false};
   std::atomic<bool> speakerStarted_{false};
-#if CROSSFADE_AUDIO_LE
-  LeFrameEncoder* leEncoder_ = nullptr;
+#ifndef SIMULATOR
+  bool leEncoderHeld_ = false;
   std::atomic<bool> leWatchBusy_{false};
   uint32_t leVersionSeen_ = 0;
   bool leWatchedOnce_ = false;

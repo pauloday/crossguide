@@ -6,7 +6,6 @@
 #include <HalTiltSensor.h>
 #include <I18n.h>
 #include <SdCardFontRegistry.h>
-#include <VectorFontSupport.h>
 
 #include <algorithm>
 #include <cstring>
@@ -215,9 +214,7 @@ inline std::vector<ShortPowerButtonOption> powerButtonOptions() {
     options.push_back({StrId::STR_READER_MENU, CrossPointSettings::PWR_READER_MENU});
   }
   if (Frontlight.present()) options.push_back({StrId::STR_FRONTLIGHT, CrossPointSettings::PWR_FRONTLIGHT});
-#if CROSSFADE_AUDIO
   options.push_back({StrId::STR_AUDIO_PLAY_OR_PAUSE, CrossPointSettings::PWR_PLAY_PAUSE});
-#endif
   options.push_back({StrId::STR_BOOKMARK_OPTION, CrossPointSettings::PWR_BOOKMARK});
   options.push_back({StrId::STR_FORCE_REFRESH, CrossPointSettings::FORCE_REFRESH});
   return options;

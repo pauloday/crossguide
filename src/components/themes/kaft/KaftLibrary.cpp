@@ -8,9 +8,7 @@
 #include <Logging.h>
 #include <Memory.h>
 
-#if CROSSPOINT_GRAY_UI_FULL_TONE
 #include <esp_heap_caps.h>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -62,7 +60,6 @@ const CoverLuts& coverLuts() {
   return luts;
 }
 
-#if CROSSPOINT_GRAY_UI_FULL_TONE
 // The shelf's covers, kept in PSRAM for the next page turn or the next visit:
 // reading them from the card again is slow. One byte per pixel, about 220 KB
 // each, so 1.5 MB with every slot filled.
@@ -129,13 +126,10 @@ const ShelfCover* shelfCover(const GfxRenderer& renderer, const std::string& pat
   LOG_DBG("LIB", "shelf cover read: %lu ms", millis() - start);
   return oldest;
 }
-#endif
 }  // namespace
 
 void KaftTheme::releaseReadingShelf() const {
-#if CROSSPOINT_GRAY_UI_FULL_TONE
   for (ShelfCover& slot : shelfCache) dropShelfCover(slot);
-#endif
 }
 
 const uint8_t* kaftCoverToneLut() { return coverLuts().lut[0]; }
@@ -241,11 +235,7 @@ int KaftTheme::drawEmptyState(GfxRenderer& renderer, const Rect area, const Empt
     const int x = area.x + (area.width - w) / 2;
     const int ty = top + (lineH - renderer.getLineHeight(fontId)) / 2;
     renderer.drawText(fontId, x, ty, shown.c_str(), true, style);
-#if CROSSPOINT_GRAY_UI
     if (gray) renderer.tintGray(x, ty, w, renderer.getLineHeight(fontId), GRAY_TEXT_LEVEL);
-#else
-    (void)gray;
-#endif
   };
   centred(UI_12_FONT_ID, y, lineTitle, title, EpdFontFamily::BOLD, false);
   y += lineTitle;
@@ -277,11 +267,7 @@ void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
     const int w = renderer.getTextWidth(fontId, text, style);
     const int x = area.x + (area.width - w) / 2;
     renderer.drawText(fontId, x, y, text, true, style);
-#if CROSSPOINT_GRAY_UI
     if (gray) renderer.tintGray(x, y, w, renderer.getLineHeight(fontId), GRAY_TEXT_LEVEL);
-#else
-    (void)gray;
-#endif
   };
 
   if (spec.mode == ReadingShelfSpec::Mode::NothingReading) {
@@ -374,14 +360,11 @@ void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
       return Rect(x, y, w, ht);
     };
     const auto tone = [&](const Rect& art) {
-#if CROSSPOINT_GRAY_UI
       renderer.remapGray(art.x, art.y, art.width, art.height, coverLuts().lut[fade]);
-#endif
       return art;
     };
     if (!book.coverBmpPath.empty()) {
       const std::string thumb = UITheme::getCoverThumbPath(book.coverBmpPath, thumbHeight);
-#if CROSSPOINT_GRAY_UI_FULL_TONE
       if (renderer.isGrayFrame()) {
         if (const ShelfCover* cover = shelfCover(renderer, thumb)) {
           const Rect art = place(cover->logicalWidth, cover->logicalHeight);
@@ -390,7 +373,6 @@ void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
           return art;
         }
       }
-#endif
       HalFile file;
       if (Storage.openFileForRead("LIB", thumb, file)) {
         Bitmap bitmap(file);
@@ -449,7 +431,6 @@ void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
   const int barY = frontY + coverH + gap;
   const int fillW = coverW * std::clamp(spec.progress, 0, 100) / 100;
   const int barR = barH / 2;
-#if CROSSPOINT_GRAY_UI
   if (renderer.isGrayFrame()) {
     renderer.fillRoundedRect(frontX, barY, coverW, barH, barR, Color::Black);
     renderer.tintGray(frontX, barY, coverW, barH, BAR_TRACK_LEVEL);
@@ -460,7 +441,6 @@ void KaftTheme::drawReadingShelf(GfxRenderer& renderer, const Rect area, const R
       renderer.tintGray(frontX, barY, w, barH, BAR_FILL_LEVEL);
     }
   } else
-#endif
   {
     renderer.fillRoundedRect(frontX, barY, coverW, barH, barR, Color::LightGray);
     if (fillW > 0) renderer.fillRoundedRect(frontX, barY, std::max(fillW, barH), barH, barR, Color::Black);

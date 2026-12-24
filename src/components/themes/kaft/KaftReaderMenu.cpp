@@ -44,11 +44,7 @@ constexpr int SLIDER_THUMB_MIN = 33;  // the 0% fill is this wide, so the min la
 void levelText(const GfxRenderer& r, const int font, const int x, const int y, const char* text, const int level,
                const EpdFontFamily::Style style) {
   r.drawText(font, x, y, text, true, style);
-#if CROSSPOINT_GRAY_UI
   if (level > 0 && r.isGrayFrame()) r.tintGray(x, y, r.getTextWidth(font, text, style), r.getLineHeight(font), level);
-#else
-  (void)level;
-#endif
 }
 
 void centredY(const GfxRenderer& r, const int font, const Rect& rc, const int x, const char* text, const int level,
@@ -662,11 +658,9 @@ void KaftTheme::drawSelectionTeardrop(const GfxRenderer& r, const Rect rect, con
 }
 
 void KaftTheme::drawSelectionFill(const GfxRenderer& r, const Rect rect) const {
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) {
     r.veilGray(rect.x, rect.y, rect.width, rect.height, 300);
     return;
   }
-#endif
   BaseTheme::drawSelectionFill(r, rect);
 }

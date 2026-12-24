@@ -22,11 +22,9 @@ void FontCacheManager::clearCache() {
   for (auto& [id, font] : sdCardFonts_) {
     font->clearCache();
   }
-#if CROSSPOINT_VECTOR_FONTS
   for (auto& [id, font] : ttfFonts_) {
     if (font) font->clearCache();
   }
-#endif
 }
 
 void FontCacheManager::releaseSdFontCaches() {
@@ -35,11 +33,9 @@ void FontCacheManager::releaseSdFontCaches() {
   for (auto& [id, font] : sdCardFonts_) {
     font->releaseResidentCaches();
   }
-#if CROSSPOINT_VECTOR_FONTS
   for (auto& [id, font] : ttfFonts_) {
     if (font) font->releaseResidentCaches();
   }
-#endif
 }
 
 bool FontCacheManager::prewarmCache(int fontId, const char* utf8Text, uint8_t styleMask, bool accumulate) {
@@ -48,7 +44,6 @@ bool FontCacheManager::prewarmCache(int fontId, const char* utf8Text, uint8_t st
   // so building here covers them all. For TTF, build() maintains an accumulating
   // cache across render scopes, flushing only on capacity exhaustion or degradation;
   // addCoverage() faults incremental codepoints without evicting nearer pages.
-#if CROSSPOINT_VECTOR_FONTS
   auto tit = ttfFonts_.find(fontId);
   if (tit != ttfFonts_.end() && tit->second) {
     bool ok = true;
@@ -60,7 +55,6 @@ bool FontCacheManager::prewarmCache(int fontId, const char* utf8Text, uint8_t st
     }
     return ok;
   }
-#endif
 
   // SD card font prewarm path: prewarm all requested styles in one call
   auto it = sdCardFonts_.find(fontId);
@@ -89,12 +83,7 @@ bool FontCacheManager::prewarmCache(int fontId, const char* utf8Text, uint8_t st
 }
 
 int FontCacheManager::getIdleLookaheadPages(const int fontId) const {
-#if CROSSPOINT_VECTOR_FONTS
   return ttfFonts_.count(fontId) > 0 ? 5 : 1;
-#else
-  (void)fontId;
-  return 1;
-#endif
 }
 
 void FontCacheManager::resetStats() {

@@ -1,7 +1,5 @@
 #include "TtfEpdFont.h"
 
-#if CROSSPOINT_VECTOR_FONTS
-
 #include <IndicScripts.h>
 #include <Logging.h>
 #include <MemoryManager.h>
@@ -284,11 +282,7 @@ void TtfEpdFont::initFace(Face& f) {
     // only the exact GPOS table (allocated via fiFontMalloc into PSRAM), keeping it
     // bounded (256 KB) so multi-megabyte CJK GPOS tables won't allocate.
     // On boards without PSRAM (C3), keep budget 0 to protect tight DRAM.
-#if defined(BOARD_HAS_PSRAM)
     f.ft->setGposByteBudget(256 * 1024);
-#else
-    f.ft->setGposByteBudget(0);
-#endif
     resolveLigatures(f);
   }
   // Caches are NOT pre-reserved: the byte arenas (f.coreBmp / f.tailBmp) and the glyph tables
@@ -859,4 +853,3 @@ bool TtfEpdFont::addCoverage(const char* utf8, const uint8_t style) {
   return true;
 }
 
-#endif  // CROSSPOINT_VECTOR_FONTS

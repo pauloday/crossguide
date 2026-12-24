@@ -426,7 +426,6 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFile(const std::string& 
   return OK;
 }
 
-#if CROSSFADE_AUDIO
 HttpDownloader::DownloadError HttpDownloader::downloadToFileResumable(const std::string& url,
                                                                       const std::string& destPath,
                                                                       ProgressCallback progress,
@@ -508,4 +507,3 @@ HttpDownloader::DownloadError HttpDownloader::downloadToFileResumable(const std:
   LOG_DBG("HTTP", "Downloaded %zu bytes", downloaded);
   return OK;
 }
-#endif

@@ -1,7 +1,5 @@
 #include "AudioHomeActivity.h"
 
-#if CROSSFADE_AUDIO
-
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
@@ -622,4 +620,3 @@ void AudioHomeActivity::render(RenderLock&& lock) {
   drawn_ = true;
 }
 
-#endif  // CROSSFADE_AUDIO

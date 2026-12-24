@@ -37,9 +37,7 @@ struct Frame;
 // GfxRenderer::drawMask() exists (lets adapters test for it). Only on the
 // gray-UI board, the one it has been checked on; every other board keeps the
 // per-pixel bitmap path it had.
-#if CROSSPOINT_GRAY_UI
 #define GFX_RENDERER_HAS_DRAW_MASK 1
-#endif
 
 // Color representation: uint8_t mapped to 4x4 Bayer matrix dithering levels
 // 0 = transparent, 1-16 = gray levels (white to black)
@@ -58,7 +56,6 @@ class GfxRenderer {
     LandscapeCounterClockwise  // 800x480 logical coordinates, native panel orientation
   };
 
-#if CROSSPOINT_HIRES_UI_ICONS
   // A square 1-bit icon (`sourceSize` pixels a side) and the same artwork at
   // `hiResSize`, in the same bit layout. An icon matches a row when it has the
   // source's size and bytes.
@@ -68,15 +65,12 @@ class GfxRenderer {
     uint8_t sourceSize;
     uint8_t hiResSize;
   };
-#endif
 
  private:
   float uiScale_ = 1.0f;
-#if CROSSPOINT_HIRES_UI_ICONS
   const HiResIcon* hiResIcons_ = nullptr;
   size_t hiResIconCount_ = 0;
   const HiResIcon* hiResIcon(const uint8_t* bits, int size) const;
-#endif
   mutable bool uiScaleActive_ = false;
   int sp(const int v) const { return static_cast<int>(lroundf(static_cast<float>(v) * uiScale_)); }
   int lp(const int v) const { return static_cast<int>(lroundf(static_cast<float>(v) / uiScale_)); }
@@ -90,13 +84,11 @@ class GfxRenderer {
     h = y1 - y;
   }
   void drawIconScaled(const uint8_t bitmap[], int x, int y, int size, int outSize) const;
-#if CROSSPOINT_GRAY_UI
   // One physical pixel of a scaled mask at `coverage` / 256: inked from half
   // coverage, and during a gray frame recorded at its real level. `level` >= 0
   // (0 paper .. 15 ink) draws at that gray instead of full ink/paper; outside
   // a gray frame it becomes a 50% checker.
   void plotCoverage(int x, int y, bool black, int coverage, int level = -1) const;
-#endif
   void drawImageScaled(const uint8_t bitmap[], int x, int y, int width, int height, int outWidth, int outHeight) const;
 
   static constexpr size_t BW_BUFFER_CHUNK_SIZE = 8000;  // 8KB chunks to allow for non-contiguous memory
@@ -146,22 +138,18 @@ class GfxRenderer {
   // the BW framebuffer (no storeBwBuffer). Mutable because the render path is
   // const. See beginStripTarget()/endStripTarget().
   mutable uint8_t* _stripBuf = nullptr;
-#ifdef BOARD_HAS_PSRAM
   mutable uint8_t* _grayPairMsb = nullptr;
-#endif
   mutable int _stripY0 = 0;
   mutable int _stripRows = 0;
   mutable bool _stripActive = false;
-#if CROSSPOINT_GRAY_UI
   // Gray frame (see beginGrayFrame): one byte per panel pixel, row-major.
   // GRAY_FOLLOWS_FB means the pixel is whatever the framebuffer says; any
   // other value is its ink, 0 = white .. 15 = black.
   static constexpr uint8_t GRAY_FOLLOWS_FB = 0xFF;
   // Flat levels for the two dither colors in full-tone gray frames: about
-  // their ink shares (1 in 4, 1 in 2) on 16 levels, or the light and dark
-  // tones on a four-tone panel.
-  static constexpr uint8_t GRAY_LIGHT_INK = CROSSPOINT_GRAY_UI_4TONE ? 5 : 4;
-  static constexpr uint8_t GRAY_DARK_INK = CROSSPOINT_GRAY_UI_4TONE ? 10 : 8;
+  // their ink shares (1 in 4, 1 in 2) on 16 levels.
+  static constexpr uint8_t GRAY_LIGHT_INK = 4;
+  static constexpr uint8_t GRAY_DARK_INK = 8;
   // The two edge levels shown without CROSSPOINT_GRAY_UI_FULL_TONE. On the
   // Metalio E-Ink4-Plus the display maps these inks to the waveform levels its
   // overlay grayscale uses for a book page's light and dark gray.
@@ -176,21 +164,6 @@ class GfxRenderer {
   // endGrayFrame() and restoreBwBuffer(); cleared by clearScreen(),
   // invertScreen(), a B/W display and region writes outside a gray frame.
   mutable bool grayInkCurrent_ = false;
-#if CROSSPOINT_GRAY_UI_4TONE
-  // One checksum per panel row of the last four-tone frame shown (levels and
-  // framebuffer), to tell a small change on the same screen from a new screen
-  // (displayGray4Frame). Invalid after any other kind of panel update.
-  mutable uint32_t* grayRowHash_ = nullptr;
-  mutable bool grayRowHashValid_ = false;
-  bool smallGray4Change() const;
-  // Scroll steps (markScrollFrame) take the overlay path even when most rows
-  // changed; a Direct frame (markSettleFrame, or any new screen) clears the
-  // ghost they may leave.
-  mutable std::atomic<bool> scrollFrame_{false};
-  mutable std::atomic<bool> settleFrame_{false};
-  mutable std::atomic<bool> scrollGhost_{false};
-  mutable std::atomic<unsigned long> lastScrollFrameMs_{0};
-#endif
   // grayInk_ saved with storeBwBuffer() (PSRAM, allocated on first use).
   uint8_t* grayInkStore_ = nullptr;
   bool grayInkStored_ = false;
@@ -221,17 +194,7 @@ class GfxRenderer {
   // Soften the outer edge of a quarter disc of `radius` (and the inner edge of
   // a ring from `innerRadius`, 0 = disc) just drawn in `ink` around (cx, cy).
   void grayArcEdge(int radius, int innerRadius, int cx, int cy, int xDir, int yDir, int ink) const;
-#endif
-#if CROSSPOINT_GRAY_UI_4TONE
-  void forgetGray4Frame() const {
-    grayRowHashValid_ = false;
-    scrollFrame_ = false;
-    scrollGhost_ = false;
-    settleFrame_ = false;
-  }
-#else
   void forgetGray4Frame() const {}
-#endif
   mutable uint32_t inkResetCount_ = 0;
   mutable int clipLeft_ = 0;
   mutable int clipTop_ = 0;
@@ -390,15 +353,9 @@ class GfxRenderer {
   // the no-flash overlay path however many rows moved (Direct still when no
   // earlier frame is recorded); markSettleFrame() then asks for one clean
   // Direct frame once scrolling has stopped (scrollSettleDue). No-ops elsewhere.
-#if CROSSPOINT_GRAY_UI_4TONE
-  void markScrollFrame() const { scrollFrame_ = true; }
-  bool scrollSettleDue(unsigned long now) const;
-  void markSettleFrame() const { settleFrame_ = true; }
-#else
   void markScrollFrame() const {}
   bool scrollSettleDue(unsigned long) const { return false; }
   void markSettleFrame() const {}
-#endif
   // displayBuffer() for a menu that opens, changes or closes over a page: a shorter frame, whose grays are less exact.
   void displayMenu() const;
   // For typing: the changed pixels go straight to black or white, in fewer scan phases than a normal
@@ -454,10 +411,8 @@ class GfxRenderer {
   // after the orientation rotate, so it is orientation-agnostic. Used to render
   // grayscale planes band-by-band without a full second buffer.
   void beginStripTarget(uint8_t* scratch, int stripY0, int stripRows) const;
-#ifdef BOARD_HAS_PSRAM
   // Caller owns both equally sized targets until endStripTarget(). Text-only passes.
   void beginGrayPairTarget(uint8_t* lsb, uint8_t* msb, int rows) const;
-#endif
   void endStripTarget() const;
 
   // Band culling for tiled grayscale. Takes a glyph bounding box in logical
@@ -518,15 +473,12 @@ class GfxRenderer {
                        bool roundBottomLeft, bool roundBottomRight, Color color) const;
   void drawImage(const uint8_t bitmap[], int x, int y, int width, int height) const;
   void drawIcon(const uint8_t bitmap[], int x, int y, int size) const;
-#if CROSSPOINT_HIRES_UI_ICONS
   // Under a UI scale, drawIcon and drawMask draw an icon's hi-res artwork when
   // the table has it. The table must outlive the renderer.
   void setHiResIcons(const HiResIcon* icons, size_t count) {
     hiResIcons_ = icons;
     hiResIconCount_ = count;
   }
-#endif
-#if CROSSPOINT_GRAY_UI
   // Draw a 1-bit mask (row-major, MSB first, natural orientation) scaled to
   // width x height at (x, y). `inkIsZero` says which bit value is ink; black
   // false draws the ink white. Scaling is bilinear, so curves and diagonals
@@ -545,7 +497,6 @@ class GfxRenderer {
   // In a gray frame, replace every pixel's level in the rect (0 white .. 15
   // black, paper included) with lut[level]: fades, tone curves.
   void remapGray(int x, int y, int width, int height, const uint8_t lut[16]) const;
-#endif
   // Board UI scale (BoardProfile::uiScale). While active, every public draw
   // and measure call takes and returns logical coordinates, multiplied by the
   // scale on the way to the panel; glyphs, icons and bitmaps are drawn at
@@ -691,7 +642,6 @@ class GfxRenderer {
                            EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
   int getTextHeight(int fontId) const;
 
-#if CROSSPOINT_GRAY_UI
   // Gray frame: between begin and end, drawing goes to the framebuffer as
   // usual and each pixel's real level is recorded beside it: the coverage of
   // glyph, icon and corner edges, a flat level for the dither colors, and the
@@ -728,17 +678,11 @@ class GfxRenderer {
   // is then undefined (rewindToData() before drawing it another way).
   bool displayGray16Bitmap(const Bitmap& bitmap, int x, int y, int maxWidth, int maxHeight, float cropX = 0,
                            float cropY = 0) const;
-#if CROSSPOINT_GRAY_UI_FULL_TONE
   // Gray frames only: draw an 8-bit luminance image held in memory (top row
   // first) scaled to the box, in one pass. `tone` maps each ink level
   // (0 white .. 15 black) to the level shown.
   void drawGrayImage(const uint8_t* gray, int srcWidth, int srcHeight, int x, int y, int width, int height,
                      const uint8_t tone[16]) const;
-#endif
-#else
-  static bool isGrayFrame() { return false; }
-  static bool grayLevelsCurrent() { return false; }
-#endif
 
   // Grayscale functions
   void setRenderMode(RenderMode mode);

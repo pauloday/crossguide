@@ -172,9 +172,7 @@ void KaftTheme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* tit
   const int x = band.x1 - D(r, 8) - w;
   const int y = band.top + (band.height - h) / 2;
   r.drawText(UI_HEADING_FONT_ID, x, y, value, true, BOLD);
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) r.tintGray(x, y, w, h, VALUE_LEVEL);
-#endif
   drawTitleRow(r, band, title, nullptr, true, band.x1 - x + D(r, 8));
 }
 

@@ -166,7 +166,6 @@ class HttpDownloader {
    * downloadToFile. Single attempt, no redirects or Range resume: the
    * endpoint is ours and answers directly.
    */
-#if CROSSFADE_AUDIO
   /**
    * Like downloadToFile, but an unfinished "<dest>.part" from an earlier try is
    * kept and continued with a Range request (a server that ignores the Range
@@ -175,7 +174,6 @@ class HttpDownloader {
    */
   static DownloadError downloadToFileResumable(const std::string& url, const std::string& destPath,
                                                ProgressCallback progress = nullptr, const bool* cancelFlag = nullptr);
-#endif
 
   static DownloadError postToFile(const std::string& url, const std::string& body, const std::string& contentType,
                                   const std::string& destPath, ProgressCallback progress = nullptr,

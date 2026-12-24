@@ -38,15 +38,7 @@ constexpr unsigned long GO_HOME_MS = 1000;
 constexpr size_t NAME_BUFFER_SIZE = 500;
 
 std::string getBookCachePath(const std::string& path) {
-  const char* prefix = nullptr;
-  if (FsHelpers::hasReflowableBookExtension(path)) {
-    return Epub::findCachePath(path, "/.crosspoint");
-  } else if (FsHelpers::hasXtcExtension(path)) {
-    prefix = "xtc_";
-  } else {
-    return "";
-  }
-  return std::string("/.crosspoint/") + prefix + std::to_string(std::hash<std::string>{}(path));
+  return FsHelpers::hasReflowableBookExtension(path) ? Epub::findCachePath(path, "/.crosspoint") : std::string();
 }
 
 bool moveStatePath(const std::string& oldPath, const std::string& newPath, bool& moved) {
@@ -157,8 +149,7 @@ void FileBrowserActivity::loadFiles() {
         if (FsHelpers::checkFileExtension(filename, ".bin")) {
           files.emplace_back(filename);
         }
-      } else if (FsHelpers::hasReflowableBookExtension(filename) || FsHelpers::hasXtcExtension(filename) ||
-                 FsHelpers::hasImageExtension(filename)) {
+      } else if (FsHelpers::hasReflowableBookExtension(filename) || FsHelpers::hasImageExtension(filename)) {
         files.emplace_back(filename);
       }
     }
@@ -360,12 +351,10 @@ void FileBrowserActivity::onRowLongPress(const int index) {
   }
 }
 
-#if FREEINK_CAP_TOUCH
 void FileBrowserActivity::swipeDelete(const int index) {
   nav.selected = index;
   deleteSelected();
 }
-#endif
 
 void FileBrowserActivity::activateSelected() {
   if (files.empty()) return;
@@ -685,10 +674,8 @@ void FileBrowserActivity::renameSelectedFolder(const std::string& oldPath, const
 }
 
 void FileBrowserActivity::showFolder(const std::string& path) {
-#if FREEINK_CAP_TOUCH
   // A revealed delete cell belongs to a row of the old folder.
   closeSwipeDelete();
-#endif
   {
     // buildScreen() runs on the render task and reads basepath plus `files`
     // through the row provider; mutate only under the render lock.
@@ -715,7 +702,7 @@ UIIcon FileBrowserActivity::rowIcon(const int index) const {
   if (name.empty()) return UIIcon::FileOther;
   if (!GUI.hasRowList()) return UITheme::getFileIcon(name);
   if (name.back() == '/') return UIIcon::FileFolder;
-  if (FsHelpers::hasEpubExtension(name) || FsHelpers::hasXtcExtension(name) || FsHelpers::hasTxtExtension(name) ||
+  if (FsHelpers::hasEpubExtension(name) || FsHelpers::hasTxtExtension(name) ||
       FsHelpers::hasMarkdownExtension(name)) {
     return UIIcon::FileBook;
   }
@@ -927,9 +914,7 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   // follow/clamping to nav.top) before the list resolves rows through the
   // provider.
   prewarmRowGlyphs(nav.top);
-#if FREEINK_CAP_TOUCH
   if (mode == Mode::Books) configureSwipeDelete(screen, props);
-#endif
   drawRows(screen, props, themed);
 }
 

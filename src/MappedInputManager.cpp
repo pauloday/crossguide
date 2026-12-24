@@ -20,18 +20,12 @@ constexpr unsigned long SHORTCUT_BUTTON_LONG_PRESS_MS = 500;
 
 namespace fui = freeink::ui;
 
-#if CROSSPOINT_GRAY_UI && FREEINK_DEVICE_X4PRO
-const unsigned long MappedInputManager::TOUCH_DOWN_SELECT_DELAY_MS = 400;
-#else
-const unsigned long MappedInputManager::TOUCH_DOWN_SELECT_DELAY_MS = CROSSPOINT_GRAY_UI ? 240 : 90;
-#endif
+const unsigned long MappedInputManager::TOUCH_DOWN_SELECT_DELAY_MS = 240;
 
 void MappedInputManager::discardBufferedTouch() const {
-#if FREEINK_DEVICE_METALIO_EINK4 || FREEINK_DEVICE_METALIO_EINK4_PLUS
   gpio.discardBufferedTouch();
   resetHomeButtonInput();
   touchHeldOverrideValid = false;
-#endif
 }
 
 void MappedInputManager::update(const bool deferHomeButtonAction) const {
@@ -76,7 +70,6 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
       HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, true, SETTINGS.hapticIntensity);
     }
   }
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS
   {
     // The shortcut key runs the actions chosen for it, like the Home key.
     const bool down = gpio.isPressed(HalGPIO::BTN_CONFIRM);
@@ -91,7 +84,6 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
                                    static_cast<HomeButtonAction>(SETTINGS.shortcutButtonLongPressAction));
     if (homeAction == HomeButtonAction::Ignore) homeAction = shortcutAction;
   }
-#endif
   powerSleepFrame = false;
   powerSingleClickFrame = false;
   const bool classifyPower =
@@ -353,21 +345,17 @@ bool MappedInputManager::wasScreenTouchPressed(int& x, int& y) const {
 }
 
 bool MappedInputManager::takeScreenContact(int& x, int& y) const {
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS && !defined(SIMULATOR)
+#ifndef SIMULATOR
   float nx = 0.0f;
   float ny = 0.0f;
   if (!gpio.takeTouchContact(nx, ny)) return false;
   renderer.tapToLogical(nx, ny, x, y);
   return true;
-#elif defined(SIMULATOR)
+#else
   // The simulator has one pointer: it lands once, on the press edge.
   if (simContactTaken || !wasScreenTouchPressed(x, y)) return false;
   simContactTaken = true;
   return true;
-#else
-  (void)x;
-  (void)y;
-  return false;
 #endif
 }
 
@@ -527,21 +515,16 @@ bool MappedInputManager::wasBottomEdgeUpSwipe() const { return wasEdgeSwipe(fui:
 bool MappedInputManager::wasMenuGesture() const { return wasTopEdgeDownSwipe(); }
 
 bool MappedInputManager::wasHomeGesture() const {
-#ifdef CROSSPOINT_SERIAL_TEST_HOOKS
-  if (remoteInput.button == RemoteButton::Home) return true;
-#endif
   return gpio.hasHomeKey() ? homeAction == HomeButtonAction::Home : wasBottomEdgeUpSwipe();
 }
 
 bool MappedInputManager::wasLightPanelGesture() const { return wasTopEdgeDownSwipe(); }
 
-#if FREEINK_CAP_TOUCH
 bool MappedInputManager::wasPowerConfirmClick() const {
   if (!gpio.hasTouch() || SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::PWR_CONFIRM) return false;
   if (CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE) return false;
   return wasShortPowerReleased();
 }
-#endif
 
 bool MappedInputManager::injectRemoteClick(const RemoteButton button) {
   if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || isPressed(Button::Confirm) || isPressed(Button::Back))
@@ -557,9 +540,7 @@ bool MappedInputManager::wasPressed(const Button button) const {
     return true;
   if (button == Button::Confirm && homeAction == HomeButtonAction::Confirm) return true;
   if (button == Button::Back && wasBackGesture()) return true;
-#if FREEINK_CAP_TOUCH
   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
-#endif
   return mapButton(button, &HalGPIO::wasPressed);
 }
 
@@ -575,9 +556,7 @@ bool MappedInputManager::wasReleased(const Button button) const {
     return true;
   if (button == Button::Confirm && homeAction == HomeButtonAction::Confirm) return true;
   if (button == Button::Back && wasBackGesture()) return true;
-#if FREEINK_CAP_TOUCH
   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
-#endif
   return mapButton(button, &HalGPIO::wasReleased);
 }
 

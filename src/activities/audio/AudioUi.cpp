@@ -1,7 +1,5 @@
 #include "AudioUi.h"
 
-#if CROSSFADE_AUDIO
-
 #include <I18n.h>
 
 #include <algorithm>
@@ -69,13 +67,9 @@ void drawLine(const GfxRenderer& r, const int fontId, const char* text, const in
   const auto style = bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
   const std::string fitted = r.truncatedText(fontId, text, maxWidth, style);
   r.drawText(fontId, x, y, fitted.c_str(), true, style);
-#if CROSSPOINT_GRAY_UI
   if (level != KaftShade::INK && r.isGrayFrame()) {
     r.tintGray(x, y, r.getTextWidth(fontId, fitted.c_str(), style), r.getLineHeight(fontId), level);
   }
-#else
-  (void)level;
-#endif
 }
 
 void clockLabel(const uint32_t ms, char* out, const size_t cap) {
@@ -102,4 +96,3 @@ bool contains(const Rect& r, const int x, const int y) {
 
 }  // namespace audioui
 
-#endif  // CROSSFADE_AUDIO

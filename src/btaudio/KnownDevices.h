@@ -1,12 +1,12 @@
-// Build 6: the LE Audio devices the reader remembers (several; until build 6 it was one), and the list Settings >
-// Audio shows: the remembered ones first, then those heard nearby. Pure code, host-tested
-// (test/leaudio_radio/capabilities_test.cpp); manager.cpp keeps the store in NVS (lea_buds/known).
 #pragma once
+
+// The Bluetooth audio devices the reader remembers, and the list Settings > Audio shows: the remembered ones first, then
+// those heard nearby. ClassicLink.cpp keeps the store in NVS, so its layout must not change.
 
 #include <cstdint>
 #include <cstring>
 
-namespace lknown {
+namespace btaudio::known {
 
 constexpr int kMax = 4;        // remembered devices
 constexpr int kListMax = 12;   // rows of the list (remembered + nearby)
@@ -23,7 +23,7 @@ inline bool addr_same(const Addr& a, const Addr& b) { return addr_set(a) && memc
 // Everything kept about one device (for a pair: both earbuds).
 struct Device {
   uint8_t used;
-  uint8_t quirk;          // lea_quirks.h id, 0: none
+  uint8_t quirk;          // 0: none
   uint8_t pair;           // it was listed as a pair (two set members under one name); for the list's wording only
   uint8_t byRank;         // the stored addresses are by set rank and were confirmed by a read
   char name[32];          // its advertised name ("": never seen; a quirk entry's label stands in on the screen)
@@ -206,4 +206,4 @@ inline int build_rows(const Store& s, const Nearby* near, int n, Row* out, int m
   return k;
 }
 
-}  // namespace lknown
+}  // namespace btaudio::known

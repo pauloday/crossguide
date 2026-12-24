@@ -13,7 +13,6 @@
 #include <Memory.h>
 #include <Utf8.h>
 #include <Txt.h>
-#include <Xtc.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -90,37 +89,27 @@ constexpr library::SortOrder orderForTab(const int tab, const uint8_t descending
 
 using Cover = BaseTheme::ListRowSpec::Cover;
 
-// Books that get cover thumbs: EPUB and XTC.
+// Books that get cover thumbs.
 bool hasCoverThumb(const std::string& book) {
-  return (FsHelpers::hasReflowableBookExtension(book) && !Txt::isTxtOrMd(book)) || FsHelpers::hasXtcExtension(book);
+  return FsHelpers::hasReflowableBookExtension(book) && !Txt::isTxtOrMd(book);
 }
 
 // The list thumb of `book`, named by the book's own cache folder; empty when
 // the book has none.
 std::string listThumbPath(const std::string& book, const int pixels) {
-  if (FsHelpers::hasXtcExtension(book)) {
-    const auto xtc = makeUniqueNoThrow<Xtc>(book, "/.crosspoint");
-    return xtc ? xtc->getThumbBmpPath(pixels) : std::string();
-  }
   if (!hasCoverThumb(book)) return {};
   const auto epub = makeUniqueNoThrow<Epub>(book, "/.crosspoint");
   return epub ? epub->getThumbBmpPath(pixels) : std::string();
 }
 
-// Makes the list thumb of `book`. One book parser lives at a time; both
-// exceed the stack budget. NoMemory is worth another try later; Failed is not.
+// Makes the list thumb of `book`. The book parser exceeds the stack budget.
+// NoMemory is worth another try later; Failed is not.
 enum class ThumbResult : uint8_t { Made, Failed, NoMemory };
 ThumbResult makeListThumb(const std::string& book, const int pixels) {
-  bool made = false;
-  if (FsHelpers::hasXtcExtension(book)) {
-    const auto xtc = makeUniqueNoThrow<Xtc>(book, "/.crosspoint");
-    if (!xtc) return ThumbResult::NoMemory;
-    made = xtc->load() && xtc->generateThumbBmp(pixels);
-  } else {
-    const auto epub = makeUniqueNoThrow<Epub>(book, "/.crosspoint");
-    if (!epub) return ThumbResult::NoMemory;
-    made = epub->load(false, true) ? epub->generateThumbBmp(pixels) : epub->generateThumbBmpFromSource(pixels);
-  }
+  const auto epub = makeUniqueNoThrow<Epub>(book, "/.crosspoint");
+  if (!epub) return ThumbResult::NoMemory;
+  const bool made =
+      epub->load(false, true) ? epub->generateThumbBmp(pixels) : epub->generateThumbBmpFromSource(pixels);
   return made ? ThumbResult::Made : ThumbResult::Failed;
 }
 
@@ -486,7 +475,6 @@ void LibraryListActivity::showRecentBookOptions(const int entry) {
   requestUpdate();
 }
 
-#if FREEINK_CAP_TOUCH
 void LibraryListActivity::swipeDelete(const int entry) {
   activeNav().selected = entry + 1;
   if (isRecentSort(sortOrder) && entry < pinnedCount()) {
@@ -496,7 +484,6 @@ void LibraryListActivity::swipeDelete(const int entry) {
     promptDeleteBook(entry);
   }
 }
-#endif
 
 // Manual index refresh, same card discipline as the onEnter rebuild: the walk
 // wants the card to itself, and the render task must not read the index (or
@@ -661,9 +648,7 @@ void LibraryListActivity::onTabAction(const int index) {
 }
 
 void LibraryListActivity::selectTab(const int index, const bool toggleIfActive) {
-#if FREEINK_CAP_TOUCH
   closeSwipeDelete();
-#endif
   if (index < 0 || index >= TAB_SLOTS) return;
   // Kaft's shelves have no direction: a tap on the active one changes nothing.
   if (toggleIfActive && index == activeTab() && !kaftShelves()) {
@@ -1165,9 +1150,7 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
   props.items = winItems.data();
   props.itemsWindowFirst = static_cast<uint16_t>(windowStart);
   props.itemsWindowCount = static_cast<uint16_t>(winItems.size());
-#if FREEINK_CAP_TOUCH
   configureSwipeDelete(screen, props);
-#endif
   if (grid) {
     drawGrid(screen, props, body);
   } else {
@@ -1510,9 +1493,7 @@ bool LibraryListActivity::handleHeaderTap() {
   if (action < 0) return false;
   haptic_feedback::touchAction();
   app.clearTapFlash();
-#if FREEINK_CAP_TOUCH
   closeSwipeDelete();  // a revealed delete cell would outlive search or a rebuild
-#endif
   if (action == 0) {
     promptRebuildIndex();
   } else if (action == 1) {
@@ -1709,19 +1690,10 @@ void LibraryListActivity::makeNextShelfCover() {
   const unsigned long start = millis();
   std::string coverBmpPath;
   bool made = false;
-  if (FsHelpers::hasXtcExtension(book.path)) {
-    const auto xtc = makeUniqueNoThrow<Xtc>(book.path, "/.crosspoint");
-    if (xtc) {
-      coverBmpPath = xtc->getThumbBmpPath();
-      made = Storage.exists(xtc->getThumbBmpPath(pixels).c_str()) || (xtc->load() && xtc->generateThumbBmp(pixels));
-    }
-  } else {
-    const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint");
-    if (epub) {
-      coverBmpPath = epub->getThumbBmpPath();
-      made = Storage.exists(epub->getThumbBmpPath(pixels).c_str()) ||
-             (epub->load(false, true) ? epub->generateThumbBmp(pixels) : epub->generateThumbBmpFromSource(pixels));
-    }
+  if (const auto epub = makeUniqueNoThrow<Epub>(book.path, "/.crosspoint")) {
+    coverBmpPath = epub->getThumbBmpPath();
+    made = Storage.exists(epub->getThumbBmpPath(pixels).c_str()) ||
+           (epub->load(false, true) ? epub->generateThumbBmp(pixels) : epub->generateThumbBmpFromSource(pixels));
   }
   LOG_INF("LIB", "shelf cover %d px: %lu ms (%s)", pixels, millis() - start, book.path.c_str());
   if (made && coverBmpPath != book.coverBmpPath) {

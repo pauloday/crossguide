@@ -9,7 +9,7 @@
 // Recent listening, for Home: the last few albums, audiobooks and podcast episodes, newest first, each with what a
 // card shows (title, a subtitle line, who made it, its cover) and a way to go on with it. The player records each
 // start, pause, stop and end (in /.crosspoint/apps/audio/recent.bin); what plays now is read live from the player.
-// Main task only. CROSSFADE_AUDIO builds only.
+// Main task only.
 //
 // A Home provider can be a thin adapter:
 //   audio::recent::Item items[3];

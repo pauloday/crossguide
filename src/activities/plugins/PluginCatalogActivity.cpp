@@ -2023,11 +2023,7 @@ void PluginCatalogActivity::buildKaftAuthScreen() {
     const int x = area.x + (area.width - w) / 2;
     const int ty = y + (lineH - renderer.getLineHeight(fontId)) / 2;
     renderer.drawText(fontId, x, ty, shown.c_str(), true, style);
-#if CROSSPOINT_GRAY_UI
     if (gray) renderer.tintGray(x, ty, w, renderer.getLineHeight(fontId), KaftShade::SECONDARY);
-#else
-    (void)gray;
-#endif
     y += lineH + D(4);
   };
   centred(UI_10_FONT_ID, D(20), authVerifyUrl.c_str(), EpdFontFamily::REGULAR, false);

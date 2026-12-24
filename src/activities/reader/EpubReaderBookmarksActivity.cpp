@@ -215,12 +215,10 @@ void EpubReaderBookmarksActivity::showDeleteConfirmation() {
   requestUpdate();
 }
 
-#if FREEINK_CAP_TOUCH
 void EpubReaderBookmarksActivity::swipeDelete(const int index) {
   nav.selected = index;
   showDeleteConfirmation();
 }
-#endif
 
 void EpubReaderBookmarksActivity::deleteSelectedBookmark() {
   bookmarks.erase(bookmarks.begin() + nav.selected);
@@ -285,9 +283,7 @@ void EpubReaderBookmarksActivity::buildScreen(UiScreen& screen) {
   props.inputMask = fui::InputTouch | fui::InputLongPress;
   const bool themed = prepareThemedRows(props);
   syncListViewport(screen, props);
-#if FREEINK_CAP_TOUCH
   configureSwipeDelete(screen, props);
-#endif
   drawRows(screen, props, themed);
 }
 

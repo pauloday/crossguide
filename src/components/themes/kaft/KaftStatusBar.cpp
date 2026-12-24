@@ -55,7 +55,6 @@ int barThickness(const int barPx) { return ((barPx + 2) * 4 + 1) / 3; }
 // A progress bar, `fillW` of its `w` filled.
 void progressTrack(const GfxRenderer& r, const int x, const int y, const int w, const int thickness, const int fillW) {
   const int radius = thickness / 2;
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) {
     // Drawn in black for its smooth round ends, then tinted to the design's
     // grays. The filled part keeps the track's round start and ends square.
@@ -66,7 +65,6 @@ void progressTrack(const GfxRenderer& r, const int x, const int y, const int w, 
       r.tintGray(x, y, fillW, thickness, FILL_LEVEL);
     }
   } else
-#endif
   {
     // B/W without a gray pass (text anti-aliasing off, pages with images):
     // the bar is never dithered, so the track is a thin black line through
@@ -213,9 +211,7 @@ void kaftTitleFoot(const GfxRenderer& r, const int footTop, const KaftTitleFoot&
     const int top = textTop(r, y + ROW / 2);
     const auto put = [&](const int x, const std::string& s) {
       r.drawText(FONT, x, top, s.c_str(), true, style);
-#if CROSSPOINT_GRAY_UI
       if (level >= 0) r.tintGray(x, top, r.getTextWidth(FONT, s.c_str(), style), r.getLineHeight(FONT), level);
-#endif
     };
     int end = x1;
     if (!right.empty()) {
@@ -369,9 +365,7 @@ void KaftTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
     drawText(renderer, right - totalW, top, total);
     const int slashX = right - totalW - SLASH_GAP - slashW;
     drawText(renderer, slashX, top, "/");
-#if CROSSPOINT_GRAY_UI
     renderer.tintGray(slashX, rowY, slashW, ROW, SLASH_LEVEL);
-#endif
     drawText(renderer, slashX - SLASH_GAP - curW, top, cur);
     right = slashX - SLASH_GAP - curW - ITEM_GAP;
   }

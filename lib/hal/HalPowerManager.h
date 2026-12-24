@@ -25,11 +25,7 @@ class HalPowerManager {
   SemaphoreHandle_t modeMutex = nullptr;  // Protect access to currentLockMode
 
  public:
-#if BOARD_HAS_PSRAM
   static constexpr int LOW_POWER_FREQ = 80;  // MHz
-#else
-  static constexpr int LOW_POWER_FREQ = 10;  // MHz
-#endif
   static constexpr unsigned long IDLE_POWER_SAVING_MS = 3000;  // ms
   static constexpr unsigned long BATTERY_POLL_MS = 1500;       // ms
 
@@ -45,21 +41,11 @@ class HalPowerManager {
   // through the normal power-button wake path.
   void startDeepSleep(HalGPIO& gpio, bool wakeOnHeldButton = false) const;
 
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS
   // Metalio Plus fallback for when the power switch did not cut power: deep
   // sleep woken by the expander's INT (any key), or, if INT is held low, stay
   // awake at the low-power clock until the power key. setup() calls it again
   // straight away after a wake that was not the power key.
   [[noreturn]] void sleepOnExpanderKey() const;
-#endif
-
-#if FREEINK_DEVICE_PICCO
-  // While USB powers the device, light-sleep instead of deep sleep (deep sleep
-  // cannot observe the charger), calling onStatus whenever the charging state
-  // or percentage changes. Returns true when the power button ended the hold,
-  // false when USB went away or was never present.
-  bool holdWhileUsbPowered(HalGPIO& gpio, void (*onStatus)(bool charging, uint16_t percent)) const;
-#endif
 
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;

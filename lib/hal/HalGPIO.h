@@ -47,15 +47,6 @@ class HalGPIO {
   bool usbStateChanged = false;
   uint8_t previousCapacitivePageButtons = 0;
   bool capacitivePagePressed = false;
-#ifdef CROSSPOINT_SERIAL_TEST_HOOKS
-  // Synthetic tap from the serial CMD:TAP hook: phase 1 = finger down, 2 = lifted.
-  float tapNx = 0.0f;
-  float tapNy = 0.0f;
-  uint8_t tapPhase = 0;
-  unsigned long tapDownMs = 0;
-  unsigned long tapHoldMs = 0;
-  bool tapPressEdge = false;
-#endif
 
  public:
   enum class DeviceType : uint8_t { X4, X3 };
@@ -105,7 +96,6 @@ class HalGPIO {
   bool rawInputActive();
   // True once since the last call if the touch controller signalled a report
   // (GT911 INT edge). Lets an idle wait end on a touch as it does on a button.
-  bool consumeTouchEdge();
   bool hasTouch() const;
   // Capacitive Home key reported by the touch controller (X4 Pro). The tap
   // event fires on release and excludes a long hold.
@@ -145,20 +135,6 @@ class HalGPIO {
   // Two-finger pinch on release: scale < 1 pinched in, > 1 spread apart.
   bool wasPinch(float& scale) const;
   bool wasTouchActivity() const;
-#ifdef CROSSPOINT_SERIAL_TEST_HOOKS
-  // Serial test hook: touch down at normalized panel coordinates, held for
-  // holdMs (at least this loop pass), then lifted as a tap.
-  bool injectTap(float nx, float ny, unsigned long holdMs) {
-    if (tapPhase != 0) return false;
-    tapNx = nx;
-    tapNy = ny;
-    tapPhase = 1;
-    tapPressEdge = true;
-    tapDownMs = millis();
-    tapHoldMs = holdMs;
-    return true;
-  }
-#endif
   void setSharedConfirmPowerShortPressEmitsPower(bool enabled);
 
   // Verify that the physical power button remains held until minimumHoldMs after boot.

@@ -2,8 +2,6 @@
 
 #include <GfxRenderer.h>
 
-#if CROSSPOINT_HIRES_UI_ICONS
-
 // Hi-res artwork for the UI icons, for GfxRenderer::setHiResIcons: each icon
 // drawn from the same Lucide SVG at three times its 1x size, which is twice
 // its drawn size on a board with a 1.5x UI scale. An icon with no row here is
@@ -93,4 +91,3 @@ static const GfxRenderer::HiResIcon kHiResIcons[] = {
     {kSdkGlobe24Bits, icon_keyboard_globe_36_bits, 24, 36},
 };
 
-#endif  // CROSSPOINT_HIRES_UI_ICONS

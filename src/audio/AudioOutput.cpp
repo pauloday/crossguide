@@ -1,6 +1,3 @@
-#include "AudioConfig.h"
-
-#if CROSSFADE_AUDIO
 
 #include <Arduino.h>
 #include <esp_heap_caps.h>
@@ -15,12 +12,8 @@
 #include "AudioOutput.h"
 #include "AudioOutputShared.h"
 
-#if CROSSFADE_AUDIO_USB
-#if CONFIG_IDF_TARGET_ESP32S3
-#include <UsbHostRebuild.h>  // lib/EspIdfUsbHost: the USB host library with a 2048-byte control limit
-#else
+#ifndef SIMULATOR
 constexpr int crossink_usb_host_ctrl_max = 0;  // the SDK's own USB host library, with its 256-byte control limit
-#endif
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
 #include <freertos/semphr.h>
@@ -39,7 +32,7 @@ namespace audio {
 
 namespace {
 
-#if CROSSFADE_AUDIO_USB
+#ifndef SIMULATOR
 // c.9.7 (Picco): 8 s of 48 kHz 16-bit stereo (1.5 MB of PSRAM). c6.log: a book's SD activity kept the decoder off the
 // card for 2.45 and 2.56 s and the 2 s ring ran dry (dry 49 / 39); 8 s rides out three times that. Pause keeps it, seek
 // and speed changes flush it, volume is the device's, so the size adds no latency.
@@ -244,7 +237,7 @@ void Output::fadeOutAndDrain() {
   }
 }
 
-#if !CROSSFADE_AUDIO_USB
+#ifdef SIMULATOR
 
 // --- Simulator and host tests: pretend earphones that play in real time. ---
 
@@ -459,7 +452,7 @@ void* Output::outputHandle() const { return nullptr; }
 void* Output::borrowOutput() { return nullptr; }
 void Output::giveBack() {}
 
-#else  // CROSSFADE_AUDIO_USB
+#else  // SIMULATOR
 
 // --- Picco: the ESP32-S3 OTG host and the UAC driver. ---------------------
 
@@ -927,7 +920,7 @@ bool Output::start() {
 
 bool Output::startUsb() {
   if (started_.exchange(true)) {
-#if CROSSFADE_AUDIO_USB
+#ifndef SIMULATOR
     wiredport::begin();  // the port was released if no earphones were found
 #endif
     SpinLock::Guard guard(g_statusLock);
@@ -1190,8 +1183,7 @@ void Output::giveBack() {
   u.volumeApplied = -1;
 }
 
-#endif  // CROSSFADE_AUDIO_USB
+#endif  // SIMULATOR
 
 }  // namespace audio
 
-#endif  // CROSSFADE_AUDIO

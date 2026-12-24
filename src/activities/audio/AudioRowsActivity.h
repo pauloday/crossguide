@@ -5,11 +5,8 @@
 
 #include "AudioArt.h"
 #include "activities/UiListActivity.h"
-#include "audio/AudioConfig.h"
 #include "audio/AudioPlayer.h"
 #include "components/OptionPopup.h"
-
-#if CROSSFADE_AUDIO
 
 // Base of the audio lists (the audio home and what it opens): themed rows with square pictures, read from the library
 // only for the part of the list on screen, and the now-playing bar at the foot while something is loaded in the player.
@@ -92,4 +89,3 @@ class AudioRowsActivity : public UiListActivity {
   Rect barButton_;
 };
 
-#endif

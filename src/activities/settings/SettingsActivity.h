@@ -1,6 +1,5 @@
 #pragma once
 #include <I18n.h>
-#include <VectorFontSupport.h>
 
 #include <atomic>
 #include <functional>
@@ -37,9 +36,6 @@ enum class SettingAction {
   OpenAutoWarmth,
   OpenScreenOffset,
   About,
-#if FREEINK_DEVICE_EEGO_A4
-  CalibrateDisplay,
-#endif
 };
 
 struct SettingInfo {

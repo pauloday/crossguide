@@ -61,12 +61,10 @@ class LibraryListActivity final : public UiTabListActivity {
   uint8_t rowSubtitleLines() const override { return 1; }
   // The grid moves by whole rows of covers.
   int swipeRows(int travel) override;
-#if FREEINK_CAP_TOUCH
   bool canSwipeDelete(int index) const override {
     return !groupsCollapsed && !gridView() && index >= 0 && index < listCount();
   }
   void swipeDelete(int index) override;
-#endif
   int tabCount() const override;
   int activeTab() const override;
   const char* tabLabel(int index) const override;

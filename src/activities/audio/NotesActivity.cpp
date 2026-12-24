@@ -1,7 +1,5 @@
 #include "NotesActivity.h"
 
-#if CROSSFADE_AUDIO && CROSSPOINT_VOICE_NOTES
-
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -305,4 +303,3 @@ void NotesActivity::render(RenderLock&& lock) {
   drawn_ = true;
 }
 
-#endif

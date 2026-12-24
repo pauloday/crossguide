@@ -5,12 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "audio/AudioConfig.h"
 #include "audio/AudioPlayer.h"
 #include "components/MaskIcon.h"
 #include "components/themes/BaseTheme.h"
-
-#if CROSSFADE_AUDIO
 
 // Small drawing and wording helpers the audio screens share.
 namespace audioui {
@@ -40,4 +37,3 @@ bool contains(const Rect& r, int x, int y);
 
 }  // namespace audioui
 
-#endif

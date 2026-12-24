@@ -72,7 +72,6 @@ void UsbDriveActivity::loop() {
     hostSuspendPending = false;
   }
 
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS
   // The Plus's USB core has no cable sensing and may stay mounted, unsuspended, after an unplug.
   // Its charger does sense the cable. Other boards may infer it from charging, which stops at 100%.
   if (state == State::Connected && !gpio.isUsbConnected()) {
@@ -87,7 +86,6 @@ void UsbDriveActivity::loop() {
   } else {
     cableOutPending = false;
   }
-#endif
 
   if (state == State::WaitingForHost && millis() - hostWaitStartedAt >= HOST_WAIT_TIMEOUT_MS) {
     LOG_INF("USB", "USB Drive host wait timed out");

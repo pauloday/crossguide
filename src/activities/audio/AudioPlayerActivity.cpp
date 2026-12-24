@@ -1,7 +1,5 @@
 #include "AudioPlayerActivity.h"
 
-#if CROSSFADE_AUDIO
-
 #include <Arduino.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
@@ -53,10 +51,8 @@ Place placeOf(const audio::NowPlaying& np) { return {std::min(np.positionMs, np.
 const char* sourceName(const audio::Source s) {
   switch (s) {
     case audio::Source::Book:
-#if CROSSPOINT_VOICE_NOTES
       if (audio::isNote(audio::Player::get().book() ? audio::Player::get().book()->path() : ""))
         return tr(STR_NOTES_TITLE);
-#endif
       return tr(STR_APP_AUDIOBOOKS);
     case audio::Source::Podcast:
       return tr(STR_APP_PODCASTS);
@@ -507,4 +503,3 @@ void AudioPlayerActivity::render(RenderLock&&) {
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
-#endif  // CROSSFADE_AUDIO

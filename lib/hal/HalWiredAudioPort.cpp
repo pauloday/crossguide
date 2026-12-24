@@ -1,6 +1,6 @@
 #include "HalWiredAudioPort.h"
 
-#if defined(ARDUINO_ARCH_ESP32) && FREEINK_DEVICE_METALIO_EINK4_PLUS && CROSSFADE_AUDIO
+#ifndef SIMULATOR
 
 #include <Arduino.h>
 #include <BoardConfig.h>

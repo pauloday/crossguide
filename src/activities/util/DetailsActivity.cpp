@@ -315,11 +315,7 @@ void DetailsActivity::renderKaft() {
     const int x = safe.x + (safe.width - w) / 2;
     const int ty = y + (lineH - renderer.getLineHeight(fontId)) / 2;
     renderer.drawText(fontId, x, ty, shown.c_str(), true, style);
-#if CROSSPOINT_GRAY_UI
     if (gray) renderer.tintGray(x, ty, w, renderer.getLineHeight(fontId), KaftShade::SECONDARY);
-#else
-    (void)gray;
-#endif
     y += lineH;
   };
   centred(UI_12_FONT_ID, D(24), spec.title.c_str(), EpdFontFamily::BOLD, false);

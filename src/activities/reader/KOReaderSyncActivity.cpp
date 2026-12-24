@@ -145,10 +145,6 @@ void KOReaderSyncActivity::performSync() {
   // The "Syncing" status line (shown by the caller) covers the whole exchange.
   syncEngine::Pull pull;
   {
-#if defined(CONFIG_IDF_TARGET_ESP32C3) && CONFIG_IDF_TARGET_ESP32C3
-    RenderLock lock;
-    GfxRenderer::FrameBufferLoan loan(renderer);
-#endif
     pull = syncEngine::pull(epubPath, smartSyncEnabled());
   }
   documentHash = pull.documentHash;

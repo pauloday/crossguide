@@ -68,9 +68,7 @@ bool UiTabListActivity::restoreState(const JsonObjectConst state) {
 }
 
 void UiTabListActivity::moveRingTo(const int ringIndex) {
-#if FREEINK_CAP_TOUCH
   closeSwipeDelete();
-#endif
   activeNav().requestSelection(ringIndex);
   requestUpdate();
 }

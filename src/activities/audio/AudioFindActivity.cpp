@@ -1,7 +1,5 @@
 #include "AudioFindActivity.h"
 
-#if CROSSFADE_AUDIO
-
 #include <Arduino.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
@@ -596,4 +594,3 @@ void AudioFindActivity::render(RenderLock&& lock) {
   frameOut_ = true;
 }
 
-#endif  // CROSSFADE_AUDIO

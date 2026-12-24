@@ -5,7 +5,6 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <ObfuscationUtils.h>
-#include <VectorFontSupport.h>
 
 #include <algorithm>
 #include <cstring>
@@ -435,7 +434,6 @@ CrossPointSettings::StatusBarSpec CrossPointSettings::statusBarSpec() const {
   spec.progressBarMode = statusBarProgressBar;
   spec.progressBarHeightPx =
       statusBarProgressBar != HIDE_PROGRESS ? static_cast<uint8_t>((statusBarProgressBarThickness + 1) * 2) : 0;
-  spec.xtcMode = xtcStatusBarMode;
   return spec;
 }
 
@@ -456,11 +454,9 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
   // Same layout as Display, so switching between them keeps the section cache.
   spec.imageRendering = imageRendering == IMAGES_DISPLAY_BW ? static_cast<uint8_t>(IMAGES_DISPLAY) : imageRendering;
   spec.focusReadingEnabled = focusReadingEnabled != 0;
-#if CROSSPOINT_VECTOR_FONTS
   if (spec.embeddedStyle && publisherFonts <= static_cast<uint8_t>(PublisherFonts::All)) {
     spec.publisherFonts = static_cast<PublisherFonts>(publisherFonts);
   }
-#endif
   return spec;
 }
 
@@ -533,12 +529,10 @@ int CrossPointSettings::getReaderFontId(const uint8_t pointSize) const {
   // in the page render loop) so rendering is correct even before it has run.
   const uint8_t pt =
       snapToNearestPointSize(BUILTIN_READER_SIZES, std::size(BUILTIN_READER_SIZES), pointSize);
-#if CROSSPOINT_ALLO_ONLY_UI
   // Metalio's built-in reader font is Allo, loaded as a TTF face per size (no
   // Noto ids exist here). ensureLoaded() has bound it before rendering.
   if (sdFontIdResolver) return sdFontIdResolver(sdFontResolverCtx, "", pt);
   return 0;
-#endif
   switch (pt) {
     case 12:
       return NOTOSANS_12_FONT_ID;

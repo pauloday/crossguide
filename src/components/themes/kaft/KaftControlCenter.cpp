@@ -42,25 +42,17 @@ void textAt(const GfxRenderer& r, const int x, const Rect& rc, const char* text,
 
 // Disabled warmth row (auto warmth on). Figma 269:61240: the track fill is fill/track (#acaaa7,
 // level 5), the minus and plus icon/tertiary, label and value text/primary.
-#if CROSSPOINT_GRAY_UI_4TONE
-constexpr int DISABLED_FILL_LEVEL = KaftShade::SECONDARY;
-#else
 constexpr int DISABLED_FILL_LEVEL = 5;
-#endif
 constexpr int DISABLED_ICON_LEVEL = KaftShade::TERTIARY;  // icon/tertiary
 
 // A flat gray block: black, then tinted (the plate way); a dither where there are no grays.
 void grayBlock(const GfxRenderer& r, const int x, const int y, const int w, const int h, const int level) {
   if (w <= 0 || h <= 0) return;
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) {
     r.fillRect(x, y, w, h, true);
     r.tintGray(x, y, w, h, level);
     return;
   }
-#else
-  (void)level;
-#endif
   r.fillRectDither(x, y, w, h, Color::LightGray);
 }
 
@@ -101,7 +93,6 @@ void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, const int radius, cons
                     const int level) {
   if (rc.width <= 0) return;
   const bool round = left || right;
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) {
     if (round) {
       r.fillRoundedRect(rc.x, rc.y, rc.width, rc.height, radius, left, right, left, right, Color::Black);
@@ -111,7 +102,6 @@ void kaftPlateLevel(const GfxRenderer& r, const Rect& rc, const int radius, cons
     if (level < KaftShade::INK) r.tintGray(rc.x, rc.y, rc.width, rc.height, level);
     return;
   }
-#endif
   const Color color = level >= KaftShade::INK ? Color::Black : Color::LightGray;
   if (round) {
     r.fillRoundedRect(rc.x, rc.y, rc.width, rc.height, radius, left, right, left, right, color);

@@ -1,7 +1,5 @@
 #include "AudioArt.h"
 
-#if CROSSFADE_AUDIO
-
 #include <Arduino.h>
 
 #include <algorithm>
@@ -73,4 +71,3 @@ BaseTheme::ListRowSpec::Cover find(const GfxRenderer& r, const audio::CoverRef& 
 
 }  // namespace audioart
 
-#endif  // CROSSFADE_AUDIO

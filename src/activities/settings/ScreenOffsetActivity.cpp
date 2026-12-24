@@ -132,9 +132,7 @@ bool contains(const Rect& r, const int x, const int y) {
 void drawSecondary(const GfxRenderer& r, const int font, const int x, const int y, const char* text,
                    const EpdFontFamily::Style style) {
   r.drawText(font, x, y, text, true, style);
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) r.tintGray(x, y, r.getTextWidth(font, text, style), r.getLineHeight(font), KaftShade::SECONDARY);
-#endif
 }
 
 void drawCentred(const GfxRenderer& r, const int font, const Rect& slot, const char* text, const bool secondary,

@@ -1,7 +1,5 @@
 #include "AudioListActivity.h"
 
-#if CROSSFADE_AUDIO
-
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <Logging.h>
@@ -392,4 +390,3 @@ void AudioListActivity::drawEmpty(const Rect& area) {
   }
 }
 
-#endif  // CROSSFADE_AUDIO

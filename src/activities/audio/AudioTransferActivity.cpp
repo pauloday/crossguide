@@ -1,7 +1,5 @@
 #include "AudioTransferActivity.h"
 
-#if CROSSFADE_AUDIO
-
 #include <Arduino.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
@@ -170,4 +168,3 @@ void AudioTransferActivity::render(RenderLock&&) {
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
 
-#endif  // CROSSFADE_AUDIO

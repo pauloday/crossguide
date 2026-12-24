@@ -20,10 +20,8 @@
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
 #include "fontIds.h"
-#if CROSSPOINT_VOICE_NOTES
 #include "voice/Dictation.h"
 #include "voice/NoteRecorder.h"
-#endif
 
 namespace fui = freeink::ui;
 
@@ -278,9 +276,7 @@ const char* layoutCode(const fui::KeyboardLayoutId id) {
 
 void KeyboardEntryActivity::onEnter() {
   Activity::onEnter();
-#if CROSSPOINT_VOICE_NOTES
   if (hasVoice()) voice::recorder::prepare();
-#endif
   cursorPos = text.length();
   // URL layers are EN-arranged app tables; everything else opens on the UI
   // language's layout, or on an enabled one if the user switched that off.
@@ -324,9 +320,7 @@ void KeyboardEntryActivity::onEnter() {
 }
 
 void KeyboardEntryActivity::onExit() {
-#if CROSSPOINT_VOICE_NOTES
   if (voiceBusy()) voice::dictation::cancel();
-#endif
   // The caller holds the render lock (ActivityManager::exitActivity).
   renderer.setOrientation(entryOrientation);
   Activity::onExit();
@@ -394,11 +388,7 @@ bool KeyboardEntryActivity::hasTools() const { return GUI.hasKeyboard() && mappe
 // Not for hidden passwords and addresses: the text comes back as plain English words.
 // The Wi-Fi and catalog passwords are typed in the open (InputType::Text) and do have it.
 bool KeyboardEntryActivity::hasVoice() const {
-#if CROSSPOINT_VOICE_NOTES
   return hasTools() && inputType == InputType::Text && voice::dictation::available();
-#else
-  return false;
-#endif
 }
 
 namespace {
@@ -458,7 +448,6 @@ void KeyboardEntryActivity::insertSpoken(const std::string& spoken) {
   insertUtf8(words.c_str());
 }
 
-#if CROSSPOINT_VOICE_NOTES
 namespace {
 StrId voiceProblem(const voice::dictation::Result result) {
   switch (result) {
@@ -529,10 +518,6 @@ bool KeyboardEntryActivity::pollVoice() {
   voicePercent = percent;
   return true;
 }
-#else
-void KeyboardEntryActivity::toggleVoice() {}
-bool KeyboardEntryActivity::pollVoice() { return false; }
-#endif
 
 // Kaft English draws the tables above. A user with several layouts enabled
 // needs the Lang key, which those tables have no slot for, so that case keeps
@@ -1621,9 +1606,7 @@ void KeyboardEntryActivity::loop() {
       closeAccent();
       requestUpdate();
     } else if (voiceBusy()) {
-#if CROSSPOINT_VOICE_NOTES
       voice::dictation::cancel();
-#endif
       voiceView = VoiceView::Off;
       requestUpdate();
     } else {
@@ -1957,7 +1940,6 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   // While someone speaks, that band says what is going on instead.
   if (GUI.hasKeyboard() && !accentOpen && !cursorMode) {
     const char* hint = usesKaftEnglish() && !symbols ? tr(STR_KB_HINT_SPECIAL_CHARS) : nullptr;
-#if CROSSPOINT_VOICE_NOTES
     char writing[48];
     switch (voiceView.load()) {
       case VoiceView::Starting:
@@ -1976,7 +1958,6 @@ void KeyboardEntryActivity::render(RenderLock&&) {
       case VoiceView::Off:
         break;
     }
-#endif
     if (hint) {
       int band = designToLogical(renderer, KAFT_HINT_BAND);
       if (landscapeTools) {

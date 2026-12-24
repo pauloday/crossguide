@@ -49,11 +49,7 @@ void centredLine(const GfxRenderer& r, const Rect& area, const int y, const int 
   const int x = area.x + (area.width - w) / 2;
   const int ty = y + (box - r.getLineHeight(fontId)) / 2;
   r.drawText(fontId, x, ty, shown.c_str(), true, style);
-#if CROSSPOINT_GRAY_UI
   if (gray) r.tintGray(x, ty, w, r.getLineHeight(fontId), KaftShade::SECONDARY);
-#else
-  (void)gray;
-#endif
 }
 
 // DNS server for captive portal (redirects all DNS queries to our IP)

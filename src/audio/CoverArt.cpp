@@ -1,6 +1,3 @@
-#include "AudioConfig.h"
-
-#if CROSSFADE_AUDIO
 
 #include <Arduino.h>
 #if __has_include(<HalDisplay.h>)  // not in the audio host tests
@@ -18,7 +15,7 @@
 
 #include "CoverArt.h"
 
-#if CROSSFADE_AUDIO_USB || defined(SIMULATOR)
+#if 1
 #include <esp_heap_caps.h>
 #endif
 
@@ -84,11 +81,8 @@ uint32_t ringMsNow() {
   return static_cast<uint32_t>(static_cast<uint64_t>(Output::get().ring().available()) * 1000 / (48000u * 4u));
 }
 
-// Sound is read from the card now: what the ring gate protects. A station plays from memory (CoverGate::guards()).
-bool cardSoundPlays() {
-  const Player& player = Player::get();
-  return CoverGate::guards(player.playing(), player.source() == Source::Radio);
-}
+// Sound is read from the card now: what the ring gate protects.
+bool cardSoundPlays() { return Player::get().playing(); }
 
 // The pace of cover work beside sound from the card: this long from the end of one step to the next, and none this
 // soon after a strain of the sound (AudioEngine.h sinceStrainMs()).
@@ -125,7 +119,7 @@ bool ringReady(Work& w, const char* step) {
 class MemPrint final : public Print {
  public:
   explicit MemPrint(const size_t cap) : cap_(cap) {
-#if CROSSFADE_AUDIO_USB
+#ifndef SIMULATOR
     buf_ = static_cast<uint8_t*>(heap_caps_malloc(cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
 #endif
     if (!buf_) buf_ = static_cast<uint8_t*>(malloc(cap));
@@ -165,7 +159,7 @@ bool extract(const CoverRef& ref, const char* tmp, Work& w) {
   if (!out) return false;
   // c.9.3: in PSRAM on the Picco (the SD card copies through its own DMA buffer). c.9.10.2: 8 KB pieces there,
   // not 2 KB: a quarter of the writes for the same picture.
-#if CROSSFADE_AUDIO_USB
+#ifndef SIMULATOR
   constexpr uint32_t kBufBytes = 8192;
   static uint8_t* const buf = [] {
     void* p = heap_caps_malloc(kBufBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -281,12 +275,8 @@ bool make(const CoverRef& ref, const int size, const char* outPath, char* why, c
   // The 1-bit BMP (62 bytes of header, rows padded to 4 bytes) and, for the 16-level panel, the 8-bit copy Kaft's
   // covers are drawn from, stored right after it (as Epub's thumbs are).
   MemPrint bmp(2048 + static_cast<size_t>((size + 31) / 32 * 4) * size);
-#if CROSSPOINT_GRAY_UI
   MemPrint gray(2048 + static_cast<size_t>(size + 3) / 4 * 4 * size);
   Print* grayOut = &gray;
-#else
-  Print* grayOut = nullptr;
-#endif
   bool grayWritten = false;
   bool ok = false;
   {
@@ -337,12 +327,10 @@ bool make(const CoverRef& ref, const int size, const char* outPath, char* why, c
       const size_t n = std::min(kPiece, bmp.size() - at);
       written = (at == 0 || ringReady(w, "writing the thumbnail")) && out.write(bmp.data() + at, n) == n;
     }
-#if CROSSPOINT_GRAY_UI
     for (size_t at = 0; written && grayWritten && gray.ok() && at < gray.size(); at += kPiece) {
       const size_t n = std::min(kPiece, gray.size() - at);
       written = ringReady(w, "writing the thumbnail") && out.write(gray.data() + at, n) == n;
     }
-#endif
   }
   // A thumbnail that was not whole is still there under the name (thumbnail()): it goes first.
   if (written) {
@@ -545,4 +533,3 @@ void logNone(const char* screen, const CoverRef& ref, const char* trackPath) {
 
 }  // namespace audio::cover
 
-#endif  // CROSSFADE_AUDIO

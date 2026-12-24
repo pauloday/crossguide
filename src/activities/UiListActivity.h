@@ -33,14 +33,6 @@ class UiListActivity : public Activity, protected UiAppHost {
  protected:
   // Set before the first frame to draw it with a clean (half) refresh, e.g. after leaving a book.
   bool cleanNextRefresh = false;
-#if CROSSPOINT_GRAY_UI_4TONE
-  // The list last drawn and its view: when the same list's view moved (a swipe
-  // or paging with the buttons), the frame is a scroll step
-  // (GfxRenderer::markScrollFrame). Tabs each have their own list.
-  const void* lastNav_ = nullptr;
-  int lastTop_ = -1;
-  int lastCount_ = -1;
-#endif
   // Base-owned row action; subclass-registered actions start at ACTION_USER.
   static constexpr freeink::ui::ActionId ACTION_ROW = 1;
   static constexpr freeink::ui::ActionId ACTION_SWIPE_DELETE = 2;
@@ -66,12 +58,10 @@ class UiListActivity : public Activity, protected UiAppHost {
   // Touch long-press on a row; only fires when the subclass opted in via the
   // wantsTouchLongPress constructor flag (rows must also carry InputLongPress).
   virtual void onRowLongPress(int index) {}
-#if FREEINK_CAP_TOUCH
   virtual bool canSwipeDelete(int index) const { return false; }
   virtual void swipeDelete(int index) {}
   void configureSwipeDelete(UiScreen& screen, freeink::ui::ListProps& props);
   void closeSwipeDelete();
-#endif
   // What row `index` is about (a path or title), where the rows can differ on the next start (ScreenState.h).
   virtual std::string rowKey(int index) const { return {}; }
   // activateIndex() and onRowLongPress() for a tap or a button.
@@ -162,12 +152,10 @@ class UiListActivity : public Activity, protected UiAppHost {
   // Named apart from UiAppHost::routeTouch so the host overload stays visible
   // (not name-hidden) to subclasses with extra touch surfaces.
   bool routeListTouch();
-#if FREEINK_CAP_TOUCH
   static void swipeDeleteTrampoline(const freeink::ui::ActionEvent& event, void* user);
   bool handleSwipeDeleteInput();
   std::atomic<int16_t> revealedIndex{-1};
   freeink::ui::ListRevealAction swipeReveal{};
-#endif
 
   const bool wantsTouchLongPress;
   // Height of the list band and of one drawn row at the last build (render task writes).

@@ -10,9 +10,7 @@
 #include "components/FocusVisibility.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
-#if FREEINK_CAP_TOUCH
 #include "components/UiAppHelpers.h"
-#endif
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -26,10 +24,8 @@ void UiListActivity::onEnter() {
   activeNav().reset();
   resetUi();
   app.on(ACTION_ROW, &UiListActivity::rowActionTrampoline, this);
-#if FREEINK_CAP_TOUCH
   revealedIndex.store(-1);
   app.on(ACTION_SWIPE_DELETE, &UiListActivity::swipeDeleteTrampoline, this);
-#endif
   app.setScreen(&UiListActivity::screenTrampoline, this);
   requestUpdate();
 }
@@ -41,17 +37,14 @@ void UiListActivity::screenTrampoline(UiScreen& screen, void* user) {
 void UiListActivity::rowActionTrampoline(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<UiListActivity*>(user);
   if (event.value < 0 || event.value >= self->listCount()) return;
-#if FREEINK_CAP_TOUCH
   if (self->revealedIndex.load() >= 0) {
     self->closeSwipeDelete();
     self->app.clearTapFlash();
     return;
   }
-#endif
   self->onRowAction(event);
 }
 
-#if FREEINK_CAP_TOUCH
 void UiListActivity::swipeDeleteTrampoline(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<UiListActivity*>(user);
   if (event.value != self->revealedIndex.load() || !self->canSwipeDelete(event.value)) return;
@@ -127,7 +120,6 @@ bool UiListActivity::handleSwipeDeleteInput() {
   requestUpdate();
   return true;
 }
-#endif
 
 void UiListActivity::onRowAction(const fui::ActionEvent& event) {
   activeNav().selected = event.value;
@@ -203,18 +195,14 @@ bool UiListActivity::routeListTouch() {
 }
 
 void UiListActivity::moveSelectionTo(const int index) {
-#if FREEINK_CAP_TOUCH
   closeSwipeDelete();
-#endif
   activeNav().requestSelection(index);
   requestUpdate();
 }
 
 void UiListActivity::loop() {
   if (handleCustomInput()) return;
-#if FREEINK_CAP_TOUCH
   if (handleSwipeDeleteInput()) return;
-#endif
   if (handleButtons()) return;
   if (routeListTouch()) return;
 
@@ -355,16 +343,6 @@ void UiListActivity::render(RenderLock&&) {
   }
   drawFooter();
   NavTabBar::draw(renderer, navTab());
-#if CROSSPOINT_GRAY_UI_4TONE
-  // Same list, moved view: a scroll step. Another tab or another list is not.
-  const void* const navShown = &activeNav();
-  const int top = activeNav().top;
-  const int count = listCount();
-  if (navShown == lastNav_ && count == lastCount_ && top != lastTop_) renderer.markScrollFrame();
-  lastNav_ = navShown;
-  lastTop_ = top;
-  lastCount_ = count;
-#endif
   const bool contact = app.touchActive();
   const bool clean = cleanNextRefresh;
   cleanNextRefresh = false;

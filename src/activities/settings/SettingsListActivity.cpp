@@ -110,9 +110,7 @@ void SettingsListActivity::rebuildRows() {
     add(Row::Section, I18N.get(SETTINGS_SECTION_TITLES[s]), *SECTION_ICONS[s]);
     rowSections_[rowCount_ - 1] = static_cast<SettingsSection>(s);
   }
-#if CROSSFADE_AUDIO
   add(Row::Audio, tr(STR_AUDIO), icon_settings_32);
-#endif
 }
 
 void SettingsListActivity::buildScreen(UiScreen& screen) {
@@ -225,13 +223,11 @@ void SettingsListActivity::activateIndex(const int index) {
       }
       return;
     case Row::Audio:
-#if CROSSFADE_AUDIO
       if (auto activity = makeUniqueNoThrow<AudioSettingsActivity>(renderer, mappedInput)) {
         startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
       } else {
         LOG_ERR("SETTINGS", "OOM: AudioSettingsActivity");
       }
-#endif
       return;
     case Row::Section:
       openSection(rowSections_[index]);

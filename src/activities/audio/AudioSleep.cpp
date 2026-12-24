@@ -1,7 +1,5 @@
 #include "AudioSleep.h"
 
-#if CROSSFADE_AUDIO
-
 #include <Arduino.h>
 #include <Controls.h>
 #include <GfxRenderer.h>
@@ -363,4 +361,3 @@ Pass loop() {
 
 }  // namespace audiosleep
 
-#endif  // CROSSFADE_AUDIO

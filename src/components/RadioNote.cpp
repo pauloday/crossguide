@@ -39,9 +39,7 @@ void drawRadioNote(GfxRenderer& renderer, const Rect& area, const char* text) {
     const int x = area.x + (area.width - w) / 2;
     const int ty = y + (lineH - fontH) / 2;
     renderer.drawText(UI_SMALL_FONT_ID, x, ty, line.c_str());
-#if CROSSPOINT_GRAY_UI
     renderer.tintGray(x, ty, w, fontH, KaftShade::SECONDARY);
-#endif
     y += lineH;
   }
 }

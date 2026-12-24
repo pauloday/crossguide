@@ -12,9 +12,7 @@
 #include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS || FREEINK_DEVICE_X4PRO
 #include "components/icons/buttonDeviceArt.h"
-#endif
 #include "KaftReaderMenu.h"
 #include "fontIds.h"
 
@@ -181,13 +179,11 @@ int toggleColumn(const GfxRenderer& r, const bool toggle) { return toggle ? D(r,
 // Flat gray box (dither where the frame has no grays).
 void coverFill(const GfxRenderer& r, const int x, const int y, const int w, const int h) {
   if (w <= 0 || h <= 0) return;
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) {
     r.fillRect(x, y, w, h, true);
     r.tintGray(x, y, w, h, COVER_LEVEL);
     return;
   }
-#endif
   r.fillRectDither(x, y, w, h, Color::LightGray);
 }
 
@@ -202,13 +198,11 @@ void kaftGrayFill(const GfxRenderer& r, int x, int y, int w, int h, const int le
   r.physicalRect(x, y, w, h);
   h = std::max(1, static_cast<int>(lroundf(designH * panelPerDesign)));
   const GfxRenderer::PhysicalScope physical(r);
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) {
     r.fillRect(x, y, w, h, true);
     r.tintGray(x, y, w, h, level);
     return;
   }
-#endif
   r.fillRectDither(x, y, w, h, Color::LightGray);
 }
 
@@ -258,14 +252,11 @@ void kaftBookCover(const GfxRenderer& r, const Rect& box, const BaseTheme::ListR
                       std::max(0, std::min(box.y + box.height, clip[1] + clip[3]) - top));
         art = r.drawBitmap(bitmap, x, y, w, h, cropX, cropY);
         r.setClipRect(clip[0], clip[1], clip[2], clip[3]);
-#if CROSSPOINT_GRAY_UI
         if (art) r.remapGray(x, y, w, h, kaftCoverToneLut());
-#endif
       }
       file.close();
     }
   }
-#if CROSSPOINT_GRAY_UI
   if (r.isGrayFrame()) {
     static const struct EdgeLut {
       uint8_t lut[16];
@@ -279,7 +270,6 @@ void kaftBookCover(const GfxRenderer& r, const Rect& box, const BaseTheme::ListR
     r.remapGray(box.x, box.y + b, b, box.height - 2 * b, edge.lut);
     r.remapGray(box.x + box.width - b, box.y + b, b, box.height - 2 * b, edge.lut);
   }
-#endif
   r.maskRoundedRectOutsideCorners(box.x, box.y, box.width, box.height, D(r, COVER_RADIUS));
   if (!art) {
     const int size = D(r, COVER_ICON);
@@ -387,9 +377,7 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     const int x = full.x + pad;
     const int y = full.y + (band - lineH) / 2;
     drawFit(r, x, y, spec.heading, full.width - 2 * pad, BOLD);
-#if CROSSPOINT_GRAY_UI
     r.tintGray(x, y, std::min(full.width - 2 * pad, r.getTextWidth(FONT, spec.heading, BOLD)), lineH, VALUE_LEVEL);
-#endif
     kaftGrayFill(r, full.x, full.y + band, full.width, divider, DIVIDER_LEVEL);
     row = Rect(full.x, full.y + band + divider, full.width, full.height - band - divider);
   }
@@ -453,9 +441,7 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     // On the title line: the whole row, or the first line of a row with a description.
     const int y = twoLine ? row.y + pad + (D(r, TITLE_BOX) - valueH) / 2 : row.y + (body - valueH) / 2;
     r.drawText(font, x, y, shown.c_str(), true, style);
-#if CROSSPOINT_GRAY_UI
     r.tintGray(x, y, w, valueH, VALUE_LEVEL);
-#endif
     textRight = x - D(r, ICON_GAP);
   }
 
@@ -470,12 +456,10 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
   } else {
     const int titleY = row.y + (body - lineH) / 2;
     drawFit(r, textX, titleY, spec.title, textRight - textX, spec.child ? EpdFontFamily::REGULAR : BOLD);
-#if CROSSPOINT_GRAY_UI
     // A muted row's title takes the value's gray.
     if (spec.muted)
       r.tintGray(textX, titleY, std::min(textRight - textX, r.getTextWidth(FONT, spec.title, BOLD)), lineH,
                  VALUE_LEVEL);
-#endif
   }
 
   if (spec.divider) kaftGrayFill(r, row.x, row.y + body, row.width, divider, DIVIDER_LEVEL);
@@ -496,7 +480,6 @@ void KaftTheme::drawStrongButton(const GfxRenderer& r, const Rect& rect, const c
   drawWideButton(r, rect, label, true);
 }
 
-#if FREEINK_DEVICE_METALIO_EINK4_PLUS || FREEINK_DEVICE_X4PRO
 namespace {
 // One badge by a button: on the art's right or left, its centre at a fraction of the art's height.
 struct DeviceBadge {
@@ -513,19 +496,6 @@ struct DeviceArt {
   float leftGap, rightGap;
   DeviceBadge badges[4];
 };
-#if FREEINK_DEVICE_X4PRO
-// 293:9695 in 338:59534: 1 power (top right), 2 left key, 3 right key, 4 home (left of the button).
-constexpr DeviceArt kDeviceArt = {&kButtonDeviceX4ProMask,
-                                  131.5f,
-                                  204.8f,
-                                  41.7f,
-                                  7.9f,
-                                  8.6f,
-                                  {{&icon_k_deviceBadge1, true, 0.117f},
-                                   {&icon_k_deviceBadge3, true, 0.297f},
-                                   {&icon_k_deviceBadge2, false, 0.297f},
-                                   {&icon_k_deviceBadge4, false, 0.937f}}};
-#else
 // 293:9696: 1 shortcut, 2 volume, 3 power (right side), 4 home (left of the button).
 constexpr DeviceArt kDeviceArt = {&kButtonDeviceMask,
                                   123.4f,
@@ -537,7 +507,6 @@ constexpr DeviceArt kDeviceArt = {&kButtonDeviceMask,
                                    {&icon_k_deviceBadge2, true, 0.459f},
                                    {&icon_k_deviceBadge3, true, 0.658f},
                                    {&icon_k_deviceBadge4, false, 0.930f}}};
-#endif
 }  // namespace
 
 // Button mapping: the device drawing with a badge by each button, centred in `area`, then the 1 design
@@ -571,6 +540,3 @@ void KaftTheme::drawButtonDevice(const GfxRenderer& r, const Rect& area) const {
     drawMaskArt(r, *b.art, KAFT_ICON_SRC, x, y, size);
   }
 }
-#else
-void KaftTheme::drawButtonDevice(const GfxRenderer&, const Rect&) const {}  // art for the 4 Plus and X4 Pro only
-#endif

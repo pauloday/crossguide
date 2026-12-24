@@ -5,11 +5,8 @@
 #include <cstdint>
 #include <vector>
 
-#include "audio/AudioConfig.h"
 #include "audio/BookLibrary.h"
 #include "components/themes/BaseTheme.h"
-
-#if CROSSFADE_AUDIO
 
 // Album, book and podcast pictures on the audio screens. A picture is cached as a thumbnail at each size it is drawn
 // in (audio::cover). A frame only draws thumbnails that are there and asks for the others; the screen's loop then
@@ -52,4 +49,3 @@ BaseTheme::ListRowSpec::Cover find(const GfxRenderer& r, const audio::CoverRef& 
 
 }  // namespace audioart
 
-#endif

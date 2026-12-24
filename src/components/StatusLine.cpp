@@ -90,11 +90,7 @@ void drawText(const GfxRenderer& renderer, const Rect& rect, const int fontId, c
   const int x = rect.x + (rect.width - w) / 2;
   const int y = rect.y + (rect.height - renderer.getLineHeight(fontId)) / 2;
   renderer.drawText(fontId, x, y, shown.c_str(), true);
-#if CROSSPOINT_GRAY_UI
   if (tone == Tone::Working && renderer.isGrayFrame()) renderer.tintGray(x, rect.y, w, rect.height, WORKING_LEVEL);
-#else
-  (void)tone;
-#endif
 }
 
 void show(GfxRenderer& renderer, const char* text, const Tone tone, const Where where) {
@@ -121,18 +117,14 @@ void show(GfxRenderer& renderer, const char* text, const Tone tone, const Where 
     return;
   }
 
-#if CROSSPOINT_GRAY_UI
   // Keep the levels of the screen underneath (text edges, covers) when the panel still shows
   // them; otherwise this frame goes out in black and white, as the pill did.
   const bool ownGrayFrame = !renderer.isGrayFrame() && renderer.grayLevelsCurrent() && renderer.beginGrayFrame();
-#endif
   renderer.fillRect(slot.rect.x, slot.rect.y, slot.rect.width, slot.rect.height, false);
   drawText(renderer, slot.rect, slot.fontId, text, tone);
   markDrawn();
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
-#if CROSSPOINT_GRAY_UI
   if (ownGrayFrame) renderer.endGrayFrame();
-#endif
 }
 
 }  // namespace statusline

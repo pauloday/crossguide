@@ -133,9 +133,7 @@ void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
   }
   for (const auto& line : head.subtitle) {
     centered(renderer, SUBTITLE_FONT, x, width, y, line, true);
-#if CROSSPOINT_GRAY_UI
     renderer.tintGray(x, y, width, renderer.getLineHeight(SUBTITLE_FONT), SUBTITLE_LEVEL);
-#endif
     y += renderer.getLineHeight(SUBTITLE_FONT);
   }
   if (!head.title.empty() || !head.subtitle.empty()) y += pad;
@@ -187,13 +185,11 @@ void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
     const int barX = W - rt - (pad + barW) / 2;
     const int thumbH = std::max(barW, trackH * layout.visible / spec.optionCount);
     const int thumbY = trackY + (trackH - thumbH) * spec.first / (spec.optionCount - layout.visible);
-#if CROSSPOINT_GRAY_UI
     if (renderer.isGrayFrame()) {
       renderer.fillRoundedRect(barX, trackY, barW, trackH, barW / 2, Color::LightGray);
       renderer.fillRoundedRect(barX, thumbY, barW, thumbH, barW / 2, Color::DarkGray);
       return;
     }
-#endif
     renderer.fillRect(barX, thumbY, barW, thumbH, true);
   }
 }
