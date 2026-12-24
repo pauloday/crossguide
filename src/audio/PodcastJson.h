@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <cstring>
 
-namespace radio::json {
+namespace audio::podcastjson {
 
 // Past the string that starts at p (p[0] == '"'); nullptr when it does not end.
 inline const char* skipString(const char* p, const char* end) {
@@ -181,4 +181,4 @@ inline bool field(const char* obj, const char* objEnd, const char* key, char* ou
   return false;
 }
 
-}  // namespace radio::json
+}  // namespace audio::podcastjson

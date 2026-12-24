@@ -1,6 +1,5 @@
 #include "KOReaderSyncActivity.h"
 
-#include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -26,7 +25,6 @@
 #include "components/StatusMessage.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
-#include "components/icons/listIcons.h"
 #include "components/theme/Theme.h"
 #include "fontIds.h"
 #include "network/WifiPowerSaveGuard.h"
@@ -415,131 +413,6 @@ void KOReaderSyncActivity::buildResultScreen(UiScreen& screen) {
     screen.frame().hit(fui::Rect{static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
                                  static_cast<int16_t>(r.height)},
                        ACTION_ROW, 0, fui::InputTouch);
-    return;
-  }
-  const auto& metrics = UITheme::getMetrics();
-  // Side padding is 0 here (like the other FreeInkApp screens): the action list
-  // supplies its own theme side padding, and the raw comparison text is indented
-  // to line up with the list rows below (see labelIndent).
-  screen.setContentMarginFromScreen(
-      fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0, 0, 0});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
-
-  if (state == SHOWING_RESULT) {
-    // Chapter names (remote requires the lazily-loaded Epub; local was
-    // pre-computed before the Epub was released).
-    const int remoteTocIndex = epub->getTocIndexForSpineIndex(remotePosition.spineIndex);
-    const std::string remoteChapter =
-        (remoteTocIndex >= 0) ? epub->getTocItem(remoteTocIndex).title
-                              : (std::string(tr(STR_SECTION_PREFIX)) + std::to_string(remotePosition.spineIndex + 1));
-    char localChapterFallback[32];
-    const char* localChapter = localChapterName.c_str();
-    if (localChapterName.empty()) {
-      snprintf(localChapterFallback, sizeof(localChapterFallback), "%s%d", tr(STR_SECTION_PREFIX),
-               localPosition.spineIndex + 1);
-      localChapter = localChapterFallback;
-    }
-
-    char remoteVal[64];
-    snprintf(remoteVal, sizeof(remoteVal), tr(STR_PAGE_OVERALL_FORMAT), remotePosition.pageNumber + 1,
-             remoteProgress.percentage * 100);
-    char localVal[64];
-    snprintf(localVal, sizeof(localVal), tr(STR_PAGE_TOTAL_OVERALL_FORMAT), localPosition.pageNumber + 1,
-             localPosition.totalPages, localProgress.percentage * 100);
-    char deviceStr[80];
-    deviceStr[0] = '\0';
-    if (!remoteProgress.device.empty()) {
-      snprintf(deviceStr, sizeof(deviceStr), tr(STR_DEVICE_FROM_FORMAT), remoteProgress.device.c_str());
-    }
-
-    // Labeled, multi-line comparison flowing from the top. Indent everything to
-    // the list rows' content-left (the row inset + side padding the list adds
-    // below) so the "Remote"/"Local" labels sit directly above the row icons.
-    auto labelStyle = screen.theme().bodyText;
-    labelStyle.bold = true;
-    auto detailStyle = screen.theme().smallText;
-    const int16_t labelH = screen.target().lineHeight(labelStyle.font);
-    const int16_t detailH = screen.target().lineHeight(detailStyle.font);
-    const int16_t labelIndent = static_cast<int16_t>(screen.theme().listInset + screen.theme().listSidePadding);
-    const int16_t detailIndent = static_cast<int16_t>(labelIndent + screen.theme().spaceMd);
-    const auto textLine = [&](const char* text, const fui::TextStyle& style, int16_t height, int16_t indent,
-                              int16_t gap) {
-      fui::Rect r = screen.takeTop(height, gap);
-      r.x = static_cast<int16_t>(r.x + indent);
-      r.width = static_cast<int16_t>(r.width - indent);
-      screen.target().text(r, text, style);
-    };
-    const auto labelLine = [&](const char* text) {
-      textLine(text, labelStyle, labelH, labelIndent, screen.theme().spaceSm);
-    };
-    const auto detailLine = [&](const char* text) {
-      textLine(text, detailStyle, detailH, detailIndent, screen.theme().spaceXs);
-    };
-
-    labelLine(tr(STR_REMOTE_LABEL));
-    detailLine(remoteChapter.c_str());
-    detailLine(remoteVal);
-    if (deviceStr[0] != '\0') detailLine(deviceStr);
-    screen.spacer(screen.theme().spaceLg);
-    labelLine(tr(STR_LOCAL_LABEL));
-    detailLine(localChapter);
-    detailLine(localVal);
-
-    // Two themed action rows flowing directly below the labels (not anchored to
-    // the bottom). Rendered through the list component so they inherit the
-    // active theme's row radius, insets, and selection style, matching every
-    // other selectable list in the UI. Apply Remote pulls (download), Upload
-    // Local pushes (upload); the selected row highlights for physical-button
-    // users and tap works either way.
-    screen.spacer(screen.theme().spaceMd);
-    fui::ListItem actions[2];
-    actions[0].label = tr(STR_APPLY_REMOTE);
-    actions[0].icon = fui::bitmapFromIcon(icon_download_24);
-    actions[0].actionValue = 0;
-    actions[1].label = tr(STR_UPLOAD_LOCAL);
-    actions[1].icon = fui::bitmapFromIcon(icon_upload_24);
-    actions[1].actionValue = 1;
-    fui::ListProps actionProps;
-    actionProps.items = actions;
-    actionProps.count = 2;
-    actionProps.selectedIndex = static_cast<int16_t>(selectedOption);
-    actionProps.action = ACTION_ROW;
-    actionProps.inputMask = fui::InputTouch;  // physical buttons stay in loop()
-    actionProps.scrollIndicator = false;      // never scrolls; no indicator needed
-    const int16_t actionRowHeight = screen.theme().rowHeight;
-    // Keep the theme's row inset + side padding so the selected-row highlight has
-    // the same padding around its icon/label as every other list in the UI; the
-    // labels above are indented to match this content-left.
-    const auto actionsBand =
-        static_cast<int16_t>(actionRowHeight * 2 + screen.theme().listRowGap + screen.theme().spaceSm);
-    screen.list(actionProps, actionsBand);
-    return;
-  }
-
-  if (state == NO_REMOTE_PROGRESS) {
-    auto centered = screen.theme().bodyText;
-    centered.align = fui::TextAlign::Center;
-    auto centeredBold = centered;
-    centeredBold.bold = true;
-    const int16_t lineH = screen.target().lineHeight(centered.font);
-    screen.target().text(screen.takeTop(lineH, screen.theme().spaceSm), tr(STR_NO_REMOTE_MSG), centeredBold);
-    screen.target().text(screen.takeTop(lineH, screen.theme().spaceMd), tr(STR_UPLOAD_PROMPT), centered);
-
-    // Single themed action row anchored to the bottom, matching the lists used
-    // everywhere else (inherits the theme's row radius + selection style).
-    fui::ListItem action;
-    action.label = tr(STR_UPLOAD_LOCAL);
-    action.actionValue = 0;
-    fui::ListProps actionProps;
-    actionProps.items = &action;
-    actionProps.count = 1;
-    actionProps.selectedIndex = 0;
-    actionProps.action = ACTION_ROW;
-    actionProps.inputMask = fui::InputTouch;
-    actionProps.scrollIndicator = false;
-    const int16_t actionRowHeight = screen.theme().rowHeight;
-    const auto actionsBand = static_cast<int16_t>(actionRowHeight + screen.theme().spaceMd);
-    screen.list(actionProps, actionsBand, fui::LayoutAnchor::Bottom);
   }
 }
 
@@ -602,8 +475,6 @@ void KOReaderSyncActivity::render(RenderLock&&) {
   }
 
   if (state == SHOWING_RESULT) {
-    // Comparison rows + option selection render through the FreeInkApp
-    // (themed rows, tap-flash); the header above shows "Progress Found".
     drawResult();
     renderUi();
 
@@ -624,14 +495,6 @@ void KOReaderSyncActivity::render(RenderLock&&) {
 
   if (state == SYNC_FAILED) {
     drawMessageScreen(renderer, MessageIcon::Sync, tr(STR_SYNC_FAILED_MSG), statusMessage.c_str(), nullptr, true);
-    renderer.displayBuffer();
-    return;
-  }
-
-  if (state == SYNC_FAILED) {
-    UITheme::drawCenteredText(renderer, screen, UI_10_FONT_ID, top, tr(STR_SYNC_FAILED_MSG), true, EpdFontFamily::BOLD);
-    UITheme::drawCenteredText(renderer, screen, UI_10_FONT_ID, top + 40, statusMessage.c_str());
-
     renderer.displayBuffer();
     return;
   }

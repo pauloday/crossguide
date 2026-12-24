@@ -1,9 +1,0 @@
-# Manifest for src/components/icons/listIcons.h. Regenerate from the repository root with:
-#   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
-#     --manifest src/components/icons/listIcons.manifest \
-#     --svgdir freeink-sdk/libs/assets/Icons/lucide/icons \
-#     --sizes 24 --out src/components/icons/listIcons.h
-# and the hi-res artwork with --sizes 72 --out src/components/icons/listIcons2x.h
-# Licenses and copyright notices: freeink-sdk/libs/assets/Icons/lucide/LICENSE.
-upload = upload
-download = download

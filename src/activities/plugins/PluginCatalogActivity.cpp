@@ -2031,11 +2031,6 @@ void PluginCatalogActivity::buildBrowsingScreen(UiScreen& screen) {
                       picker ? tr(STR_NO_PLUGINS_INSTALLED) : tr(STR_NO_ENTRIES), nullptr, true);
     return;
   }
-  if (rowItems.empty()) {
-    screen.centeredText(state == State::PLUGIN_PICKER ? tr(STR_NO_PLUGINS_INSTALLED) : tr(STR_NO_ENTRIES),
-                        screen.theme().bodyText);
-    return;
-  }
 
   fui::ListProps props;
   props.items = rowItems.data();

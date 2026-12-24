@@ -327,9 +327,9 @@ class Theme {
   int keyboardPanelHeight(const GfxRenderer& renderer, int rows) const;
   void drawKeyboard(const GfxRenderer& renderer, const freeink::ui::Rect& panel, const KeyboardDrawSpec& spec,
                     freeink::ui::InteractionSink& interactions) const;
-  // Designed bar for a folder path ("Root > a > b"), at the bottom of the file
-  // browser. A theme that returns true from hasBreadcrumbBar() draws it in a
-  // band breadcrumbBarHeight() tall; the header then shows only the folder's name.
+  // Bar for a folder path ("Root > a > b"), at the bottom of the file
+  // browser. It is
+  // breadcrumbBarHeight() tall; the header then shows only the folder's name.
   // `path` is "/" or "/a/b". drawBreadcrumbBar fills `layout` with what it drew:
   // a tap on piece i means "keep the first depth[i] folders of the path".
   static constexpr int BREADCRUMB_MAX_PIECES = 8;
@@ -341,8 +341,8 @@ class Theme {
   int breadcrumbBarHeight(const GfxRenderer& renderer) const;
   void drawBreadcrumbBar(const GfxRenderer& renderer, Rect rect, const char* root, const char* path,
                          BreadcrumbLayout& layout) const;
-  // Designed header with up to two action icons and a segmented filter row
-  // (Library). A theme that returns true from hasSegmentedHeader() draws the
+  // Header with up to two action icons and a segmented filter row
+  // (Library). It draws the
   // whole band, `segmentedHeaderHeight` tall, and fills `layout` with the hit
   // rects it drew; the activity hit-tests and acts. Rects are empty when absent.
   static constexpr int SEGMENTED_HEADER_MAX = 4;
@@ -370,11 +370,10 @@ class Theme {
   int segmentedHeaderHeight(const GfxRenderer& renderer) const;
   void drawSegmentedHeader(const GfxRenderer& renderer, Rect rect, const SegmentedHeaderSpec& spec,
                            SegmentedHeaderLayout& layout) const;
-  // Designed header with an optional search box at the right of the title row
-  // (catalog screens). Returns false when the theme has none; the caller then
-  // draws the generic header. `searchHit` is the box to hit-test.
+  // Header with an optional search box at the right of the title row
+  // (catalog screens). `searchHit` is the box to hit-test.
   void drawSearchHeader(const GfxRenderer& renderer, Rect rect, const char* title, bool search, Rect& searchHit) const;
-  // Designed header with a "+" box at the right of the title row (OPDS servers). `addHit` is the box to hit-test.
+  // Header with a "+" box at the right of the title row (OPDS servers). `addHit` is the box to hit-test.
   void drawAddHeader(const GfxRenderer& renderer, Rect rect, const char* title, Rect& addHit) const;
   // The book list, the audio screen, the wiki and Tools: a top row with the icon strip, a
   // segmented control in a band at the bottom, and a Reading shelf above that band. The activity
@@ -459,7 +458,7 @@ class Theme {
   // y under the text.
   int drawEmptyState(GfxRenderer& renderer, Rect area, EmptyIcon icon, const char* title, const char* body,
                      const char* lead = nullptr, int reserveBelow = 0) const;
-  // Designed list rows. A theme that returns true from hasRowList() sizes and
+  // List rows: the theme sizes and
   // draws each row (full width, divider included); UiListActivity keeps the
   // viewport and hit rects.
   struct ListRowSpec {

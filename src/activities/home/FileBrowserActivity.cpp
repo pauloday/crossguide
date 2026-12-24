@@ -161,10 +161,7 @@ void FileBrowserActivity::loadFiles() {
 // activity's scratch buffers on demand. Runs on the render task only for the
 // rows the list actually lays out, so nothing per-file is materialized beyond
 // `files` itself. The label/value pointers stay valid until the next call,
-// which is all the provider contract requires. The "[folder]" format is
-// theme-dependent, but it's re-derived here on every
-// repaint, so a theme change picked up while this activity was paused
-// underneath another screen needs no cache invalidation.
+// which is all the provider contract requires.
 void FileBrowserActivity::provideRow(void* ctx, const uint16_t index, fui::ListItem& item) {
   auto* self = static_cast<FileBrowserActivity*>(ctx);
   if (index >= self->files.size()) return;

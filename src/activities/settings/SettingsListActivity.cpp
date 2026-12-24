@@ -216,7 +216,6 @@ void SettingsListActivity::openSection(const SettingsSection section) {
     if (section == SettingsSection::General) countPlugins();
     rebuildRows();
     nav.selected = rowOf(section);  // The Plugins row may have come or gone.
-    // A theme change inside the section must restyle this screen too.
     resetUi();
     requestUpdate();
   });

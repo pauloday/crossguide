@@ -7,11 +7,11 @@
 #include <cstring>
 #include <new>
 
-#include "radio/RadioJson.h"
+#include "PodcastJson.h"
 
 namespace audio::podcast::dir {
 
-namespace json = radio::json;
+namespace json = audio::podcastjson;
 
 namespace {
 
