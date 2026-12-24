@@ -5,6 +5,7 @@ Paths below are absolute from the microSD root. Hidden files and folders are gen
 | Path | Contents |
 | --- | --- |
 | `/` and visible subfolders | EPUB and TXT books indexed by the library |
+| `<book>.sdr/` beside a book | The book's X-Ray file: `xray_cache.json` or `xray_cache.lua` |
 | `/fonts/` | TTF and OTF reading and interface fonts |
 | `/music/` | Music and playlists |
 | `/audiobooks/` | Audiobooks and their playback state |
@@ -19,6 +20,20 @@ Paths below are absolute from the microSD root. Hidden files and folders are gen
 | `/.crosspoint/` | Application indexes, reading state, bookmarks, and other persistent state |
 
 The `/.crosspoint` state path and legacy macro names are retained so existing cards and source components remain compatible.
+
+## X-Ray files
+
+An X-Ray lists a book's people, places and terms, with a summary of each chapter. The firmware reads the files of the [X-Ray plugin for KOReader](https://github.com/ultimatejimmy/xray.koplugin); it does not make or change them. For `Dune.epub`, copy KOReader's `Dune.sdr` folder to the same folder as the book. Only the file in it named `xray_cache.lua`, the plugin's own data, or `xray_cache.json`, its [documented format](https://github.com/ultimatejimmy/xray.koplugin/blob/main/docs/EXTERNAL_DATA_FORMAT.md), is needed. With both, the newer one is used. The limit is 5 MB.
+
+Without KOReader, `setup/make_xray.py` makes the folder from an EPUB. It sends the book's text to Claude on your own Claude API account, and shows the cost and asks first:
+
+```sh
+pip install anthropic
+export ANTHROPIC_API_KEY=...   # a key from https://platform.claude.com
+python3 setup/make_xray.py Dune.epub
+```
+
+Entries, names and descriptions stay hidden until the page they belong to. Chapters are matched by their number in the contents, so use the file with the same edition of the book. KOReader's page numbers do not apply here: where a file gives nothing better, what happens in a chapter shows at the end of that chapter. Links between entries, story groups and edits made in the plugin are not used.
 
 ## Maps
 

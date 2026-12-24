@@ -22,7 +22,8 @@ struct EpubReaderMenuActivity {
     SYNC,
     DELETE_CACHE,
     DICTIONARY,
-    TAP_TARGETS
+    TAP_TARGETS,
+    XRAY
   };
 
   static void toggleBluetooth();
