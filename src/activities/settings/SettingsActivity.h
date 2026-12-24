@@ -24,7 +24,6 @@ enum class SettingAction {
   Bluetooth,
   ClearCache,
   RefreshLibrary,
-  CheckForUpdates,
   SdFirmwareUpdate,
   Language,
   KeyboardLayouts,
@@ -204,8 +203,6 @@ enum class SettingsGroup : uint8_t { Root, Haptic, UiFont, SleepScreen, AutoWarm
 // choices opens a full-screen radio list (ButtonChoiceActivity); other rows open
 // their screen. The list scrolls.
 class SettingsActivity final : public UiListActivity {
-  static constexpr freeink::ui::ActionId ACTION_FOOTER = ACTION_USER;
-
   const SettingsSection section;
   const SettingsGroup group;
   std::vector<SettingInfo> settings;
@@ -243,7 +240,6 @@ class SettingsActivity final : public UiListActivity {
   void confirmClearCache();
   void clearReadingCache();
   void syncQuickResumeTimeoutForSleepScreen(bool sleepScreenChanged, bool quickResumeTimeoutChanged);
-  bool hasFooterButton() const;
   std::string settingValueText(const SettingInfo& setting) const;
 
   int listCount() const override { return static_cast<int>(rowItems_.size()); }

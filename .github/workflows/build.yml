@@ -57,3 +57,29 @@ jobs:
           path: .pio/build/metalio_eink4_plus/firmware.bin
           retention-days: 7
           if-no-files-found: error
+
+  # The reader's Check for updates installs the newest release. A new version in platformio.ini makes one.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: firmware-${{ github.sha }}
+
+      - name: Release a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = //p' platformio.ini)
+          if gh release view "$version" > /dev/null 2>&1; then
+            echo "Version $version is released already"
+            exit 0
+          fi
+          mv firmware.bin "firmware-$version-metalio_eink4_plus.bin"
+          gh release create "$version" "firmware-$version-metalio_eink4_plus.bin" --target "$GITHUB_SHA" --title "$version" --generate-notes
