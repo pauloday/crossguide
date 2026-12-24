@@ -369,7 +369,7 @@ int kaftSyncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, con
 
 void KaftTheme::drawMenuTile(const GfxRenderer& r, const Rect& tile, const UIIcon icon, const char* const label,
                              const bool highlight) const {
-  kaftReaderTile(r, tile, iconArt(icon), label);
+  kaftMenuCell(r, tile, iconArt(icon), label);
   if (highlight) kaftReaderFocus(r, tile);
 }
 
@@ -484,10 +484,10 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
 // Figma "Check for updates" button: the #d0cec9 plate, 8 px corners, label/status (14 px Medium) centred.
 void KaftTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const char* label, const bool pressed) const {
   kaftPlate(r, rect, D(r, 8), true, true, pressed);
-  inputfeedback::target(r, rect);
   const int w = r.getTextWidth(UI_SMALL_FONT_ID, label, BOLD);
   const int h = r.getLineHeight(UI_SMALL_FONT_ID);
   r.drawText(UI_SMALL_FONT_ID, rect.x + (rect.width - w) / 2, rect.y + (rect.height - h) / 2, label, !pressed, BOLD);
+  inputfeedback::target(r, rect);
 }
 
 // Figma message screen button (e.g. "Retry"): fill/strong plate (black), 8 px corners, label/status

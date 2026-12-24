@@ -51,8 +51,8 @@ struct Band {
 // `belowDesign` design px of extra content (the filter row) sit between the
 // title row and the bottom padding. `withDivider` false leaves the line out (the
 // Library home); the row keeps its place.
-Band drawBand(const KaftTheme& theme, const GfxRenderer& r, const Rect& rect, const int belowDesign = 0,
-              const bool withDivider = true, const int padDesign = 12) {
+Band drawBand(const KaftTheme& theme, const GfxRenderer& r, const Rect& rect, const int belowDesign,
+              const bool withDivider, const int padDesign) {
   int t, right, b, left;
   r.getOrientedViewableTRBL(&t, &right, &b, &left);
   const int shift = BaseTheme::HEADER_STATUS_TOP - UITheme::getInstance().getMetrics().topPadding;
@@ -160,13 +160,13 @@ void KaftTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
     BaseTheme::drawHeader(renderer, rect, title, subtitle, backButton);
     return;
   }
-  drawTitleRow(renderer, drawBand(*this, renderer, rect, 0, true, 8), title, subtitle, backButton, 0);
+  drawTitleRow(renderer, drawBand(*this, renderer, rect, 0, true, 4), title, subtitle, backButton, 0);
 }
 
 // The reader sub-header's value style (16 SemiBold, secondary gray), ending 16
 // design px from the edge like the row values below it.
 void KaftTheme::drawValueHeader(const GfxRenderer& r, Rect rect, const char* title, const char* value) const {
-  const Band band = drawBand(*this, r, rect, 0, true, 8);
+  const Band band = drawBand(*this, r, rect, 0, true, 4);
   const int w = r.getTextWidth(UI_HEADING_FONT_ID, value, BOLD);
   const int h = r.getLineHeight(UI_HEADING_FONT_ID);
   const int x = band.x1 - D(r, 8) - w;
@@ -213,12 +213,12 @@ void drawSegments(const GfxRenderer& r, const int x0, const int y, const int wid
     const int ex = x0 + (byLabel ? before + spare * (i + 1) / count : (width + gap) * (i + 1) / count) - gap;
     const Rect rc(sx, y, ex - sx, h);
     layout.segment[i] = rc;
-    inputfeedback::target(r, rc);
     const bool selected = i == spec.selected;
     kaftPlate(r, rc, D(r, 8), i == 0, i == count - 1, selected);
     const std::string text = r.truncatedText(PILL_FONT, spec.labels[i], rc.width - 2 * D(r, 8), BOLD);
     r.drawText(PILL_FONT, rc.x + (rc.width - r.getTextWidth(PILL_FONT, text.c_str(), BOLD)) / 2,
                rc.y + (rc.height - r.getLineHeight(PILL_FONT)) / 2, text.c_str(), !selected, BOLD);
+    inputfeedback::target(r, rc);
     if (i == spec.focused) {
       r.drawRoundedRect(rc.x - ring, rc.y - ring, rc.width + 2 * ring, rc.height + 2 * ring, 2, D(r, 8) + ring, true);
     }
@@ -245,7 +245,7 @@ int KaftTheme::tallSegmentedHeaderHeight(const GfxRenderer& renderer) const {
 void KaftTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const SegmentedHeaderSpec& spec,
                                     SegmentedHeaderLayout& layout) const {
   layout = SegmentedHeaderLayout();
-  const Band band = drawBand(*this, r, rect, spec.tall ? TALL_BELOW : FILTER_ROW + FILTER_GAP, true, 12);
+  const Band band = drawBand(*this, r, rect, spec.tall ? TALL_BELOW : FILTER_ROW + FILTER_GAP, true, spec.tall ? 8 : 4);
 
   // Actions, right-aligned: refresh, search, online; 40 px boxes with a 24 px icon.
   const int box = D(r, CONTENT);
@@ -275,7 +275,7 @@ void KaftTheme::drawSegmentedHeader(const GfxRenderer& r, Rect rect, const Segme
 bool KaftTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* title, const bool search,
                                  Rect& searchHit) const {
   searchHit = Rect();
-  const Band band = drawBand(*this, r, rect, 0, true, 8);
+  const Band band = drawBand(*this, r, rect, 0, true, 4);
   int reserve = 0;
   if (search) {
     const int box = D(r, CONTENT);
@@ -292,45 +292,30 @@ bool KaftTheme::drawSearchHeader(const GfxRenderer& r, Rect rect, const char* ti
 
 // OPDS servers: the Header title row with back, plus a 40 px box with the 24 px plus at the right.
 bool KaftTheme::drawAddHeader(const GfxRenderer& r, Rect rect, const char* title, Rect& addHit) const {
-  const Band band = drawBand(*this, r, rect, 0, true, 8);
+  const Band band = drawBand(*this, r, rect, 0, true, 4);
   const int box = D(r, CONTENT);
   const int icon = D(r, 24);
   const int x = band.x1 - box;
   addHit = Rect(x, band.top, box, band.height);
   drawMaskArt(r, icon_cc_plus, CC_ICON_SRC, x + (box - icon) / 2, band.top + (band.height - icon) / 2, icon, true);
+  inputfeedback::drawBorder(r, addHit);
   drawTitleRow(r, band, title ? title : "", nullptr, true, box + D(r, 8));
   return true;
-}
-
-void kaftStripIcon(const GfxRenderer& r, const Rect& box, const MaskArt& icon, const bool here) {
-  const int size = D(r, 24);
-  if (here) {
-    const int inset = D(r, 2);
-    kaftPlate(r, Rect(box.x + inset, box.y + inset, box.width - 2 * inset, box.height - 2 * inset), D(r, 8), true, true,
-              false);
-  }
-  drawMaskArt(r, icon, KAFT_ICON_SRC, box.x + (box.width - size) / 2, box.y + (box.height - size) / 2, size, true);
 }
 
 int KaftTheme::libraryHeaderHeight(const GfxRenderer& r) const {
   return kaftStripHeaderHeight(r) - UITheme::getInstance().getMetrics().topPadding;
 }
 
-// The top row of the screens the icon strip leads to: the battery at the left, the strip at the right. It takes the
-// status bar's place.
+// The top row of the screens the icon strip leads to. It takes the status bar's place.
 void KaftTheme::drawLibraryHeader(const GfxRenderer& r, Rect rect, const char* title, const bool divider,
                                   const navstrip::Place here, LibraryHeaderLayout& layout) const {
   layout = LibraryHeaderLayout();
   HeaderBackTapTarget::clear();
   StripTapTarget::clear();  // these screens take the taps themselves
-  int t, right, b, left;
-  r.getOrientedViewableTRBL(&t, &right, &b, &left);
-  const int line = D(r, 1);
-  if (divider) kaftGrayFill(r, rect.x, rect.y + rect.height - line, rect.width, line, DIVIDER_LEVEL);
-  const Band band{rect.x + left + D(r, 16), 0, kaftStripRowTop(r), D(r, CONTENT)};
-  const KaftStripRow row = kaftStripRow(r, rect.x + left, rect.x + rect.width - right, here);
+  const Band band{0, 0, kaftStripRowTop(r), D(r, CONTENT)};
+  const KaftStripRow row = kaftStripRow(r, here);
   std::copy(std::begin(row.place), std::end(row.place), layout.place);
-  layout.battery = row.battery;
   // Left out where it is too long: better than a word cut to a letter.
   if (title && row.freeLeft + D(r, 16) + r.getTextWidth(TITLE_FONT, title, BOLD) <= row.freeRight) {
     r.drawText(TITLE_FONT, row.freeLeft + D(r, 16), band.textTop(r, TITLE_FONT), title, true, BOLD);

@@ -2634,6 +2634,19 @@ void GfxRenderer::veilGray(int x, int y, int width, int height, const int permil
   }
 }
 
+uint8_t GfxRenderer::grayAt(int x, int y) const {
+  if (uiScaleActive_) {
+    const PhysicalScope off(*this);
+    int width = 1, height = 1;
+    spRect(x, y, width, height);
+    return grayAt(x, y);
+  }
+  int px, py;
+  rotateCoordinates(orientation, x, y, &px, &py, panelWidth, panelHeight);
+  if (!grayFrameActive_ || px < 0 || px >= panelWidth || py < 0 || py >= panelHeight) return 0;
+  return grayUnder(px, py);
+}
+
 void GfxRenderer::remapGray(int x, int y, int width, int height, const uint8_t lut[16]) const {
   if (uiScaleActive_) {
     const PhysicalScope off(*this);

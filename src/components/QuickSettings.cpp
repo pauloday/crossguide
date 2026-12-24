@@ -73,14 +73,13 @@ void QuickSettings::draw() const {
   for (int i = 0; i < SLIDERS; ++i) {
     const bool locked = i == WARMTH && state.autoWarmth;
     if (!locked) {
-      inputfeedback::target(renderer_, layout.minus[i], /*border=*/true);
-      inputfeedback::drawBorder(renderer_, layout.track[i]);
-      inputfeedback::target(renderer_, layout.plus[i], /*border=*/true);
+      inputfeedback::target(renderer_, layout.minus[i]);
+      inputfeedback::target(renderer_, layout.plus[i]);
     }
-    inputfeedback::target(renderer_, layout.toggle[i], /*border=*/true);
+    inputfeedback::target(renderer_, layout.toggle[i]);
   }
   for (int i = 0; i < what.tileCount; ++i) {
-    if (what.tileTap[i]) inputfeedback::target(renderer_, layout.tile[i], /*border=*/true);
+    if (what.tileTap[i]) inputfeedback::target(renderer_, layout.tile[i]);
   }
 }
 
@@ -107,7 +106,16 @@ void QuickSettings::toggleLight() {
   lightChanged_ = true;
 }
 
+QuickSettings::~QuickSettings() {
+  inputfeedback::complete(joining_);
+  save();
+}
+
 QuickSettings::Result QuickSettings::handleInput(const MappedInputManager& input) {
+  if (joining_ != 0 && !wifiswitch::joining()) {
+    inputfeedback::complete(joining_);
+    joining_ = 0;
+  }
   int x = 0;
   int y = 0;
   if (dragging_ >= 0) {
@@ -142,42 +150,34 @@ QuickSettings::Result QuickSettings::tapped(const int x, const int y) {
   BaseTheme::ControlCenterLayout layout;
   GUI.layoutControlCenter(renderer_, what, layout);
   if (y >= layout.bottom) return Result::None;
-  const auto done = [](const inputfeedback::Token token, const Result result) {
-    if (QuickSettings::opensScreen(result)) {
-      inputfeedback::hold();
-    } else {
-      inputfeedback::finish(token);
-    }
-    return result;
-  };
   const int level[SLIDERS] = {Frontlight.brightness(), Frontlight.warmth()};
   for (int i = 0; i < SLIDERS; ++i) {
     const bool locked = i == WARMTH && warmthFollowsSchedule();
     if (contains(layout.toggle[i], x, y)) {
-      const inputfeedback::Token feedback = inputfeedback::show(renderer_, layout.toggle[i]);
+      inputfeedback::show(renderer_, layout.toggle[i]);
       haptic_feedback::touchAction();
       if (locked) {
         save();
-        return done(feedback, Result::Warmth);
+        return Result::Warmth;
       }
       if (i == BRIGHTNESS) {
         toggleLight();
       } else {
         set(WARMTH, level[WARMTH] > 0 ? 0 : lastWarmth);
       }
-      return done(feedback, Result::Redraw);
+      return Result::Redraw;
     }
     const int step = contains(layout.minus[i], x, y) ? -1 : contains(layout.plus[i], x, y) ? 1 : 0;
     if (step == 0 || locked) continue;
-    const inputfeedback::Token feedback = inputfeedback::show(renderer_, step < 0 ? layout.minus[i] : layout.plus[i]);
+    inputfeedback::show(renderer_, step < 0 ? layout.minus[i] : layout.plus[i]);
     haptic_feedback::touchAction();
     set(i, level[i] + step);
-    return done(feedback, Result::Redraw);
+    return Result::Redraw;
   }
   for (int i = 0; i < what.tileCount; ++i) {
     if (!what.tileTap[i] || !contains(layout.tile[i], x, y)) continue;
-    const inputfeedback::Token feedback = inputfeedback::show(renderer_, layout.tile[i]);
-    return done(feedback, runTile(i));
+    inputfeedback::show(renderer_, layout.tile[i]);
+    return runTile(i);
   }
   return Result::None;
 }
@@ -198,6 +198,7 @@ QuickSettings::Result QuickSettings::runTile(const int tile) {
           statusline::set(tr(STR_WIFI_START_FAILED), statusline::Tone::Note, statusline::NOTE_MS);
           break;
         default:
+          joining_ = inputfeedback::hold();  // until it is connected, or cannot be
           break;
       }
       return Result::Redraw;
@@ -234,7 +235,6 @@ void QuickSettings::openScreen(Activity& host, const Result which, GfxRenderer& 
   }
   if (!screen) {
     LOG_ERR("QSET", "OOM: screen");
-    inputfeedback::completeCurrent();
     return;
   }
   host.noteStep({screenstate::Step::Kind::Quick, static_cast<int32_t>(which), {}});
@@ -243,5 +243,4 @@ void QuickSettings::openScreen(Activity& host, const Result which, GfxRenderer& 
     if (which == Result::Networks && result.isCancelled) wifiswitch::turnOff();
     if (closed) closed();
   });
-  inputfeedback::completeCurrent();
 }

@@ -3,18 +3,16 @@
 #include <atomic>
 #include <cstdint>
 
-// Which control is shown pressed, and until when. No drawing: InputFeedback.cpp does that, and the host test
-// (test/input_feedback) covers the rules below.
+// Which control is shown pressed, and until when. No drawing: InputFeedback.cpp does that.
 //
+// - The gray says that the input was received and is being worked on. It ends with the work, not with the touch.
 // - One press is shown at a time. A newer press takes its place, and the older token then ends nothing.
-// - While the finger is down, frames wait: they would wipe the pressed look. Once it has lifted they pass, so a
-//   job started by the tap can show its own progress.
-// - A press ends by itself when the finger is gone at the end of a loop pass, whatever became of the touch (a swipe, a
-//   long press, a second finger, a screen that ignored it), unless its owner holds it for a result that comes later.
-// - Ending a press asks for a frame only when none has been drawn since it was painted.
-// - A frame that had to wait is always drawn afterwards.
+// - A press ends at the end of the loop pass in which the finger is gone: whatever the tap started has run by then. Its
+//   owner holds it for work that goes on after that pass, and completes it with the work.
+// - While the finger is down, frames wait. A frame that had to wait is always drawn afterwards.
+// - Ending a press asks for a frame only when the gray is still on the screen.
 //
-// The loop task drives it. complete() may come from any task, and framesWait() from the render task.
+// The loop task drives it. complete() may come from any task, and framesWait() and working() from the render task.
 namespace inputfeedback {
 using Token = uint32_t;
 
@@ -63,7 +61,7 @@ class FeedbackState {
   // True when the screen needs a frame.
   bool endPass() {
     bool redraw = false;
-    if (!touching_.load(std::memory_order_acquire)) redraw = !held() && finish(current());
+    if (!touching_.load(std::memory_order_acquire)) redraw = finish(current());
     if (!waiting() && waited_.exchange(false, std::memory_order_acq_rel)) redraw = true;
     return redraw;
   }
@@ -73,6 +71,11 @@ class FeedbackState {
     if (!waiting()) return false;
     waited_.store(true, std::memory_order_release);
     return true;
+  }
+  // The finger is gone and the pass that acts on the tap still runs.
+  bool working() const {
+    const uint32_t seen = state_.load(std::memory_order_acquire);
+    return seen != 0 && (seen & HELD) == 0 && !touching_.load(std::memory_order_acquire);
   }
 
  private:

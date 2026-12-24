@@ -363,6 +363,7 @@ void AudioFindActivity::ask(const Ask what) {
     });
     return;
   }
+  press_ = inputfeedback::hold();
   statusline::set(tr(STR_LOADING));
   statusOn_ = true;
   frameOut_ = false;
@@ -377,6 +378,7 @@ void AudioFindActivity::work() {
   run(what);
   busy_ = false;
   next_ = Ask::None;
+  inputfeedback::complete(press_);
   endStatus();
   requestUpdate();
   if (cancel_ && (what == Ask::Results)) onBackButton();

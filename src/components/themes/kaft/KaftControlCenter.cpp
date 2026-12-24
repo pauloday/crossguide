@@ -123,64 +123,65 @@ void kaftPlate(const GfxRenderer& r, const Rect& rc, const int radius, const boo
   }
 }
 
+void kaftCell(const GfxRenderer& r, const Rect& rc, const bool on) {
+  r.fillRect(rc.x, rc.y, rc.width, rc.height, on);
+  const int line = std::max(1, D(r, 1));
+  kaftGrayFill(r, rc.x, rc.y + rc.height - line, rc.width, line, KaftShade::INTERACTION_BORDER);
+  if (rc.x + rc.width >= r.getScreenWidth()) return;
+  kaftGrayFill(r, rc.x + rc.width - line, rc.y, line, rc.height, KaftShade::INTERACTION_BORDER);
+}
+
 void KaftTheme::layoutControlCenter(const GfxRenderer& renderer, const ControlCenterSpec& spec,
                                     ControlCenterLayout& layout) const {
   layout = ControlCenterLayout();
-  int t, rt, b, l;
-  renderer.getOrientedViewableTRBL(&t, &rt, &b, &l);
-  const int left = l + D(renderer, 16);
-  const int right = renderer.getScreenWidth() - rt - D(renderer, 16);
-  const int width = right - left;
-  const int h = D(renderer, 40);
-  const int gap = D(renderer, 8);
-  const int rowGap = D(renderer, 8);  // Figma 269:61240: rows at 8, 56, 104
+  const int width = renderer.getScreenWidth();
+  const int h = D(renderer, 48);
 
   int y = kaftStripHeaderHeight(renderer);  // directly under the top row
   const bool landscape = renderer.getScreenWidth() > renderer.getScreenHeight();  // the two sliders side by side
-  const int rowWidth = landscape && spec.brightness && spec.warmth ? (width - rowGap) / 2 : width;
-  int x = left;
+  const int rowWidth = landscape && spec.brightness && spec.warmth ? width / 2 : width;
+  const int button = D(renderer, rowWidth < width ? 44 : 56);  // side by side, the tracks need the room
+  int x = 0;
   const bool want[2] = {spec.brightness, spec.warmth};
   for (int i = 0; i < 2; ++i) {
     if (!want[i]) continue;
     const bool toggle = i == 1 || spec.lamp;
-    const int group = toggle ? rowWidth - h - gap : rowWidth;
-    layout.minus[i] = Rect(x, y, h, h);
-    layout.plus[i] = Rect(x + group - h, y, h, h);
-    layout.track[i] = Rect(x + h, y, group - 2 * h, h);
-    layout.toggle[i] = toggle ? Rect(x + rowWidth - h, y, h, h) : Rect();
-    if (i == 0 && rowWidth < width) {
-      x += rowWidth + rowGap;
+    const bool beside = i == 0 && rowWidth < width;
+    const int end = beside ? rowWidth : width;
+    const int plus = end - (toggle ? 2 : 1) * button;
+    layout.minus[i] = Rect(x, y, button, h);
+    layout.track[i] = Rect(x + button, y, plus - x - button, h);
+    layout.plus[i] = Rect(plus, y, button, h);
+    layout.toggle[i] = toggle ? Rect(end - button, y, button, h) : Rect();
+    if (beside) {
+      x = rowWidth;
     } else {
-      y += h + rowGap;
+      y += h;
     }
   }
   if (spec.tileCount > 0) {
     // Without Bluetooth the other two stretch to fill the row (Figma comment on the auto warmth panel, 17 Dec).
-    const int side = D(renderer, KAFT_TILE_HEIGHT);
-    const int tileW = (width - (spec.tileCount - 1) * gap) / spec.tileCount;
+    const int side = D(renderer, KAFT_CELL_HEIGHT);
     for (int i = 0; i < spec.tileCount; ++i) {
-      layout.tile[i] = Rect(left + i * (tileW + gap), y, tileW, side);
+      const int left = width * i / spec.tileCount;
+      layout.tile[i] = Rect(left, y, width * (i + 1) / spec.tileCount - left, side);
     }
-    y += side + rowGap;
+    y += side;
   }
-  // The last gap becomes the bottom padding (16 design px).
-  layout.bottom = y - rowGap + D(renderer, 16);
+  layout.bottom = y;
 }
 
 void KaftTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec& spec,
                                   const ControlCenterLayout& layout, const ControlCenterState& state) const {
-  const int W = renderer.getScreenWidth();
-  const int radius = D(renderer, 8);
-  const int top = kaftStripHeaderHeight(renderer);
-  renderer.fillRect(0, top, W, layout.bottom - top, false);
-
   const MaskArt rowIcon[2] = {icon_cc_light, icon_cc_warmth};
   for (int i = 0; i < 2; ++i) {
     if (layout.track[i].width <= 0) continue;
-    const auto& tr = layout.track[i];
-    kaftPlate(renderer, layout.minus[i], radius, true, false, false);
-    kaftPlate(renderer, tr, radius, false, false, false);
-    kaftPlate(renderer, layout.plus[i], radius, false, true, false);
+    kaftCell(renderer, layout.minus[i], false);
+    kaftCell(renderer, layout.track[i], false);
+    kaftCell(renderer, layout.plus[i], false);
+    // Inside the cell's lines.
+    const int line = std::max(1, D(renderer, 1));
+    const Rect tr{layout.track[i].x, layout.track[i].y, layout.track[i].width - line, layout.track[i].height - line};
     const bool locked = i == 1 && state.autoWarmth;
     if (locked) {
       disabledTrack(renderer, tr, tr(STR_AUTO_WARMTH), state.percent[i]);
@@ -195,21 +196,20 @@ void KaftTheme::drawControlCenter(GfxRenderer& renderer, const ControlCenterSpec
     }
     const auto& tg = layout.toggle[i];
     if (tg.width > 0) {
-      // On: black plate, paper icon. Off: the gray plate, like the tiles. Auto warmth: the gray
-      // plate with the auto warmth icon.
+      // On: black, with the icon in paper. Off, and with auto warmth: paper, like the tiles.
       const bool on = state.toggleOn[i] && !locked;
-      kaftPlate(renderer, tg, radius, true, true, on);
+      kaftCell(renderer, tg, on);
       icon(renderer, locked ? icon_cc_autoWarmth : rowIcon[i], tg, !on);
     }
   }
 
   const char* labels[CC_TILES] = {tr(STR_WIFI), tr(STR_INVERT), tr(STR_BLUETOOTH)};
-  // A radio that is off is gray, hollow (Wi-Fi) or crossed out (Bluetooth), and its tile has no black plate.
+  // A radio that is off is gray, hollow (Wi-Fi) or crossed out (Bluetooth), and its cell is not black.
   const MaskArt wifiOff{icon_wifiOff.gray, nullptr, nullptr};
   const MaskArt bluetoothOff{icon_bluetoothOff.gray, nullptr, nullptr};
   const MaskArt tileIcon[CC_TILES] = {state.tileOn[CC_TILE_WIFI] ? icon_k_wifi : wifiOff, icon_cc_inverted,
                                       state.tileOn[CC_TILE_BLUETOOTH] ? icon_bluetooth : bluetoothOff};
   for (int i = 0; i < spec.tileCount; ++i) {
-    kaftReaderTile(renderer, layout.tile[i], &tileIcon[i], labels[i], true, state.tileOn[i]);
+    kaftMenuCell(renderer, layout.tile[i], &tileIcon[i], labels[i], state.tileOn[i]);
   }
 }

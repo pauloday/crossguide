@@ -500,9 +500,9 @@ void AudioPlayerActivity::render(RenderLock&&) {
   char volume[32];
   snprintf(volume, sizeof(volume), tr(STR_AUDIO_VOLUME_PERCENT_FORMAT), np.volume);
   kaftReaderSliderRects(renderer, slider, hits_.minus, hits_.track, hits_.plus);
+  kaftReaderSlider(renderer, slider, "", volume, np.volume * 10, false);
   inputfeedback::target(renderer, hits_.minus);
   inputfeedback::target(renderer, hits_.plus);
-  kaftReaderSlider(renderer, slider, "", volume, np.volume * 10, false);
   drawChoices(np, band);
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_AUDIO_PLAY_PAUSE), "", "");

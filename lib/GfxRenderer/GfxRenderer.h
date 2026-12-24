@@ -533,6 +533,8 @@ class GfxRenderer {
   // In a gray frame, move every pixel in the rect `permille`/1000 of the way
   // toward black (paper included): a translucent black veil. Not idempotent.
   void veilGray(int x, int y, int width, int height, int permille) const;
+  // In a gray frame, the level at a point (0 white .. 15 black). Outside one: 0.
+  uint8_t grayAt(int x, int y) const;
   // In a gray frame, replace every pixel's level in the rect (0 white .. 15
   // black, paper included) with lut[level]: fades, tone curves.
   void remapGray(int x, int y, int width, int height, const uint8_t lut[16]) const;

@@ -110,7 +110,7 @@ void KaftTheme::layoutOptionPicker(const GfxRenderer& renderer, const OptionPick
 }
 
 void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
-                                 const OptionPickerLayout& layout, const bool veil) const {
+                                 const OptionPickerLayout& layout) const {
   StripTapTarget::clear();  // a tap above the sheet closes it
   int t, rt, b, l;
   renderer.getOrientedViewableTRBL(&t, &rt, &b, &l);
@@ -119,13 +119,8 @@ void KaftTheme::drawOptionPicker(const GfxRenderer& renderer, const OptionPicker
   const int radius = D(renderer, 8);
   const Rect& sheet = layout.sheet;
 
-#if CROSSPOINT_GRAY_UI
-  // Everything above the sheet, status bar included, gets a 30% veil.
-  if (veil && renderer.isGrayFrame()) renderer.veilGray(0, 0, W, sheet.y, 300);
-#else
-  (void)veil;
-#endif
   renderer.fillRect(sheet.x, sheet.y, sheet.width, sheet.height, false);
+  kaftGrayFill(renderer, sheet.x, sheet.y, sheet.width, std::max(1, D(renderer, 1)), KaftShade::INTERACTION_BORDER);
 
   const int x = l + pad;
   const int width = W - l - rt - 2 * pad;

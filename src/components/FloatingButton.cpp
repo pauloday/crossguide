@@ -38,21 +38,21 @@ void FloatingButton::draw(const GfxRenderer& renderer, const Rect& area, const M
   } else {
     drawMaskArt(renderer, *icon, KAFT_ICON_SRC, box.x + (size - side) / 2, box.y + (size - side) / 2, side, false);
   }
-  inputfeedback::target(renderer, box, /*border=*/true);
+  inputfeedback::target(renderer, box);
   hit_ = box;
 }
 
-inputfeedback::Token FloatingButton::tapped(const GfxRenderer& renderer, const MappedInputManager& input) const {
+bool FloatingButton::tapped(const GfxRenderer& renderer, const MappedInputManager& input) const {
   int x = 0;
   int y = 0;
-  if (!input.wasScreenTapped(x, y)) return 0;
+  if (!input.wasScreenTapped(x, y)) return false;
   Rect hit;
   {
     RenderLock lock;
     hit = hit_;
   }
-  if (hit.width <= 0 || x < hit.x || x >= hit.x + hit.width || y < hit.y || y >= hit.y + hit.height) return 0;
-  const inputfeedback::Token token = inputfeedback::show(renderer, hit);
+  if (hit.width <= 0 || x < hit.x || x >= hit.x + hit.width || y < hit.y || y >= hit.y + hit.height) return false;
+  inputfeedback::show(renderer, hit);
   haptic_feedback::touchAction();
-  return token;
+  return true;
 }

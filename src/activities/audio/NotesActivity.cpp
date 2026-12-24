@@ -58,11 +58,9 @@ void NotesActivity::drawFooter() {
 // Before the rows it floats over.
 bool NotesActivity::handleCustomInput() {
   if (!popup.isActive()) {
-    const inputfeedback::Token feedback = recordButton_.tapped(renderer, mappedInput);
-    if (feedback != 0) {
+    if (recordButton_.tapped(renderer, mappedInput)) {
       app.clearTapFlash();
       toggleRecording();
-      inputfeedback::complete(feedback);
       return true;
     }
   }

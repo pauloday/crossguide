@@ -11,6 +11,8 @@ namespace wifiswitch {
 
 namespace {
 bool switchedOn = false;
+uint32_t joinStarted = 0;
+constexpr uint32_t JOIN_MS = 20000;
 }  // namespace
 
 bool isOn() { return WiFi.getMode() != WIFI_MODE_NULL; }
@@ -41,7 +43,14 @@ Start turnOn() {
     WiFi.begin(network->ssid.c_str(), network->password.c_str());
   }
   switchedOn = true;
+  joinStarted = millis();
   return Start::Ok;
+}
+
+bool joining() {
+  if (!turnedOn() || millis() - joinStarted >= JOIN_MS) return false;
+  const wl_status_t status = WiFi.status();
+  return status != WL_CONNECTED && status != WL_NO_SSID_AVAIL && status != WL_CONNECT_FAILED;
 }
 
 void turnOff() {

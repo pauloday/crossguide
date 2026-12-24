@@ -75,7 +75,12 @@ class UiAppHost {
   freeink::ui::GfxRendererTarget uiTarget;  // must precede `app`: the app holds a reference to it
   UiApp app;
 
+ protected:
+  // A hit rect that is not a control (a dialog's own area, the page beside a menu): it shows no press.
+  freeink::ui::ActionId quietAction = freeink::ui::NO_ACTION;
+
  private:
+  bool showsPress(const freeink::ui::Interaction& hit) const;
   freeink::ui::ActionEvent route(const freeink::ui::InputSnapshot& snap, inputfeedback::Token* feedback);
 
   const GfxRenderer& renderer_;

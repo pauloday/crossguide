@@ -84,10 +84,6 @@ class OptionPopup {
     headline = headlineStr ? headlineStr : "";
   }
 
-  // Skip the dark veil over the host's page (a host that draws a blank screen).
-  // Sticky: stays in effect for later show() calls on this popup.
-  void setVeil(bool enabled) { veilEnabled = enabled; }
-
   void show(StrId titleId, std::vector<std::string> options, int currentIndex, std::function<void(int)> onSelect) {
     title = I18N.get(titleId);
     headline.clear();
@@ -101,27 +97,13 @@ class OptionPopup {
 
     const freeink::ui::InputSnapshot snap = touchSnapshotFrom(input);
     if (snap.touchPressed || snap.touchReleased || snap.touchHeld) {
-      inputfeedback::Token feedback = 0;
       if (uiReady && (snap.touchPressed || snap.touchReleased) && snap.touchX >= 0 && snap.touchY >= 0 &&
           feedbackRenderer) {
         freeink::ui::Interaction hit;
         if (interactions.hitPublished(snap.touchX, snap.touchY, hit, snap.longPress) && hit.action == ACTION_OPTION) {
-          feedback =
-              inputfeedback::show(*feedbackRenderer, Rect(hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height));
+          inputfeedback::show(*feedbackRenderer, Rect(hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height));
         }
       }
-      struct ReleaseFeedback {
-        inputfeedback::Token token;
-        bool released;
-        ~ReleaseFeedback() {
-          if (!released) return;
-          if (token != 0) {
-            inputfeedback::finish(token);
-          } else {
-            inputfeedback::finishCurrent();
-          }
-        }
-      } releaseFeedback{feedback, snap.touchReleased};
       // Interactions are registered on the render task; only route once the
       // first render after show() has populated the table (uiReady handshake).
       if (uiReady) {
@@ -154,7 +136,7 @@ class OptionPopup {
             const freeink::ui::Interaction& hit = interactions.publishedData()[idx];
             if (hit.action == ACTION_OPTION && selectedIndex != hit.value) {
               selectedIndex = hit.value;
-              if (feedback == 0) requestUpdate();
+              requestUpdate();
             }
           }
         }
@@ -356,7 +338,7 @@ class OptionPopup {
     }
     // Atomically make this generation the one handleInput() reads, now that
     // every hit() call for this frame is done.
-    drawInteractionBorders(renderer);
+    redrawPress(renderer);
     interactions.publish();
     uiReady = true;
   }
@@ -398,17 +380,16 @@ class OptionPopup {
   static constexpr freeink::ui::ActionId ACTION_OPTION = 1;
   static constexpr freeink::ui::ActionId ACTION_CHROME = 2;
 
-  void drawInteractionBorders(const GfxRenderer& renderer) const {
+  void redrawPress(const GfxRenderer& renderer) const {
     const freeink::ui::Interaction* hits = interactions.data();
-    const size_t count = interactions.count();
-    for (size_t i = 0; i < count; ++i) {
-      const freeink::ui::Interaction& hit = hits[i];
-      if (hit.action != ACTION_OPTION || freeink::ui::hasState(hit.state, freeink::ui::StateDisabled)) continue;
-      inputfeedback::drawBorder(renderer, Rect(hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height));
+    for (size_t i = 0; i < interactions.count(); ++i) {
+      if (hits[i].action != ACTION_OPTION) continue;
+      const freeink::ui::Rect& r = hits[i].rect;
+      inputfeedback::redrawn(renderer, Rect(r.x, r.y, r.width, r.height));
     }
   }
 
-  // Themed sheet: the theme lays out and draws, this keeps scroll, hits and the veil.
+  // Themed sheet: the theme lays out and draws, this keeps scroll and hits.
   template <typename FrameT>
   void renderThemed(const GfxRenderer& renderer, FrameT& frame, const int count) const {
     namespace fui = freeink::ui;
@@ -444,13 +425,8 @@ class OptionPopup {
       frame.hit(fr(layout.option[row]), ACTION_OPTION, static_cast<int16_t>(firstOption + row), fui::InputTouch);
     }
 
-    // The veil is not repeatable: apply it once, and again only when the host
-    // cleared the page under the popup.
-    const bool veil = veilEnabled && (!veiled || renderer.inkResetCount() != veilInkResetCount);
-    GUI.drawOptionPicker(renderer, spec, layout, veil);
-    veiled = renderer.isGrayFrame();
-    veilInkResetCount = renderer.inkResetCount();
-    drawInteractionBorders(renderer);
+    GUI.drawOptionPicker(renderer, spec, layout);
+    redrawPress(renderer);
     interactions.publish();
     uiReady = true;
   }
@@ -466,7 +442,6 @@ class OptionPopup {
   void activate(int currentIndex, std::function<void(int)> onSelect) {
     const int count = static_cast<int>(ownedStrings.size());
     currentValue = currentIndex >= 0 && currentIndex < count ? currentIndex : -1;
-    veiled = false;
     selectedIndex = currentIndex >= 0 && currentIndex < count ? currentIndex : 0;
     firstOption = 0;
     firstShown = 0;
@@ -486,10 +461,7 @@ class OptionPopup {
   std::string headline;
   std::string message;
   std::vector<std::string> ownedStrings;
-  bool veilEnabled = true;
   int currentValue = -1;  // the option marked as current (-1 = none)
-  mutable bool veiled = false;
-  mutable uint32_t veilInkResetCount = 0;
   std::atomic<int> selectedIndex{0};
   // Only rendering moves the viewport; input queues scroll/follow requests.
   mutable int firstOption = 0;

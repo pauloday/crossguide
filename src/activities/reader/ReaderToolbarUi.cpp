@@ -7,6 +7,7 @@
 
 #include "MappedInputManager.h"
 #include "components/MaskIcon.h"
+#include "components/StripTapTarget.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
 #include "components/themes/kaft/KaftReaderMenu.h"
@@ -20,7 +21,7 @@ constexpr fui::ActionId ACTION_DISMISS = 1;  // tap the page above the sheet
 constexpr fui::ActionId ACTION_ITEM = 2;     // value = item index * 4 + part (see onAction)
 constexpr fui::ActionId ACTION_KEY = 3;      // value = item index * 16 + key (grid order, see kaftReaderKeypad)
 
-constexpr int STATUS_STRIP_H = 48;  // icon strip of a full-screen sheet
+constexpr int STRIP_GAP = 4;    // icon strip to the title row of a full-screen sheet
 constexpr int TITLE_MIN = 120;      // less than this and the title is left out
 constexpr int PAD = 16;
 constexpr int GAP = 8;
@@ -35,8 +36,7 @@ constexpr int TITLE_FONT = UI_12_FONT_ID;
 
 int px(const GfxRenderer& r, const int design) { return kaftReaderPx(r, design); }
 
-// Lowered with the status row by the board's bezel offset (X4 Pro).
-int statusStripH(const GfxRenderer& r) { return px(r, STATUS_STRIP_H) + BoardConfig::ACTIVE.headerOffsetY; }
+int statusStripH(const GfxRenderer& r) { return kaftStripHeaderHeight(r) + px(r, STRIP_GAP); }
 
 ::Rect asRect(const fui::Rect& r) { return ::Rect(r.x, r.y, r.width, r.height); }
 
@@ -61,6 +61,7 @@ void ReaderToolbarUi::begin() {
   app.on(ACTION_ITEM, &ReaderToolbarUi::onAction, this);
   app.on(ACTION_KEY, &ReaderToolbarUi::onAction, this);
   app.setScreen(&ReaderToolbarUi::screenFn, this);
+  quietAction = ACTION_DISMISS;
 }
 
 void ReaderToolbarUi::render() {
@@ -162,11 +163,11 @@ int ReaderToolbarUi::pagerRowHeight(const GfxRenderer& r, const bool withPager) 
   return withPager && !pagerInTitleRow(r) ? kaftReaderRowHeight(r) : 0;
 }
 
-int ReaderToolbarUi::rowBudget(const GfxRenderer& r, const bool withPager, const bool overPage) {
+int ReaderToolbarUi::rowBudget(const GfxRenderer& r, const bool withPager) {
   int t = 0, rt = 0, b = 0, l = 0;
   r.getOrientedViewableTRBL(&t, &rt, &b, &l);
   // Same chrome as buildSheet() for a sub-sheet.
-  const int chrome = subSheetTop(r, overPage) + std::max(0, b) + pagerRowHeight(r, withPager);
+  const int chrome = subSheetTop(r) + std::max(0, b) + pagerRowHeight(r, withPager);
   const bool landscape = r.getScreenWidth() > r.getScreenHeight();
   return r.getScreenHeight() * (landscape ? kMaxSheetPercentLandscape : kMaxSheetPercent) / 100 - chrome;
 }
@@ -177,12 +178,12 @@ int ReaderToolbarUi::bandRowBudget(const GfxRenderer& r, const bool withPager) {
   // A landscape screen has no room for the quick settings above a list.
   const int band = r.getScreenWidth() > r.getScreenHeight() ? kaftStripHeaderHeight(r) : QuickSettings::bottom(r);
   const int belowBand =
-      r.getScreenHeight() - band - subSheetTop(r, false) - std::max(0, b) - pagerRowHeight(r, withPager);
-  return std::min(belowBand, rowBudget(r, withPager, false));
+      r.getScreenHeight() - band - subSheetTop(r) - std::max(0, b) - pagerRowHeight(r, withPager);
+  return std::min(belowBand, rowBudget(r, withPager));
 }
 
-int ReaderToolbarUi::subSheetTop(const GfxRenderer& r, const bool overPage) {
-  return px(r, 8) + (overPage ? std::max(1, px(r, 1)) : 0) + kaftReaderSubHeaderHeight(r);
+int ReaderToolbarUi::subSheetTop(const GfxRenderer& r) {
+  return px(r, 8) + std::max(1, px(r, 1)) + kaftReaderSubHeaderHeight(r);
 }
 
 int ReaderToolbarUi::fullScreenRowBudget(const GfxRenderer& r, const int bottomReserve, const bool withPager) {
@@ -195,7 +196,7 @@ int ReaderToolbarUi::segmentBlockHeight(const GfxRenderer& r, const bool fullScr
   return 2 * padY + px(r, SEGMENT_H) + (fullScreen ? std::max(1, px(r, 1)) : 0);
 }
 
-int ReaderToolbarUi::tileRowHeight(const GfxRenderer& r) { return px(r, KAFT_TILE_HEIGHT + 2 * 16); }
+int ReaderToolbarUi::tileRowHeight(const GfxRenderer& r) { return px(r, KAFT_CELL_HEIGHT); }
 
 int ReaderToolbarUi::rowHeight(const GfxRenderer& r, const Item& it) {
   if (!it.detail || !*it.detail) return kaftReaderRowHeight(r);
@@ -213,14 +214,13 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   int t = 0, rt = 0, b = 0, l = 0;
   r.getOrientedViewableTRBL(&t, &rt, &b, &l);
   const int pad = px(r, PAD);
-  const int gap = px(r, GAP);
+  const int gap = px(r, GAP);  // half the space around a button
   const int contentLeft = l + pad;
   const int contentW = W - l - rt - 2 * pad;
-  // Tiles: 3 across; the landscape main menu (Figma 488:34333) puts all six in one row.
+  // Tiles are the cells of a grid from edge to edge: 3 across; the landscape main menu puts all six in one row.
   const bool landscapeTiles = !sheet_.sub && pagerInTitleRow(r);
   const int tilesPerRow = landscapeTiles ? 6 : 3;
-  const int tileW = (contentW - (tilesPerRow - 1) * gap) / tilesPerRow;
-  const int tileH = px(r, KAFT_TILE_HEIGHT);
+  const int tileH = tileRowHeight(r);
   const int rowW = W - l - rt;
   const int rowH = kaftReaderRowHeight(r);
   const bool sub = sheet_.sub;
@@ -232,18 +232,19 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   // Bezel clearance at the bottom: the sheet's paper runs to the glass edge, its
   // content stops this far above it.
   const int bottomInset = std::max(0, b);
-  const int rule = std::max(1, px(r, 1));  // overPage: the sheet's top border
+  const int rule = std::max(1, px(r, 1));  // the sheet's top border
 
   // Pass 1: heights relative to the sheet top. `trailing` is the gap the last
   // item added below itself; `endPad` replaces it at the sheet's foot.
   int body = 0;
   while (body < sheet_.count && sheet_.items[body].kind == Kind::Header) ++body;
   const bool empty = body == sheet_.count;  // the strip alone
-  const bool listOnly = !sub && (empty || isRowKind(sheet_.items[body].kind));
+  // Rows have their own padding and tiles fill theirs.
+  const bool flush = !sub && (empty || isRowKind(sheet_.items[body].kind) || sheet_.items[body].kind == Kind::Tile);
   int y = full       ? statusStripH(r)
-          : sub      ? subSheetTop(r, overPage) - subH
-          : listOnly ? 0  // rows have their own padding
-                     : px(r, 16) + (overPage ? rule : 0);
+          : sub      ? subSheetTop(r) - subH
+          : flush    ? rule
+                     : px(r, 16) + rule;
   const int subY = y;
   y += subH;
   int trailing = 0;
@@ -261,25 +262,18 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
         int start = i;
         while (start > 0 && sheet_.items[start - 1].kind == Kind::Tile) --start;
         const int run = i - start;
-        // A tile run in a sub-sheet is a block: 16 above and below, divider under.
-        if (run == 0 && sub) y += pad;
         const int c = run % tilesPerRow;
         const int rowIdx = run / tilesPerRow;
-        it.rect = box(contentLeft + c * (tileW + gap), y + rowIdx * (tileH + gap), tileW, tileH);
+        const int left = W * c / tilesPerRow;
+        it.rect = box(left, y + rowIdx * tileH, W * (c + 1) / tilesPerRow - left, tileH);
         // The run's last tile closes the group: advance once, after the last tile.
         const bool lastInRun = (i + 1 >= sheet_.count) || sheet_.items[i + 1].kind != Kind::Tile;
         if (lastInRun) {
           const int rows = run / tilesPerRow + 1;
-          y += rows * tileH + (rows - 1) * gap;
-          if (sub && i + 1 < sheet_.count) {
-            y += pad + line;  // 16 below the tiles, then the 1 px divider before what follows
-            trailing = 0;
-            endPad = 0;
-          } else {
-            trailing = gap * 2;
-            y += trailing;
-            endPad = pad;
-          }
+          y += rows * tileH;
+          trailing = i + 1 < sheet_.count && sheet_.items[i + 1].kind == Kind::Button ? gap * 2 : 0;
+          y += trailing;
+          endPad = 0;
         }
         break;
       }
@@ -395,14 +389,12 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   const int sheetTop = dock.y;
 
   int dimTop = overPage ? 0 : kaftStripHeaderHeight(r);
-  ::Rect battery;
   bool quick = false;
   // Top row: the icon strip, and the title where there is room for it.
   if (!overPage && !full) {
-    kaftReaderVeil(r, sheetTop);
+    StripTapTarget::clear();  // the strip below is the menu's own
     kaftReaderPaper(r, ::Rect(0, 0, W, kaftStripHeaderHeight(r)));
-    const KaftStripRow row = kaftStripRow(r, l, W - rt, sheet_.here);
-    battery = row.battery;
+    const KaftStripRow row = kaftStripRow(r, sheet_.here);
     const int quickBottom = QuickSettings::bottom(r);
     quick = quickBottom <= sheetTop;
     if (quick) {
@@ -436,12 +428,13 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
   // The panel stops above the page's status bar: nothing of the list reaches it.
   const auto savedClip = r.getClipRect();
   if (full) r.setClipRect(0, 0, W, dock.height);
-  if (overPage) kaftReaderRule(r, ::Rect(0, sheetTop, W, rule));
+  if (!full) kaftGrayFill(r, 0, sheetTop, W, rule, KaftShade::INTERACTION_BORDER);
   if (sub) {
     const ::Rect header(l, sheetTop + subY, rowW, subH);
     kaftReaderSubHeader(r, header, sheet_.title.c_str(),
                         sheet_.titleValue.empty() ? nullptr : sheet_.titleValue.c_str());
     const ::Rect back = kaftReaderBackRect(r, header);
+    inputfeedback::drawBorder(r, back);
     // Back chevron target: the first Back item (there is one per sub-sheet).
     for (int i = 0; i < sheet_.count; ++i) {
       if (sheet_.items[i].kind == Kind::Back) {
@@ -458,11 +451,7 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
     const ::Rect rc = asRect(it.rect);
     switch (it.kind) {
       case Kind::Tile:
-        kaftReaderTile(r, rc, it.icon, it.label.c_str(), true, it.on);
-        // A divider only separates the tiles from rows below them.
-        if (sub && i + 1 < sheet_.count && sheet_.items[i + 1].kind != Kind::Tile) {
-          kaftReaderRule(r, ::Rect(l, rc.y + rc.height + pad, rowW, line));
-        }
+        kaftMenuCell(r, rc, it.icon, it.label.c_str(), it.on);
         break;
       case Kind::Row:
       case Kind::Toggle: {
@@ -481,6 +470,8 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
         break;
       case Kind::Pager:
         kaftReaderPager(r, rc, it.label.c_str(), it.enabled, it.enabled2, compactPager);
+        inputfeedback::drawBorder(r, kaftReaderPagerPrevRect(r, rc, compactPager));
+        inputfeedback::drawBorder(r, kaftReaderPagerNextRect(r, rc, compactPager));
         break;
       case Kind::Slider:
         kaftReaderSlider(r, rc, it.label.c_str(), it.value.c_str(), it.level, it.divider);
@@ -551,10 +542,6 @@ void ReaderToolbarUi::buildSheet(UiScreen& screen) {
       }
     } else {
       screen.frame().hit(it.rect, ACTION_ITEM, i * 4, fui::InputTouch);
-      if (it.kind == Kind::Header && it.place == navstrip::Place::Settings && battery.width > 0) {
-        screen.frame().hit(box(battery.x, battery.y, battery.width, battery.height), ACTION_ITEM, i * 4,
-                           fui::InputTouch);
-      }
     }
   }
 

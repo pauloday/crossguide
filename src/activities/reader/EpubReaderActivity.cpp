@@ -1778,7 +1778,6 @@ bool EpubReaderActivity::handleLoadFailure() {
   }
   const char* options[2] = {I18N.get(offerSync ? StrId::STR_CLOCK_SYNC_NOW : StrId::STR_OK_BUTTON),
                             I18N.get(StrId::STR_OK_BUTTON)};
-  loadFailurePopup.setVeil(false);  // drawn on a blank screen
   loadFailurePopup.showMessage("", I18N.get(msg), options, offerSync ? 2 : 1, -1, [this, offerSync](const int index) {
     if (offerSync && index == 0) {
       beginLoanTimeSync();
@@ -3628,6 +3627,8 @@ void EpubReaderActivity::closeOverlayToPage() {
   if (!xteinkClassPanel() && overlayPageStored && !pageShownWithGrays) {
     RenderLock lock;  // the render task shares the framebuffer
     settleOverlayRefresh();
+    inputfeedback::settle();
+    inputfeedback::restorePage(renderer);
     // No baseline resync: the glass shows the chrome, and erasing it needs
     // the differential to keep diffing against the last pushed frame.
     renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
@@ -4475,6 +4476,7 @@ void EpubReaderActivity::repaintOverlay() {
         return;
       }
     }
+    inputfeedback::settle();
     inputfeedback::restorePage(renderer);  // the tapped control
     renderOverlay();
     pushOverlayRefresh();

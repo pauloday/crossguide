@@ -29,7 +29,7 @@ CloseGeom closeGeom(GfxRenderer& r) {
   int t = 0, right = 0, b = 0, left = 0;
   r.getOrientedViewableTRBL(&t, &right, &b, &left);
   const int rowH = designToLogical(r, 40);
-  const int top = header.y + header.height - designToLogical(r, 1) - designToLogical(r, 8) - rowH;
+  const int top = header.y + header.height - designToLogical(r, 1) - designToLogical(r, 4) - rowH;
   const int slotW = designToLogical(r, 48);
   const int slotX = header.x + header.width - right - designToLogical(r, 4) - slotW;
   const int size = designToLogical(r, 24);
@@ -164,6 +164,7 @@ void EpubReaderChapterSelectionActivity::drawChrome() {
   GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_CHAPTERS));
   const CloseGeom close = closeGeom(renderer);
   drawMaskArt(renderer, icon_k_x, KAFT_ICON_SRC, close.iconX, close.iconY, close.iconSize);
+  inputfeedback::drawBorder(renderer, Rect(close.x, close.y, close.w, close.h));
 }
 
 void EpubReaderChapterSelectionActivity::closeTrampoline(const fui::ActionEvent&, void* user) {

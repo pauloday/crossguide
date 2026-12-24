@@ -24,10 +24,16 @@ void UiAppHost::renderUi() {
   const size_t count = app.publishedInteractionCount();
   for (size_t i = 0; i < count; ++i) {
     const fui::Interaction& hit = interactions[i];
-    if (fui::hasState(hit.state, fui::StateDisabled)) continue;
-    inputfeedback::drawBorder(renderer_, Rect(hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height));
+    if (showsPress(hit)) {
+      inputfeedback::redrawn(renderer_, Rect(hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height));
+    }
   }
   uiReady = true;
+}
+
+bool UiAppHost::showsPress(const fui::Interaction& hit) const {
+  return hit.action != quietAction && !fui::hasState(hit.state, fui::StateDisabled) &&
+         !fui::acceptsInput(hit.inputMask, fui::InputDrag);
 }
 
 UiAppHost::TouchRoute UiAppHost::routeTouch(const MappedInputManager& input, const bool withLongPress,
@@ -54,8 +60,7 @@ fui::ActionEvent UiAppHost::route(const fui::InputSnapshot& snap, inputfeedback:
   const bool swipe = snap.swipeLeft || snap.swipeRight;
   if (touchEdge && !swipe && snap.touchX >= 0 && snap.touchY >= 0) {
     fui::Interaction hit;
-    if (app.hitPublished(snap.touchX, snap.touchY, hit, snap.longPress) &&
-        !fui::acceptsInput(hit.inputMask, fui::InputDrag)) {
+    if (app.hitPublished(snap.touchX, snap.touchY, hit, snap.longPress) && showsPress(hit)) {
       token = inputfeedback::show(renderer_,
                                   Rect(hit.rect.x, hit.rect.y, hit.rect.width, hit.rect.height));
     }
@@ -63,13 +68,6 @@ fui::ActionEvent UiAppHost::route(const fui::InputSnapshot& snap, inputfeedback:
   if (feedback) *feedback = token;
 
   const auto event = app.route(snap);
-  if (snap.touchReleased) {
-    if (token != 0) {
-      inputfeedback::finish(token);
-    } else {
-      inputfeedback::finishCurrent();
-    }
-  }
   // Releases activate controls; held/pressed frames only highlight or drag.
   // Empty/disabled hit regions produce no event and therefore no feedback.
   // Swipes (list paging, sheet gestures) stay silent: only taps vibrate.

@@ -17,7 +17,7 @@ class FloatingButton {
   // For a frame without it.
   void clear() { hit_ = Rect(); }
   // Loop task.
-  inputfeedback::Token tapped(const GfxRenderer& renderer, const MappedInputManager& input) const;
+  bool tapped(const GfxRenderer& renderer, const MappedInputManager& input) const;
 
  private:
   Rect hit_;

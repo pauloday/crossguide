@@ -36,10 +36,10 @@ control does not help someone read, it should not be there.**
   preview.
 - **Preview only where it helps.** A reader menu sheet whose changes you need to
   see on the page (the Font, Spacing & layout and Advanced settings sheets, and
-  the pickers that change how the page looks) shows the live, undimmed book with
+  the pickers that change how the page looks) shows the live book with
   no header. Every other sheet (the main menu, navigation, actions, page
-  turning, dictionary) shows the status row, the menu header and the dimmed
-  book.
+  turning, dictionary) shows the icon strip and the book. No sheet dims the
+  page behind it.
 - **Real type.** Text uses TrueType: the built-in Allo typeface or any `.ttf`
   or `.otf` on the memory card, including variable fonts. Do not add bitmap
   fonts or `.cpfont` paths for Crossguide features.
@@ -106,8 +106,8 @@ reason next to the code.
 - FreeInk SDK: `freeink-sdk/` is a copy of a fork of the SDK with this project's
   changes in it. The same changes are in `patches/freeink-sdk.patch`; write it
   again after changing SDK code (`docs/submodules.md`).
-- Press feedback: `src/components/InputFeedback.h` paints the control under the
-  finger gray. Controls outside FreeInkUI register their rect with
+- Press feedback: `src/components/InputFeedback.h` paints a tapped control gray
+  until its action is finished. Controls outside FreeInkUI register their rect with
   `inputfeedback::target` when they are drawn; see `docs/ui-feedback.md`.
 - Version: `[project] version` in `platformio.ini`.
 

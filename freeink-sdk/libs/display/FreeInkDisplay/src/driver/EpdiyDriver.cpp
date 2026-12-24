@@ -269,13 +269,18 @@ uint32_t mapGray16Image(const uint8_t* levels, bool& approx, bool inverted = fal
 // a ghost of what was there. No flat gray of a keyboard screen has this level.
 constexpr uint8_t kQuickWhite = 13;
 constexpr int kQuickPhases = 10;
-// The one gray a quick frame can draw: the shade of a pressed control, on paper
-// (ink 5) and in night mode on black (ink 10). Drawn as the calibration table
-// draws it, when those pushes fit in the quick frame's phases.
-constexpr uint8_t kQuickLight = 10;
-constexpr uint8_t kQuickDark = 5;
+// The one gray a quick frame can draw: the shade of a pressed control, light
+// (ink 3) and in night mode dark (ink 12). From white it is drawn as the
+// calibration table draws it, when those pushes fit in the quick frame's
+// phases. The light one takes few black pushes, so it does not pass through
+// black. From black a few pulls are enough (see pullBlackToGray).
+constexpr uint8_t kQuickLight = 12;
+constexpr uint8_t kQuickDark = 3;
+constexpr int kQuickLightPulls = 3;
+constexpr int kQuickDarkPulls = 2;
 bool g_quickLightFits = false;
 bool g_quickDarkFits = false;
+constexpr bool quickFromWhite(const uint8_t glass) { return glass >= kQuickWhite; }
 bool g_quickBuilt = false;  // cleared when the calibration table changes
 uint8_t g_quickLuts[kQuickPhases][16][4];
 const EpdWaveform* quickWaveform() {
@@ -305,17 +310,19 @@ const EpdWaveform* quickWaveform() {
       for (int f = 0; f < 8 && from != kQuickWhite; ++f) push(f, kQuickWhite, from, kWhitePush);
     }
     for (int f = 0; f < 2; ++f) push(f, 15, 15, kWhitePush);  // white that stays, as MY_SHORT_DU_WHITE_TOP_UP
-    const uint8_t* light = g_tunedPaths[15 - kQuickLight];
-    const uint8_t* dark = g_tunedPaths[15 - kQuickDark];
-    g_quickLightFits = light[0] > 0 && light[0] + light[1] <= kQuickPhases;
-    if (g_quickLightFits) {
-      for (const int from : {static_cast<int>(kQuickWhite), 15}) {
-        for (int f = 0; f < light[0] + light[1]; ++f) push(f, kQuickLight, from, f < light[0] ? kBlackPush : kWhitePush);
+    const auto gray = [&push](const uint8_t level, const int pulls) {
+      const uint8_t* path = g_tunedPaths[15 - level];
+      for (int f = 0; f < pulls; ++f) push(f, level, 0, kWhitePush);
+      const int total = path[0] + path[1];
+      if (path[0] == 0 || total > kQuickPhases) return false;
+      for (int from = 0; from < 16; ++from) {
+        if (!quickFromWhite(from) || from == level) continue;
+        for (int f = 0; f < total; ++f) push(f, level, from, f < path[0] ? kBlackPush : kWhitePush);
       }
-    }
-    // Black needs only the gray's pull (see pullBlackToGray).
-    g_quickDarkFits = dark[1] > 0 && dark[1] <= kQuickPhases && dark[0] >= g_tunedPaths[15][0];
-    for (int f = 0; g_quickDarkFits && f < dark[1]; ++f) push(f, kQuickDark, 0, kWhitePush);
+      return true;
+    };
+    g_quickLightFits = gray(kQuickLight, kQuickLightPulls);
+    g_quickDarkFits = gray(kQuickDark, kQuickDarkPulls);
   }
   return &waveform;
 }
@@ -324,8 +331,8 @@ const EpdWaveform* quickWaveform() {
 // the one asked for.
 uint8_t quickLevel(const uint8_t glass, const uint8_t want) {
   if (want == glass) return glass;
-  if (want == kQuickLight && g_quickLightFits && (glass == 15 || glass == kQuickWhite)) return want;
-  if (want == kQuickDark && g_quickDarkFits && glass == 0) return want;
+  if (want == kQuickLight && (glass == 0 || (g_quickLightFits && quickFromWhite(glass)))) return want;
+  if (want == kQuickDark && (glass == 0 || (g_quickDarkFits && quickFromWhite(glass)))) return want;
   if (want < 8) return 0;
   return glass == 15 || glass == kQuickWhite ? glass : kQuickWhite;
 }

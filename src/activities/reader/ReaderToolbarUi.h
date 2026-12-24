@@ -22,7 +22,7 @@ class MappedInputManager;
 //    tile row, list rows, toggles, radio rows, pager, segmented control,
 //    full-width button).
 //
-// A text settings sheet (Sheet::overPage) has no header band and no dim: the
+// A text settings sheet (Sheet::overPage) has no header band: the
 // page stays fully visible above a sheet with a rule along its top.
 //
 // EpubReaderActivity owns the state: it fills the sheet model each render and
@@ -77,7 +77,7 @@ class ReaderToolbarUi : public UiAppHost {
     std::string headerTitle;  // book title, beside the strip when there is room (landscape)
     navstrip::Place here = navstrip::Place::Books;  // the strip's place that is open
     bool sub = false;      // sub-sheet: back header with `title`
-    bool overPage = false; // no header band or dim: the page stays visible above the sheet
+    bool overPage = false; // no header band: the page stays visible above the sheet
     // Opaque panel instead of a sheet: status row, back header and rows from the top of the
     // screen down to `bottomReserve` px above the bottom edge, where the page's own status bar
     // stays visible as a live preview. No dismiss area, no dim, no header band (needs `sub`).
@@ -163,13 +163,13 @@ class ReaderToolbarUi : public UiAppHost {
   static bool pagerInTitleRow(const GfxRenderer& renderer);
   static constexpr int kMaxSheetPercent = 60;
   static constexpr int kMaxSheetPercentLandscape = 80;
-  static int rowBudget(const GfxRenderer& renderer, bool withPager, bool overPage = true);
+  static int rowBudget(const GfxRenderer& renderer, bool withPager);
   // Row space of a sub-sheet under the header band (main menu style): the same cap,
   // and never more than the screen below the band.
   static int bandRowBudget(const GfxRenderer& renderer, bool withPager);
-  // Top of a sub-sheet's first item: top padding (plus the top rule over the page) and the back header.
-  static int subSheetTop(const GfxRenderer& renderer, bool overPage);
-  // One row of tiles with the space around it.
+  // Top of a sub-sheet's first item: top padding plus the top rule and the back header.
+  static int subSheetTop(const GfxRenderer& renderer);
+  // One row of tiles.
   static int tileRowHeight(const GfxRenderer& r);
   static int rowHeight(const GfxRenderer& renderer, const Item& item);
   // Same for a Sheet::fullScreen panel: from below its back header to bottomReserve.

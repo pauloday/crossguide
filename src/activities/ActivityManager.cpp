@@ -92,10 +92,17 @@ void ActivityManager::renderTaskTrampoline(void* param) {
 void ActivityManager::renderTaskLoop() {
   while (true) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    // A tap whose action is about to finish takes one frame; a longer action shows its progress.
+    bool waited = false;
+    for (int i = 0; i < 30 && inputfeedback::working() && !waitingTaskHandle; ++i) {
+      vTaskDelay(pdMS_TO_TICKS(10));
+      waited = true;
+    }
+    if (waited) ulTaskNotifyTake(pdTRUE, 0);  // the frame below is the one the pass has asked for since
     // Acquire the lock before reading currentActivity to avoid a TOCTOU race
     // where the main task deletes the activity between the null-check and render().
     RenderLock lock;
-    if (currentActivity && !inputfeedback::framesWait()) {
+    if (currentActivity && (waitingTaskHandle || !inputfeedback::framesWait())) {
       HalPowerManager::Lock powerLock;  // Ensure we don't go into low-power mode while rendering
       // Night mode is a global output polarity applied to every activity.
       // The sleep screen forces normal polarity itself (SleepActivity).
@@ -133,7 +140,7 @@ void ActivityManager::renderTaskLoop() {
 void ActivityManager::loop() {
   int touchX = 0;
   int touchY = 0;
-  const inputfeedback::Pass feedbackPass(mappedInput.isScreenTouchHeld(touchX, touchY));
+  inputfeedback::Pass feedbackPass(mappedInput.isScreenTouchHeld(touchX, touchY));
 #if CROSSPOINT_VECTOR_FONTS
   if (sdFontSystem.uiTtfFailed()) {
     RenderLock lock(RenderLock::Mode::Try);
@@ -345,6 +352,7 @@ void ActivityManager::loop() {
     }
   }
 
+  feedbackPass.end();
   if (requestedUpdate.exchange(false)) {
     // Using direct notification to signal the render task to update
     // Increment counter so multiple rapid calls won't be lost
@@ -968,9 +976,6 @@ void ActivityManager::requestUpdateAndWait() {
   if (!renderTaskHandle) {
     return;
   }
-  // The caller blocks after this frame, so it must be drawn even while a finger is down.
-  inputfeedback::reset();
-
   // Atomic section to perform checks
   taskENTER_CRITICAL(&activityManagerSpinlock);
   auto currTaskHandler = xTaskGetCurrentTaskHandle();

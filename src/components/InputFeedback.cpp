@@ -39,6 +39,10 @@ bool sameRect(const Rect& a, const Rect& b) {
   return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
 }
 
+bool contains(const Rect& r, const int x, const int y) {
+  return x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
+}
+
 void fillTone(const GfxRenderer& renderer, const int x, const int y, const int width, const int height,
               const int level) {
   if (width <= 0 || height <= 0) return;
@@ -91,34 +95,44 @@ void putBack(const GfxRenderer& renderer) {
   saved.pixels.reset();
 }
 
-void paintPress(const GfxRenderer& renderer, const Rect& rect) {
-  renderer.powerUpSoon();
-  RenderLock lock;
+// A black control turns into a light one with its icon in ink, so that every press looks the same.
+bool isDark(const GfxRenderer& renderer, const Rect& rect) {
+  int dark = 0;
+  for (const int x : {rect.x + rect.width / 8, rect.x + rect.width * 7 / 8}) {
+    for (const int y : {rect.y + rect.height / 8, rect.y + rect.height * 7 / 8}) dark += renderer.grayAt(x, y) >= 12;
+  }
+  return dark >= 3;
+}
+
+// Under the render lock. Saves what the control looks like, then grays it.
+void tint(const GfxRenderer& renderer, const Rect& rect) {
   const auto clip = renderer.getClipRect();
   renderer.setClipRect(0, 0, renderer.getScreenWidth(), renderer.getScreenHeight());
-#if CROSSPOINT_GRAY_UI
-  const bool ownGrayFrame = !renderer.isGrayFrame() && renderer.beginGrayFrame();
-  putBack(renderer);
   savePage(renderer, rect);
+#if CROSSPOINT_GRAY_UI
   if (renderer.isGrayFrame()) {
+    const bool dark = isDark(renderer, rect);
     uint8_t lut[16];
     for (int level = 0; level < 16; ++level) {
-      lut[level] = static_cast<uint8_t>(std::max(level, KaftShade::INTERACTION_PRESS));
+      const int shown = dark && level != KaftShade::INTERACTION_BORDER ? 15 - level : level;
+      lut[level] = static_cast<uint8_t>(std::max(shown, KaftShade::INTERACTION_PRESS));
     }
     renderer.remapGray(rect.x, rect.y, rect.width, rect.height, lut);
-  } else {
+    if (dark) {
+      // The paper around round corners would turn black.
+      for (uint8_t& level : lut) level = KaftShade::INTERACTION_PRESS;
+      lut[KaftShade::INTERACTION_BORDER] = KaftShade::INTERACTION_BORDER;
+      const int side = std::min(rect.width, rect.height) / 4;
+      for (const int x : {rect.x, rect.x + rect.width - side}) {
+        for (const int y : {rect.y, rect.y + rect.height - side}) renderer.remapGray(x, y, side, side, lut);
+      }
+    }
+  } else
+#endif
+  {
     renderer.fillRectDither(rect.x, rect.y, rect.width, rect.height, Color::LightGray,
                             GfxRenderer::DitherMode::PreserveInk);
   }
-  renderer.displayBufferQuick();
-  if (ownGrayFrame) renderer.endGrayFrame();
-#else
-  putBack(renderer);
-  savePage(renderer, rect);
-  renderer.fillRectDither(rect.x, rect.y, rect.width, rect.height, Color::LightGray,
-                          GfxRenderer::DitherMode::PreserveInk);
-  renderer.displayBufferQuick();
-#endif
   state.painted();
   renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
 }
@@ -128,46 +142,60 @@ Token show(const GfxRenderer& renderer, const Rect& rect) {
   if (rect.width <= 0 || rect.height <= 0) return 0;
   const Token current = state.current();
   if (current != 0 && !state.held() && shownRenderer == &renderer && sameRect(shownRect, rect)) return current;
+  renderer.powerUpSoon();
+  RenderLock lock;
   shownRenderer = &renderer;
   shownRect = rect;
   const Token token = state.begin();
-  paintPress(renderer, rect);
+#if CROSSPOINT_GRAY_UI
+  const bool ownGrayFrame = !renderer.isGrayFrame() && renderer.beginGrayFrame();
+#endif
+  putBack(renderer);
+  tint(renderer, rect);
+  renderer.displayBufferQuick();
+#if CROSSPOINT_GRAY_UI
+  if (ownGrayFrame) renderer.endGrayFrame();
+#endif
   return token;
 }
 
 Token hold() { return state.hold(); }
 
-void finish(const Token token) {
-  if (state.finish(token)) activityManager.requestUpdate();
-}
-
-void finishCurrent() {
-  if (!state.held()) finish(state.current());
-}
-
 void complete(const Token token) {
   if (state.complete(token)) activityManager.requestUpdate();
 }
-
-void completeCurrent() { complete(state.current()); }
 
 void cancel() {
   if (state.cancel()) activityManager.requestUpdate();
 }
 
+void settle() { state.finish(state.current()); }
+
 void reset() { state.reset(); }
 
 Pass::Pass(const bool touching) { state.beginPass(touching); }
 
-Pass::~Pass() {
+Pass::~Pass() { end(); }
+
+void Pass::end() {
+  if (ended_) return;
+  ended_ = true;
   if (state.endPass()) activityManager.requestUpdate();
 }
+
+bool working() { return state.working(); }
 
 bool framesWait() { return state.framesWait(); }
 
 void restorePage(const GfxRenderer& renderer) {
   state.drawn();
   putBack(renderer);
+}
+
+void redrawn(const GfxRenderer& renderer, const Rect& rect) {
+  // Once in a frame: restorePage() has emptied `saved`.
+  if (state.current() == 0 || saved.pixels || shownRenderer != &renderer || !sameRect(shownRect, rect)) return;
+  tint(renderer, rect);
 }
 
 void drawBorder(const GfxRenderer& renderer, const Rect& rect) {
@@ -185,6 +213,7 @@ void target(const GfxRenderer& renderer, const Rect& rect, const bool border) {
   if (border) drawBorder(renderer, rect);
   if (targets.page != renderer.inkResetCount()) clearTargets();
   targets.page = renderer.inkResetCount();
+  redrawn(renderer, rect);
   for (int i = 0; i < targets.count; ++i) {
     if (sameRect(targets.rect[i], rect)) return;
   }
@@ -194,9 +223,18 @@ void target(const GfxRenderer& renderer, const Rect& rect, const bool border) {
 void clearTargets() { targets.count = 0; }
 
 void pressTarget(const GfxRenderer& renderer, const MappedInputManager& input) {
+  static bool fingerDown = false;
   int x = 0;
   int y = 0;
-  if (!input.wasScreenTouchPressed(x, y)) return;
+  if (!input.wasScreenTouchPressed(x, y)) {
+    if (!fingerDown || input.isScreenTouchHeld(x, y)) return;
+    fingerDown = false;
+    // Lifted somewhere else: nothing was asked for. In a loop that blocks a pass, the gray would stay on.
+    if (state.held() || state.current() == 0 || (input.wasScreenTapped(x, y) && contains(shownRect, x, y))) return;
+    cancel();
+    return;
+  }
+  fingerDown = true;
   Rect hit;
   {
     // A frame in progress is about to change the screen: do not wait for it.
@@ -204,7 +242,7 @@ void pressTarget(const GfxRenderer& renderer, const MappedInputManager& input) {
     if (!lock.ownsLock() || targets.page != renderer.inkResetCount()) return;
     for (int i = targets.count - 1; i >= 0; --i) {  // the one drawn last lies on top
       const Rect& r = targets.rect[i];
-      if (x < r.x || x >= r.x + r.width || y < r.y || y >= r.y + r.height) continue;
+      if (!contains(r, x, y)) continue;
       hit = r;
       break;
     }

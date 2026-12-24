@@ -14,16 +14,23 @@ tried on a device yet.
 
 ### Interaction feedback
 
-- A control turns gray (level 5) in its exact touch area when the finger lands, in one quick frame, before its action
-  runs. Darker text and icons stay as they are. `inputfeedback::show()` in `src/components/InputFeedback.cpp` does it.
+- The gray means "the input was received and is being worked on", not "the finger is down". A control turns light gray
+  (level 3) in its exact touch area when the finger lands, in one quick frame, and stays gray until its action is
+  finished. Text and icons stay readable; a black control turns light, with its icon in ink.
+  `inputfeedback::show()` in `src/components/InputFeedback.cpp` does it.
 - FreeInkUI controls get this from `UiAppHost`. Everything else registers its rect with `inputfeedback::target()` while
-  it draws: the icon strip, header buttons, segments and breadcrumbs, the library, wide list buttons, the keyboard's
+  it draws, after drawing the control: the icon strip, header buttons, segments and breadcrumbs, the library, wide list buttons, the keyboard's
   header keys, quick settings, floating buttons, and the audio, note, tap target and screen offset screens. Letter keys
-  keep their own faster path. Tracks that follow the finger (scrubbing, sliders, maps) are left out.
-- Controls have a thin gray border (level 8) at rest.
+  keep their own faster path. Tracks that follow the finger (scrubbing, sliders, maps) are left out, and so
+  is the page beside a menu, where a tap closes the menu (`UiAppHost::quietAction`).
+- The icon strip, the quick settings, the settings screen and the menu tiles are grids from edge to edge: cells
+  (`kaftCell()`) that share thin gray lines (level 8). A cell that is on or selected is black. The first cell of the
+  strip holds the wrench and the battery.
+- List rows have no box. Icons alone beside a title keep a thin border. Sheets do not dim the page behind them; a line
+  along their edge sets them apart.
 - A quick frame could draw only black and white, so a gray press on white paper did not show on the panel.
-  `EpdiyDriver.cpp` now draws the press gray in it as well, with the pushes of the panel's calibration table. In night
-  mode it does the same from black.
+  `EpdiyDriver.cpp` now draws the press gray in it as well, with the pushes of the panel's calibration table: four
+  toward black and two back, so that the control does not flash black on the way. Night mode has its own dark gray.
 - A map drag draws a circle where the finger landed and a line from its edge along the finger's path. On release the line becomes a straight arrow from the circle to the finger, which stays until the moved map is drawn. Letting go inside the circle leaves the map where it was. This is `MapDragMark`, separate from the global feedback token.
 
 ### The rules of a press
@@ -31,20 +38,21 @@ tried on a device yet.
 `src/components/FeedbackState.h` holds them, apart from the drawing:
 
 - One press at a time. A newer press replaces an older one, and an old token cannot end a newer press.
-- Frames wait only while the finger is down, so that a frame does not wipe the gray at once. A frame that waited is
-  always drawn afterwards.
-- A press ends at the end of the first loop pass after the finger is gone, whatever the screen did with the touch. A
-  swipe, a long press, a second finger or a cancelled action cannot leave gray behind.
-- Work that runs inside a tap (network, library, downloads) draws its own progress after the lift; the first frame
-  takes the gray away. `requestUpdateAndWait()` always draws.
-- Work that goes on in the background after the tap would call `hold()` and later `complete(token)`. Nothing does yet:
-  no such job starts from a control today.
+- Frames wait while the finger is down. A frame that waited is always drawn afterwards.
+- A press ends at the end of the loop pass in which the finger is gone. The action of a tap runs in that pass, however
+  long it takes. A swipe, a long press, a second finger or a cancelled action cannot leave gray behind.
+- A frame drawn while the action still runs (its progress, `requestUpdateAndWait()`) puts the gray back on the control if
+  the screen still shows it (`redrawn()`). The render task gives a tap up to 300 ms to finish first, so that a short
+  action takes one frame.
+- When the action opens another screen, the gray stays until that screen is drawn.
+- Work that goes on after the pass calls `hold()`, and `complete(token)` when it is finished: the Wi-Fi tile until the
+  network is connected or cannot be (at most 20 s), and the podcast and audiobook search.
 - Before a frame is drawn, the pixels under the gray are put back, for screens that redraw only a part.
 
 ## Remaining work
 
 1. **Device test**, with the checklist below. Hardware is the only place where the gray and its speed show.
-2. **Design review on the device**: borders around rounded plates, list spacing, gray contrast, both orientations.
+2. **Design review on the device**: the grids, list spacing, gray contrast, both orientations.
 3. **Map buttons**: the zoom buttons and the name bar act on touch but have no press gray. Painting over the map needs
    `mapInFrame_` in `OfflineMapActivity` to be cleared, or the next drag starts from a wrong picture.
 4. **Code review and the owner's acceptance.** The four independent reviews of the earlier handoff were not done.

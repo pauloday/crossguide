@@ -91,6 +91,7 @@ class AudioFindActivity final : public AudioRowsActivity {
   bool cancel_ = false;
   bool failed_ = false;
   bool statusOn_ = false;
+  inputfeedback::Token press_ = 0;  // of the row that asked, until the answer is in
 };
 
 #endif

@@ -3,6 +3,7 @@
 #include <functional>
 
 #include "activities/Activity.h"
+#include "components/FeedbackState.h"
 #include "components/themes/BaseTheme.h"
 
 class GfxRenderer;
@@ -21,7 +22,7 @@ class QuickSettings {
   };
 
   explicit QuickSettings(GfxRenderer& renderer) : renderer_(renderer) {}
-  ~QuickSettings() { save(); }
+  ~QuickSettings();
 
   // Logical y where it ends. It starts under the icon strip.
   static int bottom(const GfxRenderer& renderer);
@@ -49,7 +50,8 @@ class QuickSettings {
   Result runTile(int tile);
 
   GfxRenderer& renderer_;
-  int dragging_ = -1;  // a Slider
+  int dragging_ = -1;                 // a Slider
+  inputfeedback::Token joining_ = 0;  // the press of the Wi-Fi tile while the network is being joined
   bool brightnessChanged_ = false;
   bool warmthChanged_ = false;  // auto warmth moves it too, which is not saved
   bool lightChanged_ = false;   // the light may be off while the saved choice is on

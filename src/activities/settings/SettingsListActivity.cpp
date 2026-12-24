@@ -36,9 +36,7 @@ constexpr UIIcon SECTION_UI_ICONS[SETTINGS_SECTION_COUNT] = {
 };
 // Design px.
 constexpr int VERSION_BAND = 52;  // the version row at the bottom
-constexpr int TILE_PAD = 16;      // the tiles keep the reader menu's margin and gap
-constexpr int TILE_GAP = 8;
-constexpr int TILE_HEIGHT = 64;
+constexpr int TILE_HEIGHT = 72;
 }  // namespace
 
 SettingsListActivity::SettingsListActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
@@ -152,22 +150,19 @@ void SettingsListActivity::buildScreen(UiScreen& screen) {
   screen.list(props);
 }
 
-// Three tiles across, one row on a landscape screen. All of them fit, so nothing scrolls.
+// A grid from edge to edge: three cells across, one row on a landscape screen. All of them fit, so nothing scrolls.
 void SettingsListActivity::drawTiles(UiScreen& screen) {
-  const fui::Rect area = screen.body();
-  const int pad = designToLogical(renderer, TILE_PAD);
-  const int gap = designToLogical(renderer, TILE_GAP);
-  const int columns = renderer.getScreenWidth() > renderer.getScreenHeight() ? rowCount_ : 3;
-  const int width = (area.width - 2 * pad - (columns - 1) * gap) / columns;
+  const int width = renderer.getScreenWidth();
+  const int columns = width > renderer.getScreenHeight() ? rowCount_ : 3;
   const int height = designToLogical(renderer, TILE_HEIGHT);
-  // One more row under the quick settings, whose panel ends with a full margin.
-  const int top = area.y - pad + gap;
+  const int top = screen.body().y;
   auto& frame = screen.frame();
   for (int i = 0; i < rowCount_; ++i) {
     const auto& item = rowItems_[i];
-    const fui::Rect tile{static_cast<int16_t>(area.x + pad + (i % columns) * (width + gap)),
-                         static_cast<int16_t>(top + (i / columns) * (height + gap)), static_cast<int16_t>(width),
-                         static_cast<int16_t>(height)};
+    const int column = i % columns;
+    const int left = width * column / columns;
+    const fui::Rect tile{static_cast<int16_t>(left), static_cast<int16_t>(top + i / columns * height),
+                         static_cast<int16_t>(width * (column + 1) / columns - left), static_cast<int16_t>(height)};
     const bool selected = nav.selected == i;
     fui::State state = selected ? fui::StateSelected : fui::StateNormal;
     frame.hit(tile, ACTION_ROW, item.actionValue, fui::InputTouch, state);  // physical buttons stay in loop()
