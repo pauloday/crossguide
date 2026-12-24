@@ -57,7 +57,7 @@ constexpr int PIN_HOLE_Y = 10;
 constexpr int PIN_HOLE = 8;
 constexpr int INFO_ICON = 24;
 constexpr int TOUCH = 40;
-constexpr int DRAG_MIN = 10;  // logical px; less than this is a tap
+constexpr int DRAG_MIN = 19;  // logical px, 28 on the panel: from here on the finger can no longer be a hold
 
 enum Tile { TILE_AREAS, TILE_MARKERS, TILE_ADD_MARKER, TILE_COUNT };
 enum DetailRow { ROW_TEXT, ROW_RENAME, ROW_DELETE };
@@ -138,6 +138,7 @@ int niceDistance(const double limit) {
 
 void OfflineMapActivity::onEnter() {
   Activity::onEnter();
+  mapInFrame_ = false;
   regions_ = MapRegions::load();
   markers_ = MapMarkers::load();
   if (!regions_.empty()) {
@@ -150,6 +151,7 @@ void OfflineMapActivity::onEnter() {
 }
 
 void OfflineMapActivity::onExit() {
+  if (engine_) engine_->drag.erase(renderer, /*restore=*/false);
   saveView();
   menu_.release();
   engine_.reset();
@@ -232,6 +234,7 @@ int OfflineMapActivity::nearestRegion() const {
 }
 
 void OfflineMapActivity::openMenu(const MenuSheet which) {
+  cancelDrag();
   menuSheet_ = which;
   ContentMenu::Sheet sheet;
   switch (which) {
@@ -452,7 +455,9 @@ void OfflineMapActivity::askName(const std::string& initial, std::function<void(
   }
   {
     RenderLock lock(*this);
-    menu_.release();  // the keyboard paints the framebuffer
+    // The keyboard paints the framebuffer.
+    if (engine_) engine_->drag.erase(renderer, /*restore=*/false);
+    menu_.release();
   }
   startActivityForResult(std::move(keyboard), [this, use = std::move(use)](const ActivityResult& result) {
     requestUpdate();
@@ -468,7 +473,15 @@ void OfflineMapActivity::askName(const std::string& initial, std::function<void(
   });
 }
 
+void OfflineMapActivity::cancelDrag() {
+  dragging_ = false;
+  if (!engine_ || !engine_->drag.wanted()) return;
+  engine_->drag.cancel();
+  requestUpdate();
+}
+
 bool OfflineMapActivity::handleHomeGesture() {
+  cancelDrag();
   if (!engine_) {
     leave();
   } else if (menu_.isOpen()) {
@@ -532,9 +545,11 @@ void OfflineMapActivity::loop() {
     return;
   }
 
+  if (engine_->drag.expired()) cancelDrag();
+
   float pinch = 1.0f;
   if (mappedInput.wasPinch(pinch)) {
-    dragging_ = false;
+    cancelDrag();
     changeZoom(pinch > 1.0f ? -1 : 1);
     return;
   }
@@ -553,7 +568,8 @@ void OfflineMapActivity::loop() {
 
   int x = 0;
   int y = 0;
-  if (mappedInput.wasScreenTapped(x, y)) {
+  // A short drag that already has its mark is no longer a tap.
+  if (!engine_->drag.following() && mappedInput.wasScreenTapped(x, y)) {
     dragging_ = false;
     if (selected() && tapNameBar(x, y)) return;
     for (int button = 0; button < BUTTON_COUNT; ++button) {
@@ -573,7 +589,7 @@ void OfflineMapActivity::loop() {
     return;
   }
   if (mappedInput.wasScreenLongPress(x, y)) {
-    dragging_ = false;
+    cancelDrag();
     if (selected() && contains(Rect(0, 0, renderer.getScreenWidth(), nameBar().y + nameBar().height), x, y)) return;
     haptic_feedback::touchAction(true);
     double mercX = 0.0;
@@ -584,23 +600,34 @@ void OfflineMapActivity::loop() {
   }
 
   if (mappedInput.wasScreenTouchPressed(x, y)) {
+    cancelDrag();
     dragging_ = contains(mapArea(), x, y);
     dragStartX_ = dragX_ = x;
     dragStartY_ = dragY_ = y;
   } else if (dragging_ && mappedInput.isScreenTouchHeld(x, y)) {
     dragX_ = x;
     dragY_ = y;
-  }
-  if (dragging_ && mappedInput.wasScreenTouchReleased()) {
+    MapDragMark& mark = engine_->drag;
+    if (!mark.following() && (std::abs(x - dragStartX_) >= DRAG_MIN || std::abs(y - dragStartY_) >= DRAG_MIN)) {
+      haptic_feedback::touchAction();
+      mark.begin(dragStartX_, dragStartY_);
+    }
+    if (mark.extend(x, y)) requestUpdate(true);
+  } else if (dragging_) {
+    // The finger is up. When something else took its release, there is no drag either.
+    if (!mappedInput.wasScreenTouchReleased() || !engine_->drag.release(renderer, dragX_, dragY_)) {
+      cancelDrag();
+      return;
+    }
     dragging_ = false;
-    const int dx = dragX_ - dragStartX_;
-    const int dy = dragY_ - dragStartY_;
-    if (std::abs(dx) < DRAG_MIN && std::abs(dy) < DRAG_MIN) return;
-    View view = currentView();
+    const View before = currentView();
+    View view = before;
     const double scale = mercPerPx(view);
-    view.mercX -= dx * scale;
-    view.mercY += dy * scale;
+    view.mercX -= (dragX_ - dragStartX_) * scale;
+    view.mercY += (dragY_ - dragStartY_) * scale;
+    // After release(): render() takes the view first, so it never sees the new one without the arrow.
     moveTo(view);
+    if (currentView() == before) cancelDrag();  // at the edge of the world
   }
 }
 
@@ -1068,8 +1095,21 @@ void OfflineMapActivity::drawScale(const View& view) const {
 
 void OfflineMapActivity::render(RenderLock&&) {
   if (engine_) {
-    const View view = shownView();
-    if (!menu_.pageReady(view == drawnView_ && !contentChanged_)) {
+    const View view = shownView();  // before the drag, see loop()
+    MapDragMark& mark = engine_->drag;
+    const uint32_t arrow = mark.releasedDrag();
+    const bool unchanged = view == drawnView_ && !contentChanged_;
+    if (mark.wanted() && mapInFrame_ && frameVisit_ == activityManager.visit() && !menu_.isOpen()) {
+      if (mark.draw(renderer)) renderer.displayBufferQuick();
+      if (unchanged) return;
+    }
+    const bool marked = mark.drawn();
+    const bool mapStays = mark.erase(renderer, /*restore=*/unchanged) && unchanged;
+    if (marked && mapStays && !menu_.isOpen()) {
+      renderer.displayBuffer();  // not a quick one: that leaves the grays under the mark white
+      return;
+    }
+    if (!menu_.pageReady(mapStays)) {
       const unsigned long start = millis();
       renderer.clearScreen();
       drawMap(view);
@@ -1088,6 +1128,11 @@ void OfflineMapActivity::render(RenderLock&&) {
               static_cast<unsigned>(engine_->places.placesEmitted()), millis() - start);
     }
     menu_.finishFrame();
+    mapInFrame_ = !menu_.isOpen();
+    frameVisit_ = activityManager.visit();
+    // The arrow has done its work, and the circle around its end stays for a moment. A drag that began while the map was drawn goes on over the new one.
+    mark.finish(arrow);
+    if (mapInFrame_) mark.draw(renderer);
     renderer.displayBuffer();
     return;
   }

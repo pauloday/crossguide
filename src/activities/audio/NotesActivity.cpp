@@ -57,10 +57,12 @@ void NotesActivity::drawFooter() {
 
 // Before the rows it floats over.
 bool NotesActivity::handleCustomInput() {
-  if (!popup.isActive() && recordButton_.tapped(mappedInput)) {
-    app.clearTapFlash();
-    toggleRecording();
-    return true;
+  if (!popup.isActive()) {
+    if (recordButton_.tapped(renderer, mappedInput)) {
+      app.clearTapFlash();
+      toggleRecording();
+      return true;
+    }
   }
   return AudioRowsActivity::handleCustomInput();
 }

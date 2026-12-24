@@ -29,6 +29,7 @@ class OtaUpdater {
   size_t getTotalSize() const { return totalSize; }
 
   OtaUpdater() = default;
+  static bool updatesConfigured();
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const;
   OtaUpdaterError checkForUpdate();

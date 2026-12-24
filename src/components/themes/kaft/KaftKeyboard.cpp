@@ -11,6 +11,7 @@
 #include "KaftTheme.h"
 #include "UiFontIds.h"
 #include "components/HeaderBackTapTarget.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
 #include "fontIds.h"
@@ -19,15 +20,15 @@ namespace fui = freeink::ui;
 
 namespace {
 
-constexpr int KEY_HEIGHT = 40;    // design px
-constexpr int KEY_GAP = 4;        // design px, between columns and rows
-constexpr int KEY_RADIUS = 8;     // design px
-constexpr int PANEL_PADDING = 8;  // design px
-constexpr int ICON_SIZE = 18;     // design px, shift and backspace glyphs
-constexpr int BORDER = 2;         // design px, active shift and mode keys
+constexpr int KEY_HEIGHT = 40;                       // design px
+constexpr int KEY_GAP = 4;                           // design px, between columns and rows
+constexpr int KEY_RADIUS = 8;                        // design px
+constexpr int PANEL_PADDING = 8;                     // design px
+constexpr int ICON_SIZE = 18;                        // design px, shift and backspace glyphs
+constexpr int BORDER = 2;                            // design px, active shift and mode keys
 constexpr int PANEL_LEVEL = KaftShade::PLACEHOLDER;  // surface/placeholder on paper
-constexpr int CHAR_FONT = UI_KEY_FONT_ID;    // Allo Medium 20 px
-constexpr int CONTROL_FONT = UI_10_FONT_ID;  // Allo 15 px; drawn bold for the design's SemiBold
+constexpr int CHAR_FONT = UI_KEY_FONT_ID;            // Allo Medium 20 px
+constexpr int CONTROL_FONT = UI_10_FONT_ID;          // Allo 15 px; drawn bold for the design's SemiBold
 
 enum class Look : uint8_t { Paper, Gray, Ink };
 
@@ -106,7 +107,7 @@ struct Face {
   const char* label = nullptr;
   const MaskArt* glyph = nullptr;
   int font = CHAR_FONT;
-  bool bold = true;  // UI_KEY_FONT_ID's Medium weight is its Bold style
+  bool bold = true;       // UI_KEY_FONT_ID's Medium weight is its Bold style
   bool active = false;    // ink border (shift, mode)
   bool forceInk = false;  // Done
 };
@@ -246,9 +247,8 @@ void KaftTheme::drawKeyboard(const GfxRenderer& renderer, const fui::Rect& panel
 
   if (spec.toolCount > 0) {
     const Rect& area = spec.toolArea;
-    const Grid toolGrid =
-        toolRow ? Grid{grid.left, toolTop, grid.width, rowH, gap, spec.toolCount}
-                : Grid{area.x, area.y, area.width, area.height, 2 * gap, spec.toolCount};
+    const Grid toolGrid = toolRow ? Grid{grid.left, toolTop, grid.width, rowH, gap, spec.toolCount}
+                                  : Grid{area.x, area.y, area.width, area.height, 2 * gap, spec.toolCount};
     for (int i = 0; i < spec.toolCount; ++i) {
       const KeyboardTool& tool = spec.tools[i];
       const Rect rc = cellRect(toolGrid, 0, i, 1);
@@ -297,14 +297,16 @@ void KaftTheme::drawTextFieldClear(const GfxRenderer& renderer, const Rect butto
   const int icon = designToLogical(renderer, 24);
   drawMaskArt(renderer, icon_k_clear, KAFT_ICON_SRC, button.x + (button.width - icon) / 2,
               button.y + (button.height - icon) / 2, icon, true);
+  inputfeedback::target(renderer, button);
 }
 
 // The header's back arrow, on its own beside the field.
 void KaftTheme::drawKeyboardBack(const GfxRenderer& renderer, const Rect box) const {
   const int icon = designToLogical(renderer, 24);
-  drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2,
-              box.y + (box.height - icon) / 2, icon, true);
+  drawMaskArt(renderer, icon_k_back, KAFT_ICON_SRC, box.x + (box.width - icon) / 2, box.y + (box.height - icon) / 2,
+              icon, true);
   HeaderBackTapTarget::set(box.x, box.y, box.width, box.height);
+  inputfeedback::target(renderer, box);
 }
 
 // Allo Regular 14 in text/secondary, centred in the band above the keys.

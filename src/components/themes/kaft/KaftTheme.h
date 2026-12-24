@@ -21,9 +21,10 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  // Title row centring: the status bar (67) less the title frame's
                                  // 16 design px bottom padding (21), less topPadding.
                                  .batteryBarHeight = 36,
-                                 // Icon strip 48 + header 49 design px (title row 40, 8 below, divider 1), less topPadding.
+                                 // Icon strip 57 + header 49 design px (title row 40, 4 above and below, divider 1), less
+                                 // topPadding.
                                  // Plus the bezel offset that lowers the status row (X4 Pro), so the title keeps its gap.
-                                 .headerHeight = 119 + BoardConfig::DEFAULT_DEVICE.headerOffsetY,
+                                 .headerHeight = 131 + BoardConfig::DEFAULT_DEVICE.headerOffsetY,
                                  .verticalSpacing = 16,
                                  .previewPadding = 12,
                                  .previewHeightPercent = 30,
@@ -32,8 +33,8 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
                                  .listWithSubtitleRowHeight = 60,
                                  .listRowGap = 0,
                                  .listRowRadius = 6,
-                                 .listInset = 20,
-                                 .listSidePadding = 8,
+                                 .listInset = 0,
+                                 .listSidePadding = 16,
                                  .listSelectionStyle = 1,  // light pill
                                  .listScrollWidth = 4,
                                  .listScrollSide = 0,
@@ -88,26 +89,30 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
 // The light button plate shared by the frontlight panel and the option picker
 // (KaftControlCenter.cpp).
 void kaftPlate(const GfxRenderer& r, const Rect& rc, int radius, bool left, bool right, bool dark);
-// One 40 px box of the icon strip (components/NavStrip.h): the icon, on a plate where the reader is now (KaftHeader.cpp).
-void kaftStripIcon(const GfxRenderer& r, const Rect& box, const MaskArt& icon, bool here);
-// The top row of the screens with the icon strip, in place of the status bar (KaftStatusBar.cpp): 8 design px,
-// battery and Wi-Fi at `left` (the edge of the screen), and the places in 40 px boxes up to 8 px
-// from `right` (the other edge).
+// One cell of a grid that runs to the edges of the screen (KaftControlCenter.cpp): paper, or black when `on`, with the
+// lines it shares with the cells to its right and below. A cell at the right or bottom edge of the screen has no
+// line there.
+void kaftCell(const GfxRenderer& r, const Rect& rc, bool on);
+// The top row of the screens with the icon strip, in place of the status bar (KaftStatusBar.cpp): a grid with one cell
+// for each place, the first with the battery. On a landscape screen the free cell after it holds the clock and the title.
 struct KaftStripRow {
-  Rect place[navstrip::COUNT];  // by navstrip::Place; empty for a part this build leaves out
-  Rect battery;                 // takes taps: opens Tools
-  int freeLeft = 0, freeRight = 0;  // what is left between the two groups
+  Rect place[navstrip::COUNT];      // by navstrip::Place; empty for a part this build leaves out
+  int freeLeft = 0, freeRight = 0;  // what is left of the free cell
 };
+// The columns that the icon strip and the light sliders share: one for each place, the wrench and battery cell takes
+// two. A landscape screen has more, for the free cell.
+int kaftColumns(const GfxRenderer& r);
+int kaftColumnX(const GfxRenderer& r, int column);  // its left edge; kaftColumns() = the screen's right edge
 int kaftStripRowTop(const GfxRenderer& r);
-int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top: the row, 8 px and a 1 px divider
-// `withMessage`: a status line message takes the battery's place while it lasts.
-KaftStripRow kaftStripRow(const GfxRenderer& r, int left, int right, navstrip::Place here, bool withMessage = true);
+int kaftStripHeaderHeight(const GfxRenderer& r);  // from the screen's top, with the line below it
+// The strip starts at `top`. `withMessage`: draws the status line message, which takes the place of what it covers while it lasts.
+KaftStripRow kaftStripRow(const GfxRenderer& r, navstrip::Place here, bool withMessage = true, int top = 0);
 // Where status line messages go on the screen being drawn (KaftStatusBar.cpp).
 void kaftSetStatusSlots(const Rect& beside, const Rect& over);
-// One line of text at the foot of a menu, where the book's menu has its status bar.
+// One line of text at `top`, where the book's menu has its status bar.
 int kaftFootLineHeight();
 // Centred, or at the left with `right` at the other end.
-void kaftFootLine(const GfxRenderer& r, const char* text, const char* right);
+void kaftFootLine(const GfxRenderer& r, int top, const char* text, const char* right);
 // The title of a text, `right` at the other end, over a progress bar. `sub` is an indented line between them.
 struct KaftTitleFoot {
   std::string title;
@@ -117,9 +122,10 @@ struct KaftTitleFoot {
   int percent = -1;  // -1: not known, the bar stays empty
 };
 int kaftTitleFootHeight(const KaftTitleFoot& foot);
-void kaftTitleFoot(const GfxRenderer& r, const KaftTitleFoot& foot);
-// Height of a menu tile, design px.
+void kaftTitleFoot(const GfxRenderer& r, int top, const KaftTitleFoot& foot);
+// Height of a tile, design px: with space around it, and as a cell of a grid.
 constexpr int KAFT_TILE_HEIGHT = 64;
+constexpr int KAFT_CELL_HEIGHT = 72;
 // The folded corner of a bookmarked book page, at its top right (KaftStatusBar.cpp).
 void kaftBookmarkCorner(const GfxRenderer& r);
 // A flat rectangle at a panel gray level (0 paper .. 15 ink); a light dither
@@ -217,8 +223,7 @@ class KaftTheme : public BaseTheme {
   bool hasOptionPicker() const override { return true; }
   void layoutOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec,
                           OptionPickerLayout& layout) const override;
-  void drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec, const OptionPickerLayout& layout,
-                        bool veil) const override;
+  void drawOptionPicker(const GfxRenderer& renderer, const OptionPickerSpec& spec, const OptionPickerLayout& layout) const override;
   // Figma "Keyboard" (KaftKeyboard.cpp).
   bool hasKeyboard() const override { return true; }
   // The field box, its clear button and the hint above the keys (KaftKeyboard.cpp).

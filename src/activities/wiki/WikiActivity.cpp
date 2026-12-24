@@ -208,7 +208,6 @@ void WikiActivity::drawChrome() {
   spec.labels = labels;
   spec.count = TABS;
   spec.selected = tab();
-  spec.topDivider = true;
   const Rect area = listArea();
   GUI.drawSegmentedFooter(
       renderer, Rect{0, area.y + area.height, renderer.getScreenWidth(), GUI.segmentedFooterHeight(renderer)}, spec,
@@ -225,7 +224,7 @@ void WikiActivity::drawFooter() {
 }
 
 bool WikiActivity::handleCustomInput() {
-  if (searchButton_.tapped(mappedInput)) {
+  if (searchButton_.tapped(renderer, mappedInput)) {
     app.clearTapFlash();
     typeSearch();
     return true;

@@ -1,8 +1,0 @@
-/.deps/
-/.gradle/
-/app/.cxx/
-/app/build/
-/build/
-/local.properties
-/*.apk
-/*.keystore

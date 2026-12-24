@@ -10,7 +10,6 @@
 #include "KaftReaderMenu.h"
 #include "KaftTheme.h"
 #include "components/MaskIcon.h"
-#include "components/StripTapTarget.h"
 #include "components/icons/controlCenterIcons.h"
 #include "components/icons/kaftIcons.h"
 #include "UiFontIds.h"
@@ -159,22 +158,12 @@ void splitText(const GfxRenderer& r, const Rect& rc, const int splitX, const int
 
 int kaftReaderPx(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 
-void kaftReaderVeil(const GfxRenderer& r, const int bottom) {
-  StripTapTarget::clear();  // a tap on what is dimmed closes the menu
-#if CROSSPOINT_GRAY_UI
-  if (r.isGrayFrame() && bottom > 0) r.veilGray(0, 0, r.getScreenWidth(), bottom, 300);
-#else
-  (void)r;
-  (void)bottom;
-#endif
-}
-
 void kaftReaderPaper(const GfxRenderer& r, const Rect& rc) { r.fillRect(rc.x, rc.y, rc.width, rc.height, false); }
 
-void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label,
-                    const bool enabled, const bool on) {
-  const int radius = kaftReaderPx(r, PLATE_RADIUS);
-  kaftPlate(r, rc, radius, true, true, on);
+namespace {
+// Icon over label, centred.
+void tileContent(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const bool enabled,
+                 const bool on) {
   const int textW = rc.width - 2 * kaftReaderPx(r, 8);
   // One long word may run closer to the edge rather than break.
   const bool wideWord = !strchr(label, ' ') && r.getTextWidth(TILE_FONT, label, BOLD) > textW;
@@ -197,6 +186,17 @@ void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* art, co
               enabled ? 0 : DISABLED_LEVEL, BOLD, !on);
     y += lh;
   }
+}
+}  // namespace
+
+void kaftReaderTile(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const bool enabled) {
+  kaftPlate(r, rc, kaftReaderPx(r, PLATE_RADIUS), true, true, false);
+  tileContent(r, rc, art, label, enabled, false);
+}
+
+void kaftMenuCell(const GfxRenderer& r, const Rect& rc, const MaskArt* art, const char* label, const bool on) {
+  kaftCell(r, rc, on);
+  tileContent(r, rc, art, label, true, on);
 }
 
 // Header block: a 40 px first line, 8 px padding, then the 1 px border. The
@@ -461,6 +461,11 @@ void kaftReaderPager(const GfxRenderer& r, const Rect& rc, const char* text, con
 void kaftReaderSegment(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected, const bool first,
                        const bool last, const MaskArt* art) {
   groupPlate(r, rc, first, last, selected);
+  kaftReaderSegmentLabel(r, rc, label, selected, art);
+}
+
+void kaftReaderSegmentLabel(const GfxRenderer& r, const Rect& rc, const char* label, const bool selected,
+                            const MaskArt* art) {
   if (art && (!label || !*label)) {
     icon(r, *art, rc, 0, !selected);  // paper ink on the dark selected plate
     return;

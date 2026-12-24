@@ -777,7 +777,7 @@ bool FileBrowserActivity::handleStripTap() {
 
 bool FileBrowserActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
-  if (addButton.tapped(mappedInput)) {
+  if (addButton.tapped(renderer, mappedInput)) {
     app.clearTapFlash();
     activityManager.goToFileTransfer();
     return true;

@@ -71,7 +71,6 @@ void FrontlightPanelActivity::onEnter() {
   brightness = std::max(MIN_BRIGHTNESS, Frontlight.brightness());
   warmth = Frontlight.warmth();
   enterWarmth = warmth;
-  veiled = false;
   lightOn = Frontlight.isOn();
   lightOnChanged = false;
 
@@ -307,9 +306,6 @@ void FrontlightPanelActivity::loopQuickSettings() {
 }
 
 void FrontlightPanelActivity::renderQuickSettings() {
-  if (!veiled) kaftReaderVeil(renderer, renderer.getScreenHeight());
-  // The veil lives in the gray ink, which a non-gray frame discards.
-  veiled = renderer.isGrayFrame();
   const int top = UITheme::getInstance().getMetrics().topPadding;
   const Rect strip{0, top, renderer.getScreenWidth(), GUI.libraryHeaderHeight(renderer)};
   renderer.fillRect(0, 0, strip.width, top + strip.height, false);

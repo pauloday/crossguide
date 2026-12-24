@@ -1,10 +1,5 @@
 #include "EpubReaderActivity.h"
 
-#include "components/icons/kaftIcons.h"
-#include "components/icons/controlCenterIcons.h"
-#include "HomeButtonSettings.h"
-#include "util/PluginEvents.h"
-
 #include <BlePageTurner.h>
 #include <Epub/Page.h>
 #include <Epub/blocks/TextBlock.h>
@@ -23,14 +18,20 @@
 #include <Memory.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
+
+#include "HomeButtonSettings.h"
+#include "components/InputFeedback.h"
+#include "components/icons/controlCenterIcons.h"
+#include "components/icons/kaftIcons.h"
+#include "util/PluginEvents.h"
 #ifdef SIMULATOR
 #include <esp_heap_caps.h>  // the device gets it through other headers
 #endif
 #include <esp_system.h>
 
 #include <algorithm>
-#include <cctype>
 #include <array>
+#include <cctype>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -57,21 +58,21 @@
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
 #include "QueuedTurns.h"
+#include "ReadStateStore.h"
 #include "ReaderActivity.h"
 #include "ReaderFontSizes.h"
 #include "ReaderLineSpacing.h"
 #include "ReaderToolbarUi.h"
 #include "ReaderUtils.h"
-#include "ReadStateStore.h"
 #include "RecentBooksStore.h"
-#include "TapTargetsActivity.h"
 #include "SdCardFont.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
+#include "TapTargetsActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
-#include "components/MaskIcon.h"
 #include "clippings/ClippingText.h"
 #include "clippings/ClippingsManager.h"
+#include "components/MaskIcon.h"
 #include "components/StatusMessage.h"
 #include "components/StripTapTarget.h"
 #include "components/UITheme.h"
@@ -475,8 +476,7 @@ void EpubReaderActivity::showBuildPopup() {
   if (!buildPageSnapshot) return;
   memcpy(renderer.getFrameBuffer(), buildPageSnapshot, renderer.getBufferSize());
   dropBuildPageSnapshot();
-  statusline::show(renderer, tr(STR_STATUS_PREPARING_CHAPTER), statusline::Tone::Working,
-                   statusline::Where::Reader);
+  statusline::show(renderer, tr(STR_STATUS_PREPARING_CHAPTER), statusline::Tone::Working, statusline::Where::Reader);
 }
 
 void EpubReaderActivity::takeBuildPageSnapshot() {
@@ -495,7 +495,6 @@ void EpubReaderActivity::dropBuildPageSnapshot() {
   heap_caps_free(buildPageSnapshot);
   buildPageSnapshot = nullptr;
 }
-
 
 // The status line's place on a book page: the top margin above the first text line when a UI
 // font fits there, else the bottom edge of the glass, over the text.
@@ -734,9 +733,9 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     return;
   }
   noteStep({screenstate::Step::Kind::Action,
-        static_cast<int32_t>(mode == ClipSelectionActivity::Mode::Clip ? MenuAction::SAVE_CLIPPING
-                                                                       : MenuAction::DICTIONARY),
-        {}});
+            static_cast<int32_t>(mode == ClipSelectionActivity::Mode::Clip ? MenuAction::SAVE_CLIPPING
+                                                                           : MenuAction::DICTIONARY),
+            {}});
   startActivityForResult(std::move(activity), [this, spineIndex, pageNumber, pageCount, layoutSignature,
                                                bookTitle = std::move(bookTitle), author = std::move(author),
                                                chapterTitle = std::move(chapterTitle)](const ActivityResult& result) {
@@ -850,8 +849,8 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
     return;
   }
   if (UITheme::getInstance().isKaft()) selector->setStatusBar([this] { renderStatusBar(); });
-  noteStep({screenstate::Step::Kind::Action, static_cast<int32_t>(MenuAction::FOOTNOTES),
-        reopenMenuOnCancel ? "menu" : ""});
+  noteStep(
+      {screenstate::Step::Kind::Action, static_cast<int32_t>(MenuAction::FOOTNOTES), reopenMenuOnCancel ? "menu" : ""});
   startActivityForResult(std::move(selector), [this, reopenMenuOnCancel](const ActivityResult& result) {
     if (result.isCancelled) {
       if (reopenMenuOnCancel) {
@@ -1779,7 +1778,6 @@ bool EpubReaderActivity::handleLoadFailure() {
   }
   const char* options[2] = {I18N.get(offerSync ? StrId::STR_CLOCK_SYNC_NOW : StrId::STR_OK_BUTTON),
                             I18N.get(StrId::STR_OK_BUTTON)};
-  loadFailurePopup.setVeil(false);  // drawn on a blank screen
   loadFailurePopup.showMessage("", I18N.get(msg), options, offerSync ? 2 : 1, -1, [this, offerSync](const int index) {
     if (offerSync && index == 0) {
       beginLoanTimeSync();
@@ -2135,8 +2133,7 @@ void EpubReaderActivity::renderBook() {
     return;
   }
   if (section->isPartial() && section->currentPage >= static_cast<int>(section->pageCount)) {
-    statusline::show(renderer, tr(STR_STATUS_PREPARING_CHAPTER), statusline::Tone::Working,
-                     statusline::Where::Reader);
+    statusline::show(renderer, tr(STR_STATUS_PREPARING_CHAPTER), statusline::Tone::Working, statusline::Where::Reader);
     if (!UITheme::getInstance().isKaft()) pagesUntilFullRefresh = 1;
   }
   while (section->isPartial() && section->currentPage >= static_cast<int>(section->pageCount)) {
@@ -2463,7 +2460,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 #endif
   }
   if (grayPage && renderer.beginGrayFrame()) {
-    pageShownWithGrays = true;  // the stored B/W page lacks the grays: redraw after overlays
+    pageShownWithGrays = true;
     if (pageHasImagesNeedingDecode && !sheetOpen) {
       page->renderWithImagePlaceholders(renderer, fontId, orientedMarginLeft, orientedMarginTop);
       renderStatusBar();
@@ -2898,7 +2895,7 @@ int EpubReaderActivity::menuStatusBarHeight() {
   return lane ? std::max(height, height + LANE_CLEARANCE - offset) : height;
 }
 
-void EpubReaderActivity::drawStatusBar(const char* note) const {
+void EpubReaderActivity::drawStatusBar(const char* note, const int bottom) const {
   const int currentPage = section ? section->currentPage + 1 : 1;
   const float pageCount = section ? section->estimatedTotalPages() : 1;
   const float sectionChapterProg = (pageCount > 0) ? (static_cast<float>(currentPage) / pageCount) : 0;
@@ -2943,7 +2940,13 @@ void EpubReaderActivity::drawStatusBar(const char* note) const {
     extras.bookPage = bookPage;
     extras.bookPageCount = bookPages;
   }
-  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true,
+  int padding = 0;
+  if (bottom > 0) {
+    int top = 0, right = 0, inset = 0, left = 0;
+    renderer.getOrientedViewableTRBL(&top, &right, &inset, &left);
+    padding = renderer.getScreenHeight() - inset - bottom;  // the theme counts from the inset
+  }
+  GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, padding, textYOffset, true,
                     !kaft && currentPageBookmarked, section ? section->isBuilding() : false, &extras);
 }
 
@@ -3143,7 +3146,6 @@ static_assert(static_cast<int>(std::size(PAGE_TURN_RATES)) < ID_FONT_OPTION - ID
 static_assert(SdCardFontRegistry::MAX_SD_FAMILIES + 1 < ID_VALUE_OPTION - ID_FONT_OPTION,
               "font ids run into value ids");
 
-
 constexpr StrId kOrientIds[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED,
                                 StrId::STR_LANDSCAPE_CCW};
 constexpr StrId kAlignIds[] = {StrId::STR_JUSTIFY, StrId::STR_ALIGN_LEFT, StrId::STR_CENTER, StrId::STR_ALIGN_RIGHT,
@@ -3173,7 +3175,9 @@ struct OptionSheet {
   // Setting value of option i when it differs from i (display order is not enum order); null = i.
   const uint8_t* values = nullptr;
 };
-uint8_t optionValueOf(const OptionSheet& opt, const int i) { return opt.values ? opt.values[i] : static_cast<uint8_t>(i); }
+uint8_t optionValueOf(const OptionSheet& opt, const int i) {
+  return opt.values ? opt.values[i] : static_cast<uint8_t>(i);
+}
 // Index of the saved choice among the options.
 int optionIndexOf(const OptionSheet& opt) {
   const uint8_t value = SETTINGS.*opt.field;
@@ -3194,7 +3198,8 @@ constexpr OptionSheet kPageTurnOptions[] = {
      static_cast<uint8_t>(std::size(kLongPressIds)), false},
 };
 
-static_assert(std::size(kPageTurnOptions) < ID_STATUS_BAR_OPTION - ID_PAGE_TURN_OPTION, "page turn option ids run over");
+static_assert(std::size(kPageTurnOptions) < ID_STATUS_BAR_OPTION - ID_PAGE_TURN_OPTION,
+              "page turn option ids run over");
 
 constexpr StrId kPageNumberIds[] = {StrId::STR_HIDE, StrId::STR_CHAPTERS, StrId::STR_BOOK};
 // Display order of the radio rows; the saved values follow in the matching *Values tables.
@@ -3205,7 +3210,8 @@ constexpr StrId kThicknessIds[] = {StrId::STR_PROGRESS_BAR_THIN, StrId::STR_PROG
                                    StrId::STR_PROGRESS_BAR_THICK};
 constexpr StrId kStatusTitleIds[] = {StrId::STR_BOOK, StrId::STR_CHAPTERS, StrId::STR_HIDE};
 constexpr StrId kClockIds[] = {StrId::STR_DIR_LEFT, StrId::STR_DIR_RIGHT, StrId::STR_HIDE};
-constexpr uint8_t kClockValues[] = {CrossPointSettings::STATUS_BAR_CLOCK_LEFT, CrossPointSettings::STATUS_BAR_CLOCK_RIGHT,
+constexpr uint8_t kClockValues[] = {CrossPointSettings::STATUS_BAR_CLOCK_LEFT,
+                                    CrossPointSettings::STATUS_BAR_CLOCK_RIGHT,
                                     CrossPointSettings::STATUS_BAR_CLOCK_HIDE};
 static_assert(std::size(kClockIds) == CrossPointSettings::STATUS_BAR_CLOCK_MODE_COUNT, "clock labels");
 static_assert(std::size(kThicknessIds) == CrossPointSettings::STATUS_BAR_PROGRESS_BAR_THICKNESS_COUNT,
@@ -3222,8 +3228,8 @@ constexpr OptionSheet kStatusBarOptions[] = {
      static_cast<uint8_t>(std::size(kStatusProgressIds)), false, kStatusProgressValues},
     {StrId::STR_TITLE, &CrossPointSettings::statusBarTitle, kStatusTitleIds,
      static_cast<uint8_t>(std::size(kStatusTitleIds)), false},
-    {StrId::STR_CLOCK, &CrossPointSettings::statusBarClock, kClockIds, static_cast<uint8_t>(std::size(kClockIds)), false,
-     kClockValues},
+    {StrId::STR_CLOCK, &CrossPointSettings::statusBarClock, kClockIds, static_cast<uint8_t>(std::size(kClockIds)),
+     false, kClockValues},
 };
 static_assert(std::size(kStatusBarOptions) < ID_AUTO_OPTION - ID_STATUS_BAR_OPTION, "status bar option ids run over");
 
@@ -3451,8 +3457,7 @@ void EpubReaderActivity::commitSliderDraft() {
   sliderDirty = false;
   const Overlay current = overlay;
   if (current == Overlay::FontSize) {
-    const auto sizes =
-        readerSizeSteps(readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName));
+    const auto sizes = readerSizeSteps(readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName));
     if (!sizes.empty()) {
       const int last = static_cast<int>(sizes.size()) - 1;
       const int idx = std::clamp((sliderDraft * last + 500) / 1000, 0, last);
@@ -3511,13 +3516,9 @@ void EpubReaderActivity::settleOverlayRefresh() {
   renderer.cleanupGrayscaleWithFrameBuffer();  // waits, then reseeds the baseline
 }
 
-void EpubReaderActivity::scanDictionaries() {
-  DictionaryRegistry::discover(dictionaries);
-}
+void EpubReaderActivity::scanDictionaries() { DictionaryRegistry::discover(dictionaries); }
 
-void EpubReaderActivity::releaseDictionaries() {
-  std::vector<DictionaryEntry>().swap(dictionaries);
-}
+void EpubReaderActivity::releaseDictionaries() { std::vector<DictionaryEntry>().swap(dictionaries); }
 
 void EpubReaderActivity::openOverlay(Overlay target) {
   mappedInput.resetHomeButtonInput();
@@ -3546,7 +3547,8 @@ void EpubReaderActivity::openOverlay(Overlay target) {
   }
   // Pickers open on the page that holds the current choice.
   if ((target == Overlay::Font || target == Overlay::Alignment || target == Overlay::Publisher ||
-       target == Overlay::ImageDisplay || target == Overlay::Dictionary || target == Overlay::PageTurnOption || target == Overlay::StatusBarOption) &&
+       target == Overlay::ImageDisplay || target == Overlay::Dictionary || target == Overlay::PageTurnOption ||
+       target == Overlay::StatusBarOption) &&
       previous != target) {
     pickerPage = -1;
   }
@@ -3613,8 +3615,8 @@ void EpubReaderActivity::openOverlay(Overlay target) {
   }
 }
 
-// Xteink-class panels, and any page shown with grays, re-render to restore
-// them; otherwise the B/W snapshot is restored.
+// Xteink-class panels, and any page whose grays are not in the snapshot, re-render
+// to restore them; otherwise the snapshot is restored.
 void EpubReaderActivity::closeOverlayToPage() {
   StripTapTarget::clear();  // the page has no icon strip
   mappedInput.resetHomeButtonInput();
@@ -3624,18 +3626,23 @@ void EpubReaderActivity::closeOverlayToPage() {
     RenderLock lock;  // the render task reads the list while a sheet is up
     releaseDictionaries();
   }
-  toolbarUi.reset();       // ~1 KB of interaction table + props, only needed while open
+  toolbarUi.reset();  // ~1 KB of interaction table + props, only needed while open
   if (BoardConfig::isEegoA4()) pagesUntilFullRefresh = 1;
-  // The snapshot is black and white only, so a page shown with grays (images,
-  // anti-aliased text) is re-rendered to get them back.
-  if (!xteinkClassPanel() && overlayPageStored && !pageShownWithGrays) {
+  // A page whose grays are not in the snapshot (images drawn over the B/W page) is
+  // re-rendered to get them back.
+  const bool grays = renderer.storedGrays();
+  if (!xteinkClassPanel() && overlayPageStored && !pageBufferStale && (!pageShownWithGrays || grays)) {
     RenderLock lock;  // the render task shares the framebuffer
     settleOverlayRefresh();
+    inputfeedback::settle();
+    inputfeedback::restorePage(renderer);
     // No baseline resync: the glass shows the chrome, and erasing it needs
     // the differential to keep diffing against the last pushed frame.
     renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
     overlayPageStored = false;
+    const bool grayFrame = grays && renderer.beginGrayFrame();
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+    if (grayFrame) renderer.endGrayFrame();
     return;
   }
   discardOverlayPage();
@@ -3823,7 +3830,7 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
 
   switch (current) {
     case Overlay::Toolbar:
-      sheet.bottomReserve = menuStatusBarHeight();
+      sheet.bottomReserve = menuStatusBarHeight();  // at the top of this one
       tile(ID_NAVIGATION, StrId::STR_NAVIGATION, &icon_k_list);
       tile(ID_TYPOGRAPHY, StrId::STR_FONT, &icon_k_type);
       tile(ID_SPACING, StrId::STR_SPACING_AND_LAYOUT, &icon_k_device);
@@ -3884,8 +3891,7 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
           case ID_SIZE:
             // The same label as the size sheet (real points on Kaft).
             setRow(it, Kind::Row, ID_SIZE, StrId::STR_READER_MENU_FONT_SIZE,
-                   std::to_string(readerSizeLabel(SETTINGS.fontPointSize)) +
-                       (readerSizesInRealPoints() ? "pt" : ""));
+                   std::to_string(readerSizeLabel(SETTINGS.fontPointSize)) + (readerSizesInRealPoints() ? "pt" : ""));
             break;
 #if CROSSPOINT_VECTOR_FONTS
           case ID_WEIGHT:
@@ -3972,16 +3978,14 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
           case ID_STATUS_BAR:
             setRow(it, Kind::Row, ID_STATUS_BAR, StrId::STR_STATUS_BAR, I18N.get(StrId::STR_CUSTOMIZE));
             break;
-          case ID_PAGE_TURNING:
-            {
-              int turning[5];
-              setRow(it, Kind::Row, ID_PAGE_TURNING, StrId::STR_PAGE_TURNING, optionCount(pageTurningRows(turning)));
-            }
-            break;
+          case ID_PAGE_TURNING: {
+            int turning[5];
+            setRow(it, Kind::Row, ID_PAGE_TURNING, StrId::STR_PAGE_TURNING, optionCount(pageTurningRows(turning)));
+          } break;
           default:
             setRow(it, Kind::Row, ID_DICTIONARY, StrId::STR_DICTIONARY,
                    SETTINGS.dictionaryName[0] == '\0' ? std::string(I18N.get(StrId::STR_NONE_OPT))
-                                                       : std::string(SETTINGS.dictionaryName));
+                                                      : std::string(SETTINGS.dictionaryName));
             break;
         }
       });
@@ -4002,10 +4006,9 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
       const int n = pageTurningRows(rows);
       pagedRows(n, pageTurningPage, 0, [&](ReaderToolbarUi::Item& it, const int i) {
         if (rows[i] == ID_AUTO_TURN) {
-          const int autoRate =
-              (autoTurnOption == 0 || autoTurnOption >= static_cast<int>(std::size(PAGE_TURN_RATES)))
-                  ? 0
-                  : PAGE_TURN_RATES[autoTurnOption];
+          const int autoRate = (autoTurnOption == 0 || autoTurnOption >= static_cast<int>(std::size(PAGE_TURN_RATES)))
+                                   ? 0
+                                   : PAGE_TURN_RATES[autoTurnOption];
           setRow(it, Kind::Row, ID_AUTO_TURN, StrId::STR_AUTO_PAGE_TURN,
                  autoRate == 0 ? std::string(I18N.get(StrId::STR_STATE_OFF)) : std::to_string(autoRate));
           return;
@@ -4048,7 +4051,8 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
               for (char& c : marks) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
               summary += ", " + marks;
             }
-            std::string thickness = I18N.get(kThicknessIds[SETTINGS.statusBarProgressBarThickness % std::size(kThicknessIds)]);
+            std::string thickness =
+                I18N.get(kThicknessIds[SETTINGS.statusBarProgressBarThickness % std::size(kThicknessIds)]);
             for (char& c : thickness) c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
             summary += ", " + thickness;
           }
@@ -4149,11 +4153,14 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
         }
         break;
       }
-      pagedRows(opt.count, pickerPage, cur, [&](ReaderToolbarUi::Item& it, const int i) {
-        setRow(it, Kind::Radio, ID_VALUE_OPTION + i, opt.labels[i], {}, i == cur,
-               // Book page numbers are an estimate.
-               statusBarOption == 0 && i == 2 ? I18N.get(StrId::STR_PAGE_NUMBERS_ESTIMATED) : nullptr);
-      }, statusBarOption != 0);
+      pagedRows(
+          opt.count, pickerPage, cur,
+          [&](ReaderToolbarUi::Item& it, const int i) {
+            setRow(it, Kind::Radio, ID_VALUE_OPTION + i, opt.labels[i], {}, i == cur,
+                   // Book page numbers are an estimate.
+                   statusBarOption == 0 && i == 2 ? I18N.get(StrId::STR_PAGE_NUMBERS_ESTIMATED) : nullptr);
+          },
+          statusBarOption != 0);
       break;
     }
 
@@ -4170,18 +4177,24 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
         }
         break;
       }
-      pagedRows(count, pickerPage, cur, [&](ReaderToolbarUi::Item& it, const int i) {
-        setRow(it, Kind::Radio, ID_VALUE_OPTION + i, opt.labels[i], {}, i == cur);
-      }, true);
+      pagedRows(
+          count, pickerPage, cur,
+          [&](ReaderToolbarUi::Item& it, const int i) {
+            setRow(it, Kind::Radio, ID_VALUE_OPTION + i, opt.labels[i], {}, i == cur);
+          },
+          true);
       break;
     }
 
     case Overlay::ImageDisplay: {
       back(StrId::STR_IMAGE_DISPLAY);
       const int cur = SETTINGS.imageRendering % CrossPointSettings::IMAGE_RENDERING_COUNT;
-      pagedRows(static_cast<int>(std::size(kImageIds)), pickerPage, cur, [&](ReaderToolbarUi::Item& it, const int i) {
-        setRow(it, Kind::Radio, ID_VALUE_OPTION + i, kImageIds[i], {}, i == cur);
-      }, true);
+      pagedRows(
+          static_cast<int>(std::size(kImageIds)), pickerPage, cur,
+          [&](ReaderToolbarUi::Item& it, const int i) {
+            setRow(it, Kind::Radio, ID_VALUE_OPTION + i, kImageIds[i], {}, i == cur);
+          },
+          true);
       break;
     }
 
@@ -4225,27 +4238,29 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
       back(StrId::STR_READER_FONT_FAMILY);
       const int currentFont = currentFontIndex();
       const auto& families = sdFontSystem.registry().getFamilies();
-      pagedRows(fontCount(), pickerPage, currentFont, [&](ReaderToolbarUi::Item& r, const int i) {
-        r.kind = Kind::Radio;
-        r.id = ID_FONT_OPTION + i;
-        r.on = i == currentFont;
-        if (i == 0) {
-          r.label = I18N.get(CrossPointSettings::BUILTIN_FONT_NAME);
-          r.value = I18N.get(StrId::STR_VARIABLE_FONT);
-        } else {
-          const auto& family = families[i - 1];
-          r.label = family.name;
-          if (family.variable) r.value = I18N.get(StrId::STR_VARIABLE_FONT);
-        }
-      }, true);
+      pagedRows(
+          fontCount(), pickerPage, currentFont,
+          [&](ReaderToolbarUi::Item& r, const int i) {
+            r.kind = Kind::Radio;
+            r.id = ID_FONT_OPTION + i;
+            r.on = i == currentFont;
+            if (i == 0) {
+              r.label = I18N.get(CrossPointSettings::BUILTIN_FONT_NAME);
+              r.value = I18N.get(StrId::STR_VARIABLE_FONT);
+            } else {
+              const auto& family = families[i - 1];
+              r.label = family.name;
+              if (family.variable) r.value = I18N.get(StrId::STR_VARIABLE_FONT);
+            }
+          },
+          true);
       break;
     }
 
     case Overlay::FontSize: {
       back(StrId::STR_READER_MENU_FONT_SIZE);
       // Kaft labels real points; the stored size keeps its 150 DPI unit.
-      const auto sizes =
-          readerSizeSteps(readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName));
+      const auto sizes = readerSizeSteps(readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName));
       if (sizes.empty()) break;
       const int last = static_cast<int>(sizes.size()) - 1;
       const int idx = readerSizeStepIndex(sizes, SETTINGS.fontPointSize);
@@ -4273,10 +4288,12 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
     case Overlay::Publisher: {
       back(StrId::STR_PUBLISHER_FONTS);
       const int cur = SETTINGS.publisherFonts % static_cast<int>(std::size(kPublisherIds));
-      pagedRows(static_cast<int>(std::size(kPublisherIds)), pickerPage, cur,
-                [&](ReaderToolbarUi::Item& it, const int i) {
-                  setRow(it, Kind::Radio, ID_VALUE_OPTION + i, kPublisherIds[i], {}, i == cur);
-                }, true);
+      pagedRows(
+          static_cast<int>(std::size(kPublisherIds)), pickerPage, cur,
+          [&](ReaderToolbarUi::Item& it, const int i) {
+            setRow(it, Kind::Radio, ID_VALUE_OPTION + i, kPublisherIds[i], {}, i == cur);
+          },
+          true);
       break;
     }
 #else
@@ -4353,9 +4370,12 @@ void EpubReaderActivity::buildMenuSheet(ReaderToolbarUi::Sheet& sheet, const int
     case Overlay::Alignment: {
       back(StrId::STR_TEXT_ALIGNMENT);
       const int cur = SETTINGS.paragraphAlignment % CrossPointSettings::PARAGRAPH_ALIGNMENT_COUNT;
-      pagedRows(static_cast<int>(std::size(kAlignIds)), pickerPage, cur, [&](ReaderToolbarUi::Item& it, const int i) {
-        setRow(it, Kind::Radio, ID_VALUE_OPTION + i, kAlignIds[i], {}, i == cur);
-      }, true);
+      pagedRows(
+          static_cast<int>(std::size(kAlignIds)), pickerPage, cur,
+          [&](ReaderToolbarUi::Item& it, const int i) {
+            setRow(it, Kind::Radio, ID_VALUE_OPTION + i, kAlignIds[i], {}, i == cur);
+          },
+          true);
       break;
     }
 
@@ -4397,9 +4417,7 @@ int& EpubReaderActivity::pageOf(const Overlay o) {
 }
 
 // Fonts the picker lists: the built-in font, then every SD family.
-int EpubReaderActivity::fontCount() const {
-  return 1 + static_cast<int>(sdFontSystem.registry().getFamilies().size());
-}
+int EpubReaderActivity::fontCount() const { return 1 + static_cast<int>(sdFontSystem.registry().getFamilies().size()); }
 
 // Picker index of the font in use: 0 = built-in, n = SD family n - 1.
 int EpubReaderActivity::currentFontIndex() const {
@@ -4448,7 +4466,10 @@ void EpubReaderActivity::renderOverlay() {
   // A sheet that got shorter (Spacing page flip) must not leave the cursor past its last item.
   if (sheet.cursor >= sheet.count) sheet.cursor = sheet.count - 1;
   toolbarUi->render();
-  if (sheet.bottomReserve > 0) drawStatusBar(nullptr);
+  // The menu has it at the top, a full-screen panel at the bottom.
+  if (sheet.bottomReserve > 0) {
+    drawStatusBar(nullptr, sheet.fullScreen ? 0 : ReaderToolbarUi::topInset(renderer) + sheet.bottomReserve);
+  }
 }
 
 // Paints the sheet over the clean page: the page is restored first, so the dim
@@ -4467,6 +4488,8 @@ void EpubReaderActivity::repaintOverlay() {
         return;
       }
     }
+    inputfeedback::settle();
+    inputfeedback::restorePage(renderer);  // the tapped control
     renderOverlay();
     pushOverlayRefresh();
   }
@@ -5147,9 +5170,8 @@ void EpubReaderActivity::reopenLookup(const std::string& text) {
   if (!page) return;
   int top, right, bottom, left;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, std::move(page),
-                                                                left + SETTINGS.screenMargin,
-                                                                top + SETTINGS.screenMargin, text);
+  auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(
+      renderer, mappedInput, std::move(page), left + SETTINGS.screenMargin, top + SETTINGS.screenMargin, text);
   if (!lookup) {
     LOG_ERR("CLIP", "OOM: dictionary lookup activity");
     return;

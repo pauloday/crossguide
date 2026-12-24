@@ -8,9 +8,10 @@
 #include <cmath>
 
 #include "KaftTheme.h"
+#include "UiFontIds.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/icons/kaftIcons.h"
-#include "UiFontIds.h"
 #if FREEINK_DEVICE_METALIO_EINK4_PLUS || FREEINK_DEVICE_X4PRO
 #include "components/icons/buttonDeviceArt.h"
 #endif
@@ -20,17 +21,17 @@
 namespace {
 constexpr int FONT = UI_10_FONT_ID;
 constexpr auto BOLD = EpdFontFamily::BOLD;
-constexpr int VALUE_LEVEL = KaftShade::SECONDARY;     // text/secondary
+constexpr int VALUE_LEVEL = KaftShade::SECONDARY;  // text/secondary
 constexpr int DIVIDER_LEVEL = KaftShade::DIVIDER;  // border/subtle
 int D(const GfxRenderer& r, const int px) { return designToLogical(r, px); }
 
-constexpr int ROW = 56;       // single-line row, without its divider
-constexpr int PAD = 16;       // around the row's content
+constexpr int ROW = 56;  // single-line row, without its divider
+constexpr int PAD = 16;  // around the row's content
 constexpr int ICON = 24;
-constexpr int SHORT_VALUE = 56;  // a value up to this wide is never cut
+constexpr int SHORT_VALUE = 56;   // a value up to this wide is never cut
 constexpr int CHILD_INDENT = 20;  // a row that belongs to one above
-constexpr int ICON_GAP = 12;  // icon to text, title to value
-constexpr int TITLE_BOX = 24;  // title line of a row with a description
+constexpr int ICON_GAP = 12;      // icon to text, title to value
+constexpr int TITLE_BOX = 24;     // title line of a row with a description
 constexpr int DESC_LINE = 20;
 constexpr int DESC_MIN_ROW = 80;
 constexpr int HEADING_BAND = 32;  // section label above a row, then its divider
@@ -38,9 +39,9 @@ constexpr int TOGGLE_W = 40;      // Figma "Toggle", as in the reader menu
 constexpr int COVER_W = 32;       // book cover in place of the icon (Figma "List Item", Cover)
 constexpr int COVER_H = 48;
 constexpr int COVER_RADIUS = 4;
-constexpr int COVER_ICON = 18;    // placeholder icon
-constexpr int COVER_LEVEL = KaftShade::PLACEHOLDER;  // surface/placeholder
-constexpr int ICON_LEVEL = KaftShade::SECONDARY;        // icon/secondary: row and cover placeholder icons
+constexpr int COVER_ICON = 18;                        // placeholder icon
+constexpr int COVER_LEVEL = KaftShade::PLACEHOLDER;   // surface/placeholder
+constexpr int ICON_LEVEL = KaftShade::SECONDARY;      // icon/secondary: row and cover placeholder icons
 constexpr int HIGHLIGHT_ICON_LEVEL = KaftShade::INK;  // icon/primary: row icons on the highlight
 
 const MaskArt* iconArt(const UIIcon icon) {
@@ -152,12 +153,11 @@ bool ownColors(const UIIcon icon) {
   return icon == UIIcon::WifiSignal100 || icon == UIIcon::WifiSignal66 || icon == UIIcon::WifiSignal33 ||
          icon == UIIcon::Lock || icon == UIIcon::Next || icon == UIIcon::Badge1 || icon == UIIcon::Badge2 ||
          icon == UIIcon::Badge3 || icon == UIIcon::Badge4 || icon == UIIcon::RadioChecked ||
-         icon == UIIcon::RadioUnchecked || icon == UIIcon::BookInSeries ||
-         icon == UIIcon::Here;
+         icon == UIIcon::RadioUnchecked || icon == UIIcon::BookInSeries || icon == UIIcon::Here;
 }
 
-void drawRowIcon(const GfxRenderer& r, const UIIcon icon, const MaskArt& art, const int x, const int y,
-                 const int size, const bool highlighted) {
+void drawRowIcon(const GfxRenderer& r, const UIIcon icon, const MaskArt& art, const int x, const int y, const int size,
+                 const bool highlighted) {
   if (icon == UIIcon::NextTertiary) {
     drawMaskIcon(r, art.ink, KAFT_ICON_SRC, KAFT_ICON_SRC, true, x, y, size, size, true, KaftShade::TERTIARY);
     return;
@@ -309,8 +309,7 @@ int KaftTheme::rowListMinHeight(const GfxRenderer& r) const { return D(r, ROW) +
 void KaftTheme::drawRowPager(const GfxRenderer& r, const Rect& rect, const char* text, const bool prevEnabled,
                              const bool nextEnabled) const {
   kaftGrayFill(r, rect.x, rect.y, rect.width, D(r, 1), DIVIDER_LEVEL);
-  kaftReaderPager(r, Rect(rect.x, rect.y + D(r, 1), rect.width, rect.height - D(r, 1)), text, prevEnabled,
-                  nextEnabled);
+  kaftReaderPager(r, Rect(rect.x, rect.y + D(r, 1), rect.width, rect.height - D(r, 1)), text, prevEnabled, nextEnabled);
 }
 
 // Band plus divider, summed the way drawRowListRow draws them.
@@ -323,8 +322,8 @@ int KaftTheme::rowListHeight(const GfxRenderer& r, const ListRowSpec& spec, cons
   // A cover row keeps the two-line height when the author is missing.
   if (!spec.description && !cover) return heading + rowListMinHeight(r) - noDivider;
   const int trailing = spec.trailingIcon != UIIcon::None ? D(r, ICON + ICON_GAP) : 0;  // as drawRowListRow wraps
-  const int textW =
-      width - textInset(r, spec.icon != UIIcon::None, cover, spec.squareCover) - D(r, PAD) - toggleColumn(r, spec.toggle) - trailing;
+  const int textW = width - textInset(r, spec.icon != UIIcon::None, cover, spec.squareCover) - D(r, PAD) -
+                    toggleColumn(r, spec.toggle) - trailing;
   const int lines = spec.description ? descriptionLines(r, spec.description, textW, spec.descriptionLines) : 1;
   // A cover row hugs its text (Figma: 76 + divider); the cover fits inside.
   const int body = D(r, 2 * PAD + TITLE_BOX + DESC_LINE * lines);
@@ -370,7 +369,7 @@ int kaftSyncBlock(const GfxRenderer& r, const Rect& area, const UIIcon icon, con
 
 void KaftTheme::drawMenuTile(const GfxRenderer& r, const Rect& tile, const UIIcon icon, const char* const label,
                              const bool highlight) const {
-  kaftReaderTile(r, tile, iconArt(icon), label);
+  kaftMenuCell(r, tile, iconArt(icon), label);
   if (highlight) kaftReaderFocus(r, tile);
 }
 
@@ -402,7 +401,8 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
   const bool cover = spec.cover != ListRowSpec::Cover::None;
   if (cover) {
     const int h = D(r, COVER_H);
-    kaftBookCover(r, Rect(row.x + pad, row.y + (body - h) / 2, spec.squareCover ? h : D(r, COVER_W), h), spec.cover, spec.coverPath);
+    kaftBookCover(r, Rect(row.x + pad, row.y + (body - h) / 2, spec.squareCover ? h : D(r, COVER_W), h), spec.cover,
+                  spec.coverPath);
   }
 
   // Icon. A row with a description aligns it to the title line.
@@ -446,9 +446,8 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     // stays whole and the title is cut instead.
     const int room = textRight - textX - r.getTextWidth(FONT, spec.title, BOLD) - D(r, ICON_GAP);
     const int whole = r.getTextWidth(font, spec.value, style);
-    const std::string shown = whole <= D(r, SHORT_VALUE)
-                                  ? std::string(spec.value)
-                                  : r.truncatedText(font, spec.value, std::max(room, 0), style);
+    const std::string shown = whole <= D(r, SHORT_VALUE) ? std::string(spec.value)
+                                                         : r.truncatedText(font, spec.value, std::max(room, 0), style);
     const int w = r.getTextWidth(font, shown.c_str(), style);
     const int x = textRight - w;
     // On the title line: the whole row, or the first line of a row with a description.
@@ -473,7 +472,9 @@ void KaftTheme::drawRowListRow(const GfxRenderer& r, const Rect& full, const Lis
     drawFit(r, textX, titleY, spec.title, textRight - textX, spec.child ? EpdFontFamily::REGULAR : BOLD);
 #if CROSSPOINT_GRAY_UI
     // A muted row's title takes the value's gray.
-    if (spec.muted) r.tintGray(textX, titleY, std::min(textRight - textX, r.getTextWidth(FONT, spec.title, BOLD)), lineH, VALUE_LEVEL);
+    if (spec.muted)
+      r.tintGray(textX, titleY, std::min(textRight - textX, r.getTextWidth(FONT, spec.title, BOLD)), lineH,
+                 VALUE_LEVEL);
 #endif
   }
 
@@ -486,6 +487,7 @@ void KaftTheme::drawWideButton(const GfxRenderer& r, const Rect& rect, const cha
   const int w = r.getTextWidth(UI_SMALL_FONT_ID, label, BOLD);
   const int h = r.getLineHeight(UI_SMALL_FONT_ID);
   r.drawText(UI_SMALL_FONT_ID, rect.x + (rect.width - w) / 2, rect.y + (rect.height - h) / 2, label, !pressed, BOLD);
+  inputfeedback::target(r, rect);
 }
 
 // Figma message screen button (e.g. "Retry"): fill/strong plate (black), 8 px corners, label/status
@@ -514,7 +516,11 @@ struct DeviceArt {
 #if FREEINK_DEVICE_X4PRO
 // 293:9695 in 338:59534: 1 power (top right), 2 left key, 3 right key, 4 home (left of the button).
 constexpr DeviceArt kDeviceArt = {&kButtonDeviceX4ProMask,
-                                  131.5f, 204.8f, 41.7f, 7.9f, 8.6f,
+                                  131.5f,
+                                  204.8f,
+                                  41.7f,
+                                  7.9f,
+                                  8.6f,
                                   {{&icon_k_deviceBadge1, true, 0.117f},
                                    {&icon_k_deviceBadge3, true, 0.297f},
                                    {&icon_k_deviceBadge2, false, 0.297f},
@@ -522,7 +528,11 @@ constexpr DeviceArt kDeviceArt = {&kButtonDeviceX4ProMask,
 #else
 // 293:9696: 1 shortcut, 2 volume, 3 power (right side), 4 home (left of the button).
 constexpr DeviceArt kDeviceArt = {&kButtonDeviceMask,
-                                  123.4f, 205.6f, 41.7f, 9.5f, 7.1f,
+                                  123.4f,
+                                  205.6f,
+                                  41.7f,
+                                  9.5f,
+                                  7.1f,
                                   {{&icon_k_deviceBadge1, true, 0.235f},
                                    {&icon_k_deviceBadge2, true, 0.459f},
                                    {&icon_k_deviceBadge3, true, 0.658f},

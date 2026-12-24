@@ -28,7 +28,6 @@ void ConfirmationActivity::onEnter() {
   // subject (a book title) as the wrapping headline beneath it. No
   // pre-truncation — the dialog wraps both to its own width.
   // A confirmation is a clean page, never an overlay on the host's sheet.
-  confirmPopup.setVeil(false);
   const char* options[] = {
       cancelLabel.empty() ? I18N.get(StrId::STR_CANCEL) : cancelLabel.c_str(),
       confirmLabel.empty() ? I18N.get(StrId::STR_CONFIRM) : confirmLabel.c_str(),

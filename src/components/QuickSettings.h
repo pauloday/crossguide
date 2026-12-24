@@ -1,15 +1,18 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 
 #include "activities/Activity.h"
+#include "components/FeedbackState.h"
 #include "components/themes/BaseTheme.h"
 
 class GfxRenderer;
 class MappedInputManager;
 
-// The light sliders and the quick tiles (Wi-Fi, invert, Bluetooth) under the icon strip. Part of every menu over a
-// book, map or wiki article, and what a swipe down from the top edge shows over the other screens.
+// The light sliders and the quick tiles (Wi-Fi, invert, Bluetooth) under the icon strip: part of the main settings, and
+// what a swipe down from the top edge shows over the other screens. Every menu over a book, map or wiki article has the
+// sliders alone, above the icon strip at the bottom of the screen.
 class QuickSettings {
  public:
   enum class Result : uint8_t {
@@ -21,10 +24,13 @@ class QuickSettings {
   };
 
   explicit QuickSettings(GfxRenderer& renderer) : renderer_(renderer) {}
-  ~QuickSettings() { save(); }
+  ~QuickSettings();
 
-  // Logical y where it ends. It starts under the icon strip.
+  // Logical y where it ends when it starts under the icon strip.
   static int bottom(const GfxRenderer& renderer);
+  // In a menu there are only the sliders: their height, and where the next draw() puts them (render task).
+  static int menuHeight(const GfxRenderer& renderer);
+  void setMenuTop(const int top) { menuTop_ = top; }
   // Render task.
   void draw() const;
   // Loop task, once per frame while it is on screen.
@@ -43,13 +49,17 @@ class QuickSettings {
  private:
   enum Slider { BRIGHTNESS, WARMTH, SLIDERS };
 
-  static BaseTheme::ControlCenterSpec spec();
+  // `menuTop`: -1 = under the icon strip, with the tiles.
+  static BaseTheme::ControlCenterSpec parts(int menuTop);
+  BaseTheme::ControlCenterSpec spec() const { return parts(menuTop_); }
   void set(int slider, int percent);
   Result tapped(int x, int y);
   Result runTile(int tile);
 
   GfxRenderer& renderer_;
-  int dragging_ = -1;  // a Slider
+  std::atomic<int> menuTop_{-1};
+  int dragging_ = -1;                 // a Slider
+  inputfeedback::Token joining_ = 0;  // the press of the Wi-Fi tile while the network is being joined
   bool brightnessChanged_ = false;
   bool warmthChanged_ = false;  // auto warmth moves it too, which is not saved
   bool lightChanged_ = false;   // the light may be off while the saved choice is on

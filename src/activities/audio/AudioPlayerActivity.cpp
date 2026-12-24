@@ -19,6 +19,7 @@
 #include "MappedInputManager.h"
 #include "UiFontIds.h"
 #include "audio/ListenRules.h"
+#include "components/InputFeedback.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
 #include "components/themes/kaft/KaftReaderMenu.h"
@@ -341,6 +342,7 @@ void AudioPlayerActivity::drawTransport(const audio::NowPlaying& np, const int y
   for (int i = 0; i < count; ++i) {
     const Rect hit{left + i * cell, y, cell, height};
     hits_.button[slots[i].button] = hit;
+    inputfeedback::target(renderer, hit);
     const bool main = slots[i].button == PLAY;
     if (main) {
       const int size = d(PLAY_SIZE);
@@ -361,7 +363,6 @@ void AudioPlayerActivity::drawTransport(const audio::NowPlaying& np, const int y
 }
 
 void AudioPlayerActivity::drawChoices(const audio::NowPlaying& np, const Rect& band) {
-  const auto d = [this](const int px) { return designToLogical(renderer, px); };
   struct Item {
     Choice what;
     const MaskArt* art;
@@ -390,19 +391,18 @@ void AudioPlayerActivity::drawChoices(const audio::NowPlaying& np, const Rect& b
   if (np.source != audio::Source::Podcast) items[count++] = {Choice::List, &icon_k_list, "", false};
   items[count++] = {Choice::Output, &icon_k_headphones, "", false};
 
-  kaftGrayFill(renderer, band.x, band.y, band.width, d(1), KaftShade::DIVIDER);
-  const int pad = d(16);
-  const int gap = std::max(1, d(2));
-  const int width = band.width - 2 * pad;
-  const int cell = (width - gap * (count - 1)) / count;
+  // A row of cells from edge to edge, as the bar of the audio home.
+  const int line = std::max(1, designToLogical(renderer, 1));
+  kaftGrayFill(renderer, band.x, band.y, band.width, line, KaftShade::INTERACTION_BORDER);
   for (Rect& r : hits_.choice) r = Rect{0, 0, 0, 0};
   for (int i = 0; i < count; ++i) {
-    const Rect rc{band.x + pad + i * (cell + gap), band.y + pad, i + 1 == count ? width - i * (cell + gap) : cell,
-                  d(40)};
-    kaftReaderSegment(renderer, rc, items[i].label, items[i].on, i == 0, i + 1 == count, items[i].art);
-    // Taps reach the band's edges.
-    hits_.choice[i] = Rect{rc.x, band.y, rc.width + gap, band.height};
+    const int x = band.width * i / count;
+    const Rect rc{band.x + x, band.y + line, band.width * (i + 1) / count - x, band.height - line};
+    kaftCell(renderer, rc, items[i].on);
+    kaftReaderSegmentLabel(renderer, rc, items[i].label, items[i].on, items[i].art);
+    hits_.choice[i] = rc;
     hits_.what[i] = items[i].what;
+    inputfeedback::target(renderer, hits_.choice[i]);
   }
 }
 
@@ -498,6 +498,8 @@ void AudioPlayerActivity::render(RenderLock&&) {
   snprintf(volume, sizeof(volume), tr(STR_AUDIO_VOLUME_PERCENT_FORMAT), np.volume);
   kaftReaderSliderRects(renderer, slider, hits_.minus, hits_.track, hits_.plus);
   kaftReaderSlider(renderer, slider, "", volume, np.volume * 10, false);
+  inputfeedback::target(renderer, hits_.minus);
+  inputfeedback::target(renderer, hits_.plus);
   drawChoices(np, band);
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_AUDIO_PLAY_PAUSE), "", "");

@@ -389,6 +389,7 @@ class BaseTheme {
     CC_TILES
   };
   struct ControlCenterSpec {
+    int top = -1;             // where it starts, -1 = under the icon strip
     bool brightness = false;  // brightness row
     bool warmth = false;      // warmth row, below brightness
     bool lamp = false;        // lamp button after the brightness row
@@ -431,10 +432,7 @@ class BaseTheme {
   };
   virtual bool hasOptionPicker() const { return false; }
   virtual void layoutOptionPicker(const GfxRenderer&, const OptionPickerSpec&, OptionPickerLayout&) const {}
-  // `veil` darkens everything above the sheet (first gray frame only: it is
-  // not repeatable).
-  virtual void drawOptionPicker(const GfxRenderer&, const OptionPickerSpec&, const OptionPickerLayout&,
-                                bool /*veil*/) const {}
+  virtual void drawOptionPicker(const GfxRenderer&, const OptionPickerSpec&, const OptionPickerLayout&) const {}
   // The voice and landscape keys. They sit in their own row above the keys, or in
   // `toolArea` when the caller gives one (landscape, where a row more does not fit).
   enum class KeyboardToolIcon : uint8_t { Microphone, Landscape, Portrait };
@@ -513,8 +511,7 @@ class BaseTheme {
     bool search = false;
     bool online = false;  // online catalogs (OPDS)
     bool back = false;
-    bool topDivider = false;  // footer: a divider along its top edge
-    bool tall = false;        // header: a 40 px control (Book details) instead of the 32 px one
+    bool tall = false;  // header: a higher control (Book details)
   };
   struct SegmentedHeaderLayout {
     Rect refresh;
@@ -548,7 +545,6 @@ class BaseTheme {
   // hit-tests the rects these hooks fill in.
   struct LibraryHeaderLayout {
     Rect place[navstrip::COUNT];  // by navstrip::Place; empty for a part this build leaves out
-    Rect battery;                 // opens Tools too
     // The place a tap at a point goes to; false when there is none.
     bool placeAt(const int x, const int y, navstrip::Place& hit) const {
       for (int i = 0; i < navstrip::COUNT; ++i) {
@@ -557,9 +553,7 @@ class BaseTheme {
         hit = static_cast<navstrip::Place>(i);
         return true;
       }
-      if (x < battery.x || x >= battery.x + battery.width || y < battery.y || y >= battery.y + battery.height) return false;
-      hit = navstrip::Place::Settings;
-      return true;
+      return false;
     }
   };
   virtual bool hasLibraryHeader() const { return false; }

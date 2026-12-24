@@ -12,17 +12,14 @@
 // Written while drawing and read by the loop task: at worst one tap goes wrong on a row that is being redrawn.
 namespace StripTapTarget {
 inline Rect place[navstrip::COUNT];
-inline Rect battery;       // opens Tools
 inline uint32_t page = 0;  // GfxRenderer::inkResetCount() when the strip was drawn
 
 inline void clear() {
-  battery = Rect();
   for (Rect& rect : place) rect = Rect();
 }
 
-inline void set(const Rect (&places)[navstrip::COUNT], const Rect& newBattery, const uint32_t newPage) {
+inline void set(const Rect (&places)[navstrip::COUNT], const uint32_t newPage) {
   std::copy(std::begin(places), std::end(places), std::begin(place));
-  battery = newBattery;
   page = newPage;
 }
 
@@ -32,15 +29,9 @@ inline void dropStale(const uint32_t currentPage) {
 }
 
 inline bool hit(const int x, const int y, navstrip::Place& tapped) {
-  const auto inside = [x, y](const Rect& r) {
-    return r.width > 0 && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height;
-  };
-  if (inside(battery)) {
-    tapped = navstrip::Place::Settings;
-    return true;
-  }
   for (int i = 0; i < navstrip::COUNT; ++i) {
-    if (!inside(place[i])) continue;
+    const Rect& r = place[i];
+    if (r.width <= 0 || x < r.x || x >= r.x + r.width || y < r.y || y >= r.y + r.height) continue;
     tapped = static_cast<navstrip::Place>(i);
     return true;
   }

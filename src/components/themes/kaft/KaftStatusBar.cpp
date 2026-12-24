@@ -15,6 +15,7 @@
 
 #include "CrossPointSettings.h"
 #include "KaftTheme.h"
+#include "components/InputFeedback.h"
 #include "components/MaskIcon.h"
 #include "components/StatusLine.h"
 #include "components/StripTapTarget.h"
@@ -25,28 +26,28 @@
 #include "fontIds.h"
 
 namespace {
-constexpr int PAD = 11;        // 8 Figma px, around the bar
-constexpr int ROW = 24;        // 18
-constexpr int ROW_BAR_GAP = 5; // 4, text row to progress bar
-constexpr int ICON_BOX = 24;   // 18, an icon's artboard (its glyph is smaller)
-constexpr int ITEM_GAP = 11;   // 8
-constexpr int BOLT_GAP = 3;    // 2, bolt to the percentage
-constexpr int SLASH_GAP = 3;   // 2, around the "/" of the page count
+constexpr int PAD = 11;         // 8 Figma px, around the bar
+constexpr int ROW = 24;         // 18
+constexpr int ROW_BAR_GAP = 5;  // 4, text row to progress bar
+constexpr int ICON_BOX = 24;    // 18, an icon's artboard (its glyph is smaller)
+constexpr int ITEM_GAP = 11;    // 8
+constexpr int BOLT_GAP = 3;     // 2, bolt to the percentage
+constexpr int SLASH_GAP = 3;    // 2, around the "/" of the page count
 // Under a text (kaftTitleFoot).
 constexpr int FOOT_LINE_GAP = 5;  // 4
 constexpr int FOOT_BAR_GAP = 8;   // 6
 constexpr int FOOT_BAR = 1;       // thickness, as progressBarHeightPx: 3 Figma px
-constexpr int MARK_PX = 2;     // chapter mark: 2 panel px (1 design px)
-constexpr int HEADER_PAD = 21;  // 16, from the side edges
-// The icon strip above a title row: 8 Figma px and the 40 px boxes. A header band starts at HEADER_STATUS_TOP, so its
-// strip is what is left of the 48 below that.
-constexpr int HEADER_BAR = 64;
+constexpr int MARK_PX = 2;        // chapter mark: 2 panel px (1 design px)
+constexpr int HEADER_PAD = 21;    // 16, from the side edges
+// The icon strip above a title row (kaftStripHeaderHeight). A header band starts at HEADER_STATUS_TOP, so its strip is
+// what is left of the 57 Figma px below that.
+constexpr int HEADER_BAR = 76;
 constexpr int HEADER_STRIP = HEADER_BAR - BaseTheme::HEADER_STATUS_TOP;
 constexpr int FONT = UI_10_FONT_ID;
 constexpr auto BOLD = EpdFontFamily::BOLD;
 constexpr int SLASH_LEVEL = KaftShade::TERTIARY;  // text/tertiary
-constexpr int TRACK_LEVEL = KaftShade::TRACK;  // fill/track
-constexpr int FILL_LEVEL = KaftShade::STRONG;    // fill/strong
+constexpr int TRACK_LEVEL = KaftShade::TRACK;     // fill/track
+constexpr int FILL_LEVEL = KaftShade::STRONG;     // fill/strong
 
 // Thin, Medium, Thick (progressBarHeightPx 2, 4, 6) are 4, 6, 8 Figma px.
 int barThickness(const int barPx) { return ((barPx + 2) * 4 + 1) / 3; }
@@ -102,18 +103,15 @@ InkBox inkBox(const MaskArt& art) {
   return box;
 }
 
-// Draws an icon at its design size with its glyph's left edge on `x` (or its
-// right edge on `x` when `alignRight`), centred on the text row. Returns the
-// glyph's width.
-int drawIcon(const GfxRenderer& renderer, const MaskArt& art, const int x, const int rowY,
-             const bool alignRight = false) {
+// Draws an icon at its design size with its glyph's left edge on `x`, centred on the text row. Returns the glyph's
+// width.
+int drawIcon(const GfxRenderer& renderer, const MaskArt& art, const int x, const int rowY, const bool ink = true) {
   const InkBox box = inkBox(art);
   const auto scaled = [](const int v) { return (v * ICON_BOX + STATUS_ICON_SRC / 2) / STATUS_ICON_SRC; };
   const int glyphW = scaled(box.right + 1) - scaled(box.left);
-  const int glyphLeft = alignRight ? x - glyphW : x;
-  const int iconX = glyphLeft - scaled(box.left);
+  const int iconX = x - scaled(box.left);
   const int iconY = rowY + ROW / 2 - (scaled(box.top) + scaled(box.bottom + 1)) / 2;
-  drawMaskArt(renderer, art, STATUS_ICON_SRC, iconX, iconY, ICON_BOX);
+  drawMaskArt(renderer, art, STATUS_ICON_SRC, iconX, iconY, ICON_BOX, ink);
   return glyphW;
 }
 
@@ -134,8 +132,8 @@ int textTop(const GfxRenderer& renderer, const int centerY) {
 int textWidth(const GfxRenderer& renderer, const char* text) { return renderer.getTextWidth(FONT, text, BOLD); }
 
 // Draws `text` at x and returns its width.
-int drawText(const GfxRenderer& renderer, const int x, const int top, const char* text) {
-  renderer.drawText(FONT, x, top, text, true, BOLD);
+int drawText(const GfxRenderer& renderer, const int x, const int top, const char* text, const bool ink = true) {
+  renderer.drawText(FONT, x, top, text, ink, BOLD);
   return textWidth(renderer, text);
 }
 
@@ -162,14 +160,14 @@ BatteryLabel batteryLabel() {
 
 // Draws the label from `x`, centred on `centerY`, or only measures it. Returns its width.
 int batteryLabelRow(const GfxRenderer& renderer, const BatteryLabel& label, const int x, const int centerY,
-                    const bool draw) {
+                    const bool draw, const bool ink = true) {
   int width = 0;
   if (label.icon) {
-    if (draw) drawIcon(renderer, *label.icon, x, centerY - ROW / 2);
+    if (draw) drawIcon(renderer, *label.icon, x, centerY - ROW / 2, ink);
     width = iconWidth(*label.icon);
   }
   if (width > 0) width += BOLT_GAP;
-  if (draw) drawText(renderer, x + width, textTop(renderer, centerY), label.text);
+  if (draw) drawText(renderer, x + width, textTop(renderer, centerY), label.text, ink);
   return width + textWidth(renderer, label.text);
 }
 }  // namespace
@@ -184,11 +182,10 @@ int KaftTheme::statusBarReserve(const bool textLane, const int barPx) const {
 
 int kaftFootLineHeight() { return PAD + ROW + PAD; }
 
-void kaftFootLine(const GfxRenderer& r, const char* text, const char* right) {
+void kaftFootLine(const GfxRenderer& r, const int lineTop, const char* text, const char* right) {
   int t, insetRight, b, insetLeft;
   r.getOrientedViewableTRBL(&t, &insetRight, &b, &insetLeft);
-  const int rowY = r.getScreenHeight() - PAD - ROW + std::min<int>(BoardConfig::ACTIVE.statusBarOffsetY, PAD);
-  const int top = textTop(r, rowY + ROW / 2);
+  const int top = textTop(r, lineTop + PAD + ROW / 2);
   const int x0 = insetLeft + HEADER_PAD;
   const int x1 = r.getScreenWidth() - insetRight - HEADER_PAD;
   if (!right || !*right) {
@@ -205,7 +202,7 @@ int kaftTitleFootHeight(const KaftTitleFoot& foot) {
   return PAD + ROW + (foot.sub.empty() ? 0 : FOOT_LINE_GAP + ROW) + FOOT_BAR_GAP + barThickness(FOOT_BAR) + PAD;
 }
 
-void kaftTitleFoot(const GfxRenderer& r, const KaftTitleFoot& foot) {
+void kaftTitleFoot(const GfxRenderer& r, const int footTop, const KaftTitleFoot& foot) {
   int t, insetRight, b, insetLeft;
   r.getOrientedViewableTRBL(&t, &insetRight, &b, &insetLeft);
   const int x0 = insetLeft + HEADER_PAD;
@@ -228,7 +225,7 @@ void kaftTitleFoot(const GfxRenderer& r, const KaftTitleFoot& foot) {
     }
     put(left, r.truncatedText(FONT, text.c_str(), end - left, style));
   };
-  int y = r.getScreenHeight() - kaftTitleFootHeight(foot) + PAD;
+  int y = footTop + PAD;
   line(y, x0, foot.title, foot.right, BOLD, -1);
   y += ROW;
   if (!foot.sub.empty()) {
@@ -282,9 +279,8 @@ void kaftBookmarkCorner(const GfxRenderer& renderer) {
 }
 
 void KaftTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
-                              const int pageCount, std::string title, const int paddingBottom, const int,
-                              const bool, const bool, const bool pageCountEstimated,
-                              const StatusBarExtras* extras) const {
+                              const int pageCount, std::string title, const int paddingBottom, const int, const bool,
+                              const bool, const bool pageCountEstimated, const StatusBarExtras* extras) const {
   const auto sb = SETTINGS.statusBarSpec();
   const bool clockOn = sb.showsClock() && halClock.isAvailable();
   const bool bar = sb.showsProgressBar();
@@ -456,68 +452,90 @@ int kaftStripRowTop(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOff
 
 int kaftStripHeaderHeight(const GfxRenderer& r) { return BoardConfig::ACTIVE.headerOffsetY + designToLogical(r, 57); }
 
-KaftStripRow kaftStripRow(const GfxRenderer& r, const int left, const int right, const navstrip::Place here,
-                          const bool withMessage) {
+namespace {
+int stripPlaces() {
+  int places = 0;
+  for (int i = 0; i < navstrip::COUNT; ++i) places += navstrip::available(static_cast<navstrip::Place>(i));
+  return places;
+}
+}  // namespace
+
+int kaftColumns(const GfxRenderer& r) { return r.getScreenWidth() > r.getScreenHeight() ? 12 : 1 + stripPlaces(); }
+
+int kaftColumnX(const GfxRenderer& r, const int column) { return r.getScreenWidth() * column / kaftColumns(r); }
+
+KaftStripRow kaftStripRow(const GfxRenderer& r, const navstrip::Place here, const bool withMessage, const int top) {
   using navstrip::Place;
   const auto D = [&r](const int px) { return designToLogical(r, px); };
   KaftStripRow row;
-  const int box = D(40);
+  const int height = kaftStripHeaderHeight(r);
+  const int centerY = top + kaftStripRowTop(r) + D(20);
+  const int icon = D(24);
   const int gap = D(8);
-  const int pad = D(16);
-  const int y = kaftStripRowTop(r);
-  int boxes = 0;
-  for (int i = 0; i < navstrip::COUNT; ++i) {
-    const auto place = static_cast<Place>(i);
-    if (navstrip::available(place)) ++boxes;
-  }
-
-  const int end = right - gap;
+  const int line = std::max(1, D(1));
+  // Tools shares its cell with the battery.
   const BatteryLabel battery = batteryLabel();
-  const int batteryWidth = batteryLabelRow(r, battery, 0, 0, /*draw=*/false);
-  // In portrait the icons leave less than the usual margin.
-  const int batteryX = left + std::clamp(end - boxes * box - left - batteryWidth, D(4), pad);
-  const int groupEnd = batteryX + batteryWidth + gap;
+  const int firstPlace = kaftColumns(r) - (stripPlaces() - 1);  // the others are at the right
+  const int first = kaftColumnX(r, 2);
+  const int free = kaftColumnX(r, firstPlace) - first;
 
-  int x = end - boxes * box;
-  const int placesLeft = x;
+  const bool onTools = here == Place::Settings;
+  const Rect tools(0, top, first, height);
+  row.place[static_cast<int>(Place::Settings)] = tools;
+  if (free > 0) {
+    kaftCell(r, Rect(first, top, free, height), false);
+    row.freeLeft = first + gap;
+    row.freeRight = first + free - line - gap;
+  }
+  int column = firstPlace;
   for (int i = 0; i < navstrip::COUNT; ++i) {
     const auto place = static_cast<Place>(i);
-    if (!navstrip::available(place)) continue;
-    row.place[i] = Rect(x, y, box, box);
-    kaftStripIcon(r, row.place[i], navstrip::icon(place), place == here);
-    x += box;
+    if (place == Place::Settings || !navstrip::available(place)) continue;
+    const int x = kaftColumnX(r, column++);
+    const Rect cell(x, top, kaftColumnX(r, column) - x, height);
+    kaftCell(r, cell, place == here);
+    drawMaskArt(r, navstrip::icon(place), KAFT_ICON_SRC, cell.x + (cell.width - icon) / 2, centerY - icon / 2, icon,
+                place != here);
+    row.place[i] = cell;
+    inputfeedback::target(r, cell);
   }
-  row.battery = Rect(left, y, std::min(std::max(groupEnd - left, box), placesLeft - left), box);
-  row.freeLeft = groupEnd;
-  row.freeRight = placesLeft;
 
-  // A status line message (components/StatusLine.h) takes the rest of the row while it lasts: the places stay. What it
-  // covers still takes taps.
-  const Rect slot(left + gap, y, placesLeft - D(4) - left - gap, box);
-  kaftSetStatusSlots(slot, slot);
-  if (const char* message = withMessage ? statusline::text() : nullptr) {
+  const int slotTop = top + kaftStripRowTop(r);
+  const Rect over(D(4), slotTop, first + free - line - 2 * D(4), D(40));
+  kaftSetStatusSlots(free > 0 ? Rect(row.freeLeft, slotTop, row.freeRight - row.freeLeft, D(40)) : over, over);
+  const char* const message = withMessage ? statusline::text() : nullptr;
+  const Rect slot = message ? GUI.statusLineSlot(r) : Rect();
+  const bool coversTools = message && slot.x == over.x;
+  kaftCell(r, tools, onTools && !coversTools);
+  if (!coversTools) {
+    const int width = icon + D(4) + batteryLabelRow(r, battery, 0, 0, /*draw=*/false);
+    const int x = (first - width) / 2;
+    drawMaskArt(r, navstrip::icon(Place::Settings), KAFT_ICON_SRC, x, centerY - icon / 2, icon, !onTools);
+    batteryLabelRow(r, battery, x + icon + D(4), centerY, /*draw=*/true, !onTools);
+  }
+  inputfeedback::target(r, tools);
+  if (message) {
     statusline::drawText(r, slot, FONT, message, statusline::tone());
     statusline::markDrawn();
     row.freeRight = row.freeLeft;
     return row;
   }
-  batteryLabelRow(r, battery, batteryX, y + box / 2, /*draw=*/true);
   if (SETTINGS.screenInverted && row.freeLeft + iconWidth(icon_cc_moon) + gap <= row.freeRight) {
-    row.freeLeft += drawIcon(r, icon_cc_moon, row.freeLeft, y + (box - ROW) / 2) + gap;
+    row.freeLeft += drawIcon(r, icon_cc_moon, row.freeLeft, centerY - ROW / 2) + gap;
   }
   char clock[10];
   if (headerClock(clock, sizeof(clock))) {
     const int w = textWidth(r, clock);
     if (row.freeRight - row.freeLeft >= w + gap) {
-      drawText(r, row.freeLeft, textTop(r, y + box / 2), clock);
+      drawText(r, row.freeLeft, textTop(r, centerY), clock);
       row.freeLeft += w + gap;
     }
   }
   return row;
 }
 
-void KaftTheme::drawHeaderStatusRow(const GfxRenderer& renderer, const freeink::ui::Rect& band) const {
+void KaftTheme::drawHeaderStatusRow(const GfxRenderer& renderer, const freeink::ui::Rect&) const {
   // A title row under it has room for a status line message (KaftHeader.cpp), so the strip stays whole.
-  const KaftStripRow row = kaftStripRow(renderer, band.x, band.x + band.width, navstrip::here(), /*withMessage=*/false);
-  StripTapTarget::set(row.place, row.battery, renderer.inkResetCount());
+  const KaftStripRow row = kaftStripRow(renderer, navstrip::here(), /*withMessage=*/false);
+  StripTapTarget::set(row.place, renderer.inkResetCount());
 }

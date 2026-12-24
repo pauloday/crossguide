@@ -1,2 +1,1 @@
--r lib/EpdFont/scripts/requirements.txt
--r scripts/requirements.txt
+platformio==6.2.0

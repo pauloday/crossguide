@@ -41,6 +41,7 @@ void EpubReaderPercentSelectionActivity::onEnter() {
   resetUi();
   keypadActive = mappedInput.hasTouch();
   keypadFocus = keypadActive ? kNoFocus : 0;
+  quietAction = ACTION_CHROME;
   app.on(ACTION_KEYPAD, &EpubReaderPercentSelectionActivity::onKeypadEvent, this);
   app.setScreen(&EpubReaderPercentSelectionActivity::percentScreen, this);
   // Set up rendering task and mark first frame dirty.

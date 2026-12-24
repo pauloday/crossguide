@@ -403,6 +403,11 @@ class GfxRenderer {
   // frame. True: follow with displayBuffer() when the typing stops; it draws the real grays. False: the
   // panel has no such frame, or cannot use it now, and this was displayBuffer().
   bool displayBufferQuick() const;
+  // For a pressed control: like displayBufferQuick(), for the pixels in this rectangle, and it does not wait for the
+  // panel. False: the panel cannot do it now, and nothing was drawn.
+  bool displayPress(int x, int y, int width, int height) const;
+  // storeBwBuffer() kept the page's gray levels too: a restored page needs no new render.
+  bool storedGrays() const;
   // A frame is about to be drawn (a finger just landed): lets the panel's power come up while it is.
   void powerUpSoon() const;
   // One-shot: the next displayBuffer(), displayBufferAsync(), or
@@ -533,6 +538,8 @@ class GfxRenderer {
   // In a gray frame, move every pixel in the rect `permille`/1000 of the way
   // toward black (paper included): a translucent black veil. Not idempotent.
   void veilGray(int x, int y, int width, int height, int permille) const;
+  // In a gray frame, the level at a point (0 white .. 15 black). Outside one: 0.
+  uint8_t grayAt(int x, int y) const;
   // In a gray frame, replace every pixel's level in the rect (0 white .. 15
   // black, paper included) with lut[level]: fades, tone curves.
   void remapGray(int x, int y, int width, int height, const uint8_t lut[16]) const;

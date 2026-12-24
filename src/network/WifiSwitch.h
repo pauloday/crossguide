@@ -11,6 +11,8 @@ bool turnedOn();
 enum class Start { Ok, NoNetwork, Failed };
 // Joins the network used last in the background. NoNetwork: none is saved.
 Start turnOn();
+// Turned on by the switch and not connected yet, for as long as it can take.
+bool joining();
 void turnOff();
 
 }  // namespace wifiswitch

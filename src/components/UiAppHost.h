@@ -4,6 +4,8 @@
 
 #include <atomic>
 
+#include "InputFeedback.h"
+
 class GfxRenderer;
 class MappedInputManager;
 
@@ -51,6 +53,7 @@ class UiAppHost {
   struct TouchRoute {
     freeink::ui::ActionEvent event{};
     freeink::ui::InputSnapshot snap{};
+    inputfeedback::Token feedback = 0;
     bool routed = false;
     explicit operator bool() const { return static_cast<bool>(event); }
   };
@@ -72,7 +75,16 @@ class UiAppHost {
   freeink::ui::GfxRendererTarget uiTarget;  // must precede `app`: the app holds a reference to it
   UiApp app;
 
+ protected:
+  // A hit rect that is not a control (a dialog's own area, the page beside a menu): it shows no press.
+  freeink::ui::ActionId quietAction = freeink::ui::NO_ACTION;
+
  private:
+  bool showsPress(const freeink::ui::Interaction& hit) const;
+  freeink::ui::ActionEvent route(const freeink::ui::InputSnapshot& snap, inputfeedback::Token* feedback);
+
+  const GfxRenderer& renderer_;
+
   // Opened by the render task after publication and closed on lifecycle/state
   // resets; read by the loop task (route*).
   std::atomic<bool> uiReady{false};

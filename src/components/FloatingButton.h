@@ -1,5 +1,6 @@
 #pragma once
 
+#include "components/InputFeedback.h"
 #include "components/themes/BaseTheme.h"
 
 class GfxRenderer;
@@ -16,7 +17,7 @@ class FloatingButton {
   // For a frame without it.
   void clear() { hit_ = Rect(); }
   // Loop task.
-  bool tapped(const MappedInputManager& input) const;
+  bool tapped(const GfxRenderer& renderer, const MappedInputManager& input) const;
 
  private:
   Rect hit_;

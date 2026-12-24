@@ -47,6 +47,7 @@ void IntervalSelectionActivity::onEnter() {
   Activity::onEnter();
   value = clampedValue(value);
   resetUi();
+  quietAction = ACTION_CHROME;
   app.on(ACTION_SLIDER, &IntervalSelectionActivity::onSliderEvent, this);
   app.on(ACTION_STEP, &IntervalSelectionActivity::onStepEvent, this);
   app.on(ACTION_OK, &IntervalSelectionActivity::onOkEvent, this);

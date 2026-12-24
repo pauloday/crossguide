@@ -15,6 +15,7 @@
 #include "MappedInputManager.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/settings/SettingsActivity.h"
+#include "components/InputFeedback.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 #include "network/WifiSwitch.h"
@@ -35,12 +36,13 @@ bool contains(const Rect& r, const int x, const int y) {
 bool warmthFollowsSchedule() { return autowarmth::target() >= 0; }
 }  // namespace
 
-BaseTheme::ControlCenterSpec QuickSettings::spec() {
+BaseTheme::ControlCenterSpec QuickSettings::parts(const int menuTop) {
   BaseTheme::ControlCenterSpec spec;
+  spec.top = menuTop;
   spec.brightness = Frontlight.present();
   spec.warmth = spec.brightness && Frontlight.hasColorTemperature();
   spec.lamp = !slideSwitchOwnsLight();
-  if (BoardConfig::hasTouch()) {
+  if (BoardConfig::hasTouch() && menuTop < 0) {
     spec.tileCount = bleturner::status().compiledIn ? BaseTheme::CC_TILES : BaseTheme::CC_TILES - 1;
     for (int i = 0; i < spec.tileCount; ++i) spec.tileTap[i] = true;
     // A tile whose function the slide switch owns shows its state but takes no tap.
@@ -51,7 +53,13 @@ BaseTheme::ControlCenterSpec QuickSettings::spec() {
 
 int QuickSettings::bottom(const GfxRenderer& renderer) {
   BaseTheme::ControlCenterLayout layout;
-  GUI.layoutControlCenter(renderer, spec(), layout);
+  GUI.layoutControlCenter(renderer, parts(-1), layout);
+  return layout.bottom;
+}
+
+int QuickSettings::menuHeight(const GfxRenderer& renderer) {
+  BaseTheme::ControlCenterLayout layout;
+  GUI.layoutControlCenter(renderer, parts(0), layout);
   return layout.bottom;
 }
 
@@ -69,6 +77,17 @@ void QuickSettings::draw() const {
   state.tileOn[BaseTheme::CC_TILE_INVERTED] = SETTINGS.screenInverted != 0;
   state.tileOn[BaseTheme::CC_TILE_BLUETOOTH] = SETTINGS.ble.enabled != 0;
   GUI.drawControlCenter(renderer_, what, layout, state);
+  for (int i = 0; i < SLIDERS; ++i) {
+    const bool locked = i == WARMTH && state.autoWarmth;
+    if (!locked) {
+      inputfeedback::target(renderer_, layout.minus[i]);
+      inputfeedback::target(renderer_, layout.plus[i]);
+    }
+    inputfeedback::target(renderer_, layout.toggle[i]);
+  }
+  for (int i = 0; i < what.tileCount; ++i) {
+    if (what.tileTap[i]) inputfeedback::target(renderer_, layout.tile[i]);
+  }
 }
 
 void QuickSettings::set(const int slider, const int percent) {
@@ -94,7 +113,16 @@ void QuickSettings::toggleLight() {
   lightChanged_ = true;
 }
 
+QuickSettings::~QuickSettings() {
+  inputfeedback::complete(joining_);
+  save();
+}
+
 QuickSettings::Result QuickSettings::handleInput(const MappedInputManager& input) {
+  if (joining_ != 0 && !wifiswitch::joining()) {
+    inputfeedback::complete(joining_);
+    joining_ = 0;
+  }
   int x = 0;
   int y = 0;
   if (dragging_ >= 0) {
@@ -133,6 +161,7 @@ QuickSettings::Result QuickSettings::tapped(const int x, const int y) {
   for (int i = 0; i < SLIDERS; ++i) {
     const bool locked = i == WARMTH && warmthFollowsSchedule();
     if (contains(layout.toggle[i], x, y)) {
+      inputfeedback::show(renderer_, layout.toggle[i]);
       haptic_feedback::touchAction();
       if (locked) {
         save();
@@ -147,12 +176,15 @@ QuickSettings::Result QuickSettings::tapped(const int x, const int y) {
     }
     const int step = contains(layout.minus[i], x, y) ? -1 : contains(layout.plus[i], x, y) ? 1 : 0;
     if (step == 0 || locked) continue;
+    inputfeedback::show(renderer_, step < 0 ? layout.minus[i] : layout.plus[i]);
     haptic_feedback::touchAction();
     set(i, level[i] + step);
     return Result::Redraw;
   }
   for (int i = 0; i < what.tileCount; ++i) {
-    if (what.tileTap[i] && contains(layout.tile[i], x, y)) return runTile(i);
+    if (!what.tileTap[i] || !contains(layout.tile[i], x, y)) continue;
+    inputfeedback::show(renderer_, layout.tile[i]);
+    return runTile(i);
   }
   return Result::None;
 }
@@ -173,6 +205,7 @@ QuickSettings::Result QuickSettings::runTile(const int tile) {
           statusline::set(tr(STR_WIFI_START_FAILED), statusline::Tone::Note, statusline::NOTE_MS);
           break;
         default:
+          joining_ = inputfeedback::hold();  // until it is connected, or cannot be
           break;
       }
       return Result::Redraw;

@@ -38,10 +38,9 @@ class FrontlightPanelActivity final : public Activity, private UiAppHost {
   // rather than the Tap default. Seeded from the setting in onEnter().
   uint8_t touchModeRestore = CrossPointSettings::TOUCH_READER_ON;
   int panelBottom = 0;
-  // Kaft: the icon strip and the quick settings, over the screen below under the menus' veil.
+  // Kaft: the icon strip and the quick settings, over the screen below.
   QuickSettings quick_{renderer};
   BaseTheme::LibraryHeaderLayout stripHits_;
-  bool veiled = false;  // drawn once: it is not repeatable
   bool looped_ = false;
 
   // Quick settings, left to right: night mode, refresh, orientation, touch, Bluetooth.

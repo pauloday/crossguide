@@ -23,6 +23,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "audio/PodcastLibrary.h"
+#include "components/InputFeedback.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 
@@ -57,8 +58,8 @@ std::string shortened(const char* text) {
 void AudioFindActivity::onEnter() {
   librivox::setAllocator(&psram::alloc, &psram::grow, &std::free);
   loadRegion();
-  levels_.push_back(
-      {List::Menu, 0, podcasts() ? tr(STR_PODCAST_FIND_PODCASTS) : tr(STR_AUDIO_FIND_AUDIOBOOKS), freeink::ui::ListNav{}});
+  levels_.push_back({List::Menu, 0, podcasts() ? tr(STR_PODCAST_FIND_PODCASTS) : tr(STR_AUDIO_FIND_AUDIOBOOKS),
+                     freeink::ui::ListNav{}});
   AudioRowsActivity::onEnter();
 }
 
@@ -160,7 +161,8 @@ void AudioFindActivity::fillRow(const int index, Row& row) {
     row.subtitle = show.author;
     const auto& lib = audio::podcast::Library::get();
     for (int i = 0; i < lib.feedCount(); ++i) {
-      if ((show.feedUrl[0] && dir::sameFeed(lib.feedUrl(i), show.feedUrl)) || dir::sameName(lib.feedName(i), show.name)) {
+      if ((show.feedUrl[0] && dir::sameFeed(lib.feedUrl(i), show.feedUrl)) ||
+          dir::sameName(lib.feedName(i), show.name)) {
         row.trailing = UIIcon::Done;
       }
     }
@@ -361,6 +363,7 @@ void AudioFindActivity::ask(const Ask what) {
     });
     return;
   }
+  press_ = inputfeedback::hold();
   statusline::set(tr(STR_LOADING));
   statusOn_ = true;
   frameOut_ = false;
@@ -375,6 +378,7 @@ void AudioFindActivity::work() {
   run(what);
   busy_ = false;
   next_ = Ask::None;
+  inputfeedback::complete(press_);
   endStatus();
   requestUpdate();
   if (cancel_ && (what == Ask::Results)) onBackButton();
@@ -390,6 +394,7 @@ void AudioFindActivity::endStatus() {
 
 bool AudioFindActivity::cancelled() {
   mappedInput.update(true);
+  inputfeedback::pressTarget(renderer, mappedInput);
   if (mappedInput.wasReleased(MappedInputManager::Button::Back) || mappedInput.wasHomeGesture()) cancel_ = true;
   return cancel_;
 }
@@ -436,10 +441,10 @@ void AudioFindActivity::run(const Ask what) {
 bool AudioFindActivity::fetchPodcasts() {
   char url[512];
   const auto& apple = dir::apple();
-  const bool built = !text_.empty() ? apple.search(text_.c_str(), region_.c_str(), dir::kMaxFound, url, sizeof(url))
-                     : category_ >= 0
-                         ? apple.categoryTop(region_.c_str(), dir::category(category_).id, dir::kMaxFound, url, sizeof(url))
-                         : apple.top(region_.c_str(), dir::kMaxFound, url, sizeof(url));
+  const bool built = !text_.empty()   ? apple.search(text_.c_str(), region_.c_str(), dir::kMaxFound, url, sizeof(url))
+                     : category_ >= 0 ? apple.categoryTop(region_.c_str(), dir::category(category_).id, dir::kMaxFound,
+                                                          url, sizeof(url))
+                                      : apple.top(region_.c_str(), dir::kMaxFound, url, sizeof(url));
   const dir::Answer kind = !text_.empty()   ? dir::Answer::Search
                            : category_ >= 0 ? dir::Answer::Category
                                             : dir::Answer::Top;
@@ -467,9 +472,9 @@ bool AudioFindActivity::fetchBooks(const bool more) {
   char url[512];
   if (!librivox::listUrl(a, url, sizeof(url)) || !audionet::memoryOk()) return false;
   librivox::BookList page;
-  std::unique_ptr<librivox::Reader> reader(kind_ == librivox::Kind::Popular
-                                               ? new (std::nothrow) librivox::Reader(&page, librivox::Reader::Answer::Popular)
-                                               : new (std::nothrow) librivox::Reader(&page, region_.c_str()));
+  std::unique_ptr<librivox::Reader> reader(
+      kind_ == librivox::Kind::Popular ? new (std::nothrow) librivox::Reader(&page, librivox::Reader::Answer::Popular)
+                                       : new (std::nothrow) librivox::Reader(&page, region_.c_str()));
   if (!reader) return false;
   HttpDownloader::FetchOptions options;
   int status = 0;

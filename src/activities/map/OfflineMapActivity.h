@@ -9,6 +9,7 @@
 
 #include "HalFileSource.h"
 #include "MapCanvas.h"
+#include "MapDragMark.h"
 #include "MapLabels.h"
 #include "MapMarkers.h"
 #include "MapPlaceSource.h"
@@ -21,7 +22,7 @@
 #include "activities/Activity.h"
 #include "components/ContentMenu.h"
 
-// OpenStreetMap from the card, north up: drag to move, + / - (or the page keys,
+// OpenStreetMap from the card, north up: drag to move (MapDragMark shows how far), + / - (or the page keys,
 // or a pinch) to zoom. A tap on a place or a marker selects it: it becomes a teardrop, and its name is in a bar at the
 // top, with all there is to know about it behind the bar's icon. A tap elsewhere opens the menu: the areas on the card,
 // the markers and the icon strip. Holding a finger on the map marks the place.
@@ -67,6 +68,7 @@ class OfflineMapActivity final : public Activity {
     MapLabelScratch labels;
     MapCanvas::Scratch text;
     MapStyle style;
+    MapDragMark drag;
   };
 
   Rect mapArea() const;  // logical
@@ -108,6 +110,7 @@ class OfflineMapActivity final : public Activity {
   void drawPin(const View& view) const;
   void drawScale(const View& view) const;
   void drawNameBar();
+  void cancelDrag();
 
   bool selected() const { return selectedMarker_ >= 0 || place_.has_value(); }
   bool detailsOpen() const { return menuSheet_ == MenuSheet::Details && menu_.isOpen(); }
@@ -151,4 +154,8 @@ class OfflineMapActivity final : public Activity {
   int dragStartY_ = 0;
   int dragX_ = 0;
   int dragY_ = 0;
+
+  // Render task: the framebuffer holds the map of drawnView_, with nothing over it but the mark of a drag.
+  bool mapInFrame_ = false;
+  uint32_t frameVisit_ = 0;  // of this screen visit: another screen draws over it
 };

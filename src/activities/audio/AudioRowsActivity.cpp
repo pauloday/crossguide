@@ -14,6 +14,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "audio/ListenRules.h"
+#include "components/InputFeedback.h"
 #include "components/ThemedRowList.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -149,7 +150,8 @@ void AudioRowsActivity::drawNowBar() {
   const int y = bar.y + (bar.height - side) / 2;
   char path[128];
   const auto cover = audioart::find(renderer, np.cover, BAR_COVER, covers, path, sizeof(path));
-  audioui::drawCover(renderer, Rect{bar.x + d(BAR_PAD), y, side, side}, cover, path, audioui::placeholderFor(np.source));
+  audioui::drawCover(renderer, Rect{bar.x + d(BAR_PAD), y, side, side}, cover, path,
+                     audioui::placeholderFor(np.source));
 
   const int target = d(BAR_HEIGHT);
   barButton_ = Rect{bar.x + bar.width - target, bar.y, target, bar.height};
@@ -168,6 +170,8 @@ void AudioRowsActivity::drawNowBar() {
     audioui::drawLine(renderer, UI_10_FONT_ID, second, tx, ty, tw, false, KaftShade::SECONDARY);
   }
   barHit_ = bar;
+  inputfeedback::target(renderer, bar);
+  inputfeedback::target(renderer, barButton_);
 }
 
 void AudioRowsActivity::drawFooter() {

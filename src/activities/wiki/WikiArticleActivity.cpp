@@ -168,9 +168,12 @@ void WikiArticleActivity::turn(const int delta) {
 
 void WikiArticleActivity::toggleSaved() {
   if (failed_) return;
-  RenderLock lock(*this);
-  archive_->marks().toggleSaved(here_.article, title_, placed_ ? pages_.position(page_) : here_.position);
-  archive_->saveMarks();
+  {
+    RenderLock lock(*this);
+    archive_->marks().toggleSaved(here_.article, title_, placed_ ? pages_.position(page_) : here_.position);
+    archive_->saveMarks();
+  }
+  // Takes the render lock itself, which cannot be taken twice.
   menu_.setTileOn(bookmarkTile_, archive_->marks().isSaved(title_));
   requestUpdate();
 }
@@ -489,7 +492,8 @@ void WikiArticleActivity::drawPage() {
     links_.clear();
     LOG_ERR("WIKI", "Cannot read page %d", page_);
   }
-  kaftTitleFoot(renderer, foot());
+  const KaftTitleFoot shown = foot();
+  kaftTitleFoot(renderer, renderer.getScreenHeight() - kaftTitleFootHeight(shown), shown);
 
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), links_.empty() ? "" : tr(STR_WIKI_LINKS), "<", ">");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);

@@ -1,0 +1,42 @@
+name: Build firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'requirements.txt') }}
+          restore-keys: pio-${{ runner.os }}-
+
+      - run: python -m pip install -r requirements.txt
+
+      - run: pio run -e metalio_eink4_plus
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: firmware-${{ github.sha }}
+          path: .pio/build/metalio_eink4_plus/firmware.bin
+          retention-days: 7
+          if-no-files-found: error

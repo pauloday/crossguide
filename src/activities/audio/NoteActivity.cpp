@@ -9,6 +9,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "audio/AudioPlayer.h"
+#include "components/InputFeedback.h"
 #include "components/StatusLine.h"
 #include "components/UITheme.h"
 #include "components/icons/kaftIcons.h"
@@ -73,6 +74,7 @@ void NoteActivity::drawFoot() {
   audioui::drawLine(renderer, UI_10_FONT_ID, tr(STR_NOTES_ORIGINAL), textX, textY, lengthX - d(GAP) - textX, true,
                     KaftShade::INK);
   audioui::drawLine(renderer, UI_10_FONT_ID, length, lengthX, textY, lengthWidth, false, KaftShade::SECONDARY);
+  inputfeedback::target(renderer, b);
 }
 
 bool NoteActivity::handleFoot() {

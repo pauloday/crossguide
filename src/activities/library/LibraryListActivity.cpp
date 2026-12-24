@@ -940,7 +940,7 @@ bool LibraryListActivity::rowTextFor(const int entry, std::string& title, std::s
 bool LibraryListActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
   if (kaftShelves()) {
-    if (addButton.tapped(mappedInput)) {
+    if (addButton.tapped(renderer, mappedInput)) {
       app.clearTapFlash();
       activityManager.goToFileTransfer();
       return true;
@@ -2003,7 +2003,6 @@ void LibraryListActivity::drawKaftChrome() {
   spec.labels = labels;
   spec.count = 3;
   spec.selected = activeTab();
-  spec.topDivider = !readingTab();  // Unread and Finished: the list runs up to the bar, as under the header
   GUI.drawSegmentedFooter(renderer, Rect{0, footerY, width, footerH}, spec, footerHits);
 
   if (!readingTab()) {

@@ -223,7 +223,7 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
                                        static_cast<int16_t>(content.width),
                                        static_cast<int16_t>(GUI.headerStatusRowStrip())});
 
-  // Bottom band: a 40 px control with the Home action, the same band as the Library's footer.
+  // Bottom band: one cell with the Home action, the same band as the Library's footer.
   const int footerH = GUI.segmentedFooterHeight(r);
   const int footerY = content.y + content.height - footerH;
   const char* labels[1] = {tr(STR_EOB_HOME)};
@@ -232,7 +232,6 @@ void EndOfBookOptions::renderKaft(GfxRenderer& r) {
   footer.count = 1;
   footer.selected = 0;
   footer.focused = cursor && selected == static_cast<int>(names.size()) ? 0 : -1;
-  footer.topDivider = true;
   BaseTheme::SegmentedHeaderLayout footerHits;
   GUI.drawSegmentedFooter(r, Rect{0, footerY, width, footerH}, footer, footerHits);
 

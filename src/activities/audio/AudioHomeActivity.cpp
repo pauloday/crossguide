@@ -364,7 +364,6 @@ void AudioHomeActivity::drawBottomBand(const Rect& area) {
   spec.labels = labels;
   spec.count = TAB_COUNT;
   spec.selected = tab_;
-  spec.topDivider = true;
   GUI.drawSegmentedFooter(renderer, area, spec, footerHits_);
 }
 
@@ -392,9 +391,11 @@ void AudioHomeActivity::drawFooter() {
 
 // Before the rows it floats over.
 bool AudioHomeActivity::handleCustomInput() {
-  if (!popup.isActive() && addButton_.tapped(mappedInput)) {
-    showAddSheet();
-    return true;
+  if (!popup.isActive()) {
+    if (addButton_.tapped(renderer, mappedInput)) {
+      showAddSheet();
+      return true;
+    }
   }
   return AudioRowsActivity::handleCustomInput();
 }
