@@ -1,6 +1,5 @@
 #include "OfflineMapActivity.h"
 
-#include <HalDisplay.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
@@ -58,11 +57,7 @@ constexpr int PIN_HOLE_Y = 10;
 constexpr int PIN_HOLE = 8;
 constexpr int INFO_ICON = 24;
 constexpr int TOUCH = 40;
-constexpr int DRAG_MIN = 10;  // logical px; less than this is a tap
-constexpr int FEEDBACK_SIZE = 40;
-constexpr int FEEDBACK_MARGIN = 8;
-constexpr int FEEDBACK_ARM = 10;
-constexpr int FEEDBACK_DOT = 8;
+constexpr int DRAG_MIN = 19;  // logical px, 28 on the panel: from here on the finger can no longer be a hold
 
 enum Tile { TILE_AREAS, TILE_MARKERS, TILE_ADD_MARKER, TILE_COUNT };
 enum DetailRow { ROW_TEXT, ROW_RENAME, ROW_DELETE };
@@ -143,16 +138,7 @@ int niceDistance(const double limit) {
 
 void OfflineMapActivity::onEnter() {
   Activity::onEnter();
-  feedbackPhase_ = FeedbackPhase::Clean;
-  feedbackDirection_ = MapViewport::PanDirection::None;
-  feedbackCorner_ = FeedbackCorner::TopLeft;
-  feedbackVersion_ = 0;
-  dragFeedbackGiven_ = false;
-  mapDrawn_ = false;
-  feedbackPixels_.reset();
-  feedbackCapacity_ = 0;
-  feedbackBytes_ = 0;
-  feedbackSaved_ = false;
+  mapInFrame_ = false;
   regions_ = MapRegions::load();
   markers_ = MapMarkers::load();
   if (!regions_.empty()) {
@@ -165,11 +151,7 @@ void OfflineMapActivity::onEnter() {
 }
 
 void OfflineMapActivity::onExit() {
-  feedbackPhase_ = FeedbackPhase::Clean;
-  feedbackSaved_ = false;
-  feedbackPixels_.reset();
-  feedbackCapacity_ = 0;
-  feedbackBytes_ = 0;
+  if (engine_) engine_->drag.erase(renderer, /*restore=*/false);
   saveView();
   menu_.release();
   engine_.reset();
@@ -252,7 +234,7 @@ int OfflineMapActivity::nearestRegion() const {
 }
 
 void OfflineMapActivity::openMenu(const MenuSheet which) {
-  clearInputFeedback();
+  cancelDrag();
   menuSheet_ = which;
   ContentMenu::Sheet sheet;
   switch (which) {
@@ -473,7 +455,9 @@ void OfflineMapActivity::askName(const std::string& initial, std::function<void(
   }
   {
     RenderLock lock(*this);
-    menu_.release();  // the keyboard paints the framebuffer
+    // The keyboard paints the framebuffer.
+    if (engine_) engine_->drag.erase(renderer, /*restore=*/false);
+    menu_.release();
   }
   startActivityForResult(std::move(keyboard), [this, use = std::move(use)](const ActivityResult& result) {
     requestUpdate();
@@ -489,32 +473,15 @@ void OfflineMapActivity::askName(const std::string& initial, std::function<void(
   });
 }
 
-void OfflineMapActivity::clearInputFeedback() {
-  for (;;) {
-    FeedbackPhase phase = feedbackPhase_.load();
-    if (phase == FeedbackPhase::Clean || phase == FeedbackPhase::Clear) return;
-    if (phase == FeedbackPhase::Blocked) {
-      if (feedbackPhase_.compare_exchange_weak(phase, FeedbackPhase::Clean)) return;
-      continue;
-    }
-    if (feedbackPhase_.compare_exchange_weak(phase, FeedbackPhase::Clear)) break;
-  }
-  feedbackDirection_ = MapViewport::PanDirection::None;
-  dragFeedbackGiven_ = false;
-  ++feedbackVersion_;
-  renderer.powerUpSoon();
+void OfflineMapActivity::cancelDrag() {
+  dragging_ = false;
+  if (!engine_ || !engine_->drag.wanted()) return;
+  engine_->drag.cancel();
   requestUpdate();
 }
 
-void OfflineMapActivity::setFeedbackPhase(const FeedbackPhase expected, const FeedbackPhase next,
-                                          const uint32_t version) {
-  if (version != feedbackVersion_.load()) return;
-  FeedbackPhase expectedPhase = expected;
-  feedbackPhase_.compare_exchange_strong(expectedPhase, next);
-}
-
 bool OfflineMapActivity::handleHomeGesture() {
-  clearInputFeedback();
+  cancelDrag();
   if (!engine_) {
     leave();
   } else if (menu_.isOpen()) {
@@ -541,27 +508,6 @@ void OfflineMapActivity::leave() {
 }
 
 void OfflineMapActivity::loop() {
-  int contactX = 0;
-  int contactY = 0;
-  if (engine_ && !menu_.isOpen() && mappedInput.wasScreenTouchPressed(contactX, contactY)) {
-    dragging_ = contains(mapArea(), contactX, contactY);
-    dragStartX_ = dragX_ = contactX;
-    dragStartY_ = dragY_ = contactY;
-    feedbackDirection_ = MapViewport::PanDirection::None;
-    feedbackCorner_ = MapViewport::feedbackCornerForContact(contactX, contactY, renderer.getScreenWidth(),
-                                                            renderer.getScreenHeight());
-    dragFeedbackGiven_ = false;
-    if (dragging_) {
-      feedbackPhase_ = FeedbackPhase::Pressed;
-      ++feedbackVersion_;
-      requestUpdate(true);
-    } else {
-      clearInputFeedback();
-    }
-  }
-  const bool contactEnd = mappedInput.wasScreenTouchReleased();
-  if (contactEnd) clearInputFeedback();
-
   int barX = 0;
   int barY = 0;
   if (detailsOpen()) {
@@ -601,8 +547,7 @@ void OfflineMapActivity::loop() {
 
   float pinch = 1.0f;
   if (mappedInput.wasPinch(pinch)) {
-    dragging_ = false;
-    clearInputFeedback();
+    cancelDrag();
     changeZoom(pinch > 1.0f ? -1 : 1);
     return;
   }
@@ -621,7 +566,8 @@ void OfflineMapActivity::loop() {
 
   int x = 0;
   int y = 0;
-  if (mappedInput.wasScreenTapped(x, y)) {
+  // A short drag that already has its mark is no longer a tap.
+  if (!engine_->drag.following() && mappedInput.wasScreenTapped(x, y)) {
     dragging_ = false;
     if (selected() && tapNameBar(x, y)) return;
     for (int button = 0; button < BUTTON_COUNT; ++button) {
@@ -641,8 +587,7 @@ void OfflineMapActivity::loop() {
     return;
   }
   if (mappedInput.wasScreenLongPress(x, y)) {
-    dragging_ = false;
-    clearInputFeedback();
+    cancelDrag();
     if (selected() && contains(Rect(0, 0, renderer.getScreenWidth(), nameBar().y + nameBar().height), x, y)) return;
     haptic_feedback::touchAction(true);
     double mercX = 0.0;
@@ -652,32 +597,35 @@ void OfflineMapActivity::loop() {
     return;
   }
 
-  if (dragging_ && mappedInput.isScreenTouchHeld(x, y)) {
+  if (mappedInput.wasScreenTouchPressed(x, y)) {
+    cancelDrag();
+    dragging_ = contains(mapArea(), x, y);
+    dragStartX_ = dragX_ = x;
+    dragStartY_ = dragY_ = y;
+  } else if (dragging_ && mappedInput.isScreenTouchHeld(x, y)) {
     dragX_ = x;
     dragY_ = y;
-    const MapViewport::PanDirection direction =
-        MapViewport::panDirectionForDrag(dragX_ - dragStartX_, dragY_ - dragStartY_, DRAG_MIN);
-    if (direction != feedbackDirection_.load()) {
-      feedbackDirection_ = direction;
-      if (direction != MapViewport::PanDirection::None && !dragFeedbackGiven_) {
-        dragFeedbackGiven_ = true;
-        haptic_feedback::touchAction();
-      }
-      ++feedbackVersion_;
-      renderer.powerUpSoon();
-      requestUpdate(true);
+    MapDragMark& mark = engine_->drag;
+    if (!mark.following() && (std::abs(x - dragStartX_) >= DRAG_MIN || std::abs(y - dragStartY_) >= DRAG_MIN)) {
+      haptic_feedback::touchAction();
+      mark.begin(dragStartX_, dragStartY_);
     }
-  }
-  if (dragging_ && contactEnd) {
+    if (mark.extend(x, y)) requestUpdate(true);
+  } else if (dragging_) {
+    // The finger is up. When something else took its release, there is no drag either.
+    if (!mappedInput.wasScreenTouchReleased() || !engine_->drag.release(renderer, dragX_, dragY_)) {
+      cancelDrag();
+      return;
+    }
     dragging_ = false;
-    const int dx = dragX_ - dragStartX_;
-    const int dy = dragY_ - dragStartY_;
-    if (std::abs(dx) < DRAG_MIN && std::abs(dy) < DRAG_MIN) return;
-    View view = currentView();
+    const View before = currentView();
+    View view = before;
     const double scale = mercPerPx(view);
-    view.mercX -= dx * scale;
-    view.mercY += dy * scale;
+    view.mercX -= (dragX_ - dragStartX_) * scale;
+    view.mercY += (dragY_ - dragStartY_) * scale;
+    // After release(): render() takes the view first, so it never sees the new one without the arrow.
     moveTo(view);
+    if (currentView() == before) cancelDrag();  // at the edge of the world
   }
 }
 
@@ -1143,144 +1091,23 @@ void OfflineMapActivity::drawScale(const View& view) const {
   renderer.fillRect(scale.x + pad + bar - line, y - 2 * pad, line, 2 * pad);
 }
 
-Rect OfflineMapActivity::inputFeedbackRect(const FeedbackCorner corner) const {
-  const Rect area = mapArea();
-  const int margin = designToLogical(renderer, FEEDBACK_MARGIN);
-  const int size = std::max(
-      0, std::min({designToLogical(renderer, FEEDBACK_SIZE), area.width - 2 * margin, area.height - 2 * margin}));
-  const bool right = corner == FeedbackCorner::TopRight || corner == FeedbackCorner::BottomRight;
-  const bool bottom = corner == FeedbackCorner::BottomLeft || corner == FeedbackCorner::BottomRight;
-  const int x = right ? area.x + area.width - margin - size : area.x + margin;
-  const int y = bottom ? area.y + area.height - margin - size : area.y + margin;
-  return Rect(x, y, size, size);
-}
-
-bool OfflineMapActivity::saveInputFeedback() {
-  if (feedbackSaved_) return true;
-  const FeedbackCorner corner = feedbackCorner_.load();
-  const Rect rect = inputFeedbackRect(corner);
-  const size_t needed = renderer.getRegionByteSize(rect.x, rect.y, rect.width, rect.height);
-  if (needed == 0) return false;
-  if (feedbackCapacity_ < needed) {
-    auto pixels = HalMemory::allocatePsram(needed);
-    if (!pixels) return false;
-    feedbackPixels_ = std::move(pixels);
-    feedbackCapacity_ = needed;
-  }
-  if (!renderer.copyRegionToBuffer(rect.x, rect.y, rect.width, rect.height, feedbackPixels_.get(), needed)) {
-    return false;
-  }
-  feedbackRect_ = rect;
-  feedbackBytes_ = needed;
-  feedbackOrientation_ = renderer.getOrientation();
-  feedbackSavedCorner_ = corner;
-  feedbackInverted_ = display.isInverted();
-  feedbackSaved_ = true;
-  return true;
-}
-
-bool OfflineMapActivity::restoreInputFeedback() {
-  if (!feedbackSaved_) return true;
-  feedbackSaved_ = false;
-  if (!feedbackPixels_ || feedbackOrientation_ != renderer.getOrientation() ||
-      feedbackInverted_ != display.isInverted()) {
-    return false;
-  }
-  return renderer.copyBufferToRegion(feedbackRect_.x, feedbackRect_.y, feedbackRect_.width, feedbackRect_.height,
-                                     feedbackPixels_.get(), feedbackBytes_);
-}
-
-void OfflineMapActivity::discardInputFeedback() { feedbackSaved_ = false; }
-
-void OfflineMapActivity::drawInputFeedback() const {
-  if (!feedbackSaved_) return;
-  const Rect box = feedbackRect_;
-  const int size = box.width;
-  const int radius = std::min(designToLogical(renderer, 12), size / 2);
-  const int border = std::max(1, designToLogical(renderer, 2));
-  renderer.fillRoundedRect(box.x, box.y, size, box.height, radius, Color::White);
-  renderer.drawRoundedRect(box.x, box.y, size, box.height, border, radius, true);
-
-  const int cx = box.x + size / 2;
-  const int cy = box.y + box.height / 2;
-  const MapViewport::PanDirection direction = feedbackDirection_.load();
-  if (direction == MapViewport::PanDirection::None) {
-    const int dot = std::min(designToLogical(renderer, FEEDBACK_DOT), size / 2);
-    renderer.fillRoundedRect(cx - dot / 2, cy - dot / 2, dot, dot, dot / 2, Color::Black);
-    return;
-  }
-
-  const int arm = std::min(designToLogical(renderer, FEEDBACK_ARM), size / 3);
-  const int line = std::max(1, designToLogical(renderer, 3));
-  switch (direction) {
-    case MapViewport::PanDirection::Left:
-      renderer.drawLine(cx + arm, cy - arm, cx - arm, cy, line, true);
-      renderer.drawLine(cx - arm, cy, cx + arm, cy + arm, line, true);
-      break;
-    case MapViewport::PanDirection::Right:
-      renderer.drawLine(cx - arm, cy - arm, cx + arm, cy, line, true);
-      renderer.drawLine(cx + arm, cy, cx - arm, cy + arm, line, true);
-      break;
-    case MapViewport::PanDirection::Up:
-      renderer.drawLine(cx - arm, cy + arm, cx, cy - arm, line, true);
-      renderer.drawLine(cx, cy - arm, cx + arm, cy + arm, line, true);
-      break;
-    case MapViewport::PanDirection::Down:
-      renderer.drawLine(cx - arm, cy - arm, cx, cy + arm, line, true);
-      renderer.drawLine(cx, cy + arm, cx + arm, cy - arm, line, true);
-      break;
-    case MapViewport::PanDirection::None:
-      break;
-  }
-}
-
 void OfflineMapActivity::render(RenderLock&&) {
   if (engine_) {
-    const uint32_t version = feedbackVersion_.load();
-    const auto finishFeedbackFrame = [this, version]() {
-      if (version != feedbackVersion_.load() && feedbackPhase_.load() != FeedbackPhase::Clean) requestUpdate(true);
-    };
-    const FeedbackPhase phase = feedbackPhase_.load();
-    const View view = shownView();
-    const bool hadSavedFeedback = feedbackSaved_;
-    const bool contentUnchanged = mapDrawn_ && view == drawnView_ && !contentChanged_;
-    const bool cornerChanged = feedbackSaved_ && feedbackSavedCorner_ != feedbackCorner_.load();
-    bool feedbackClean = true;
-    if (contentUnchanged && feedbackSaved_ && (cornerChanged || phase != FeedbackPhase::Pressed || menu_.isOpen())) {
-      feedbackClean = restoreInputFeedback();
+    const View view = shownView();  // before the drag, see loop()
+    MapDragMark& mark = engine_->drag;
+    const uint32_t arrow = mark.releasedDrag();
+    const bool unchanged = view == drawnView_ && !contentChanged_;
+    if (mark.wanted() && mapInFrame_ && frameVisit_ == activityManager.visit() && !menu_.isOpen()) {
+      if (mark.draw(renderer)) renderer.displayBufferQuick();
+      if (unchanged) return;
     }
-    if (!contentUnchanged) discardInputFeedback();
-
-    if (phase == FeedbackPhase::Pressed && contentUnchanged && feedbackClean && !menu_.isOpen()) {
-      if (!saveInputFeedback()) {
-        setFeedbackPhase(FeedbackPhase::Pressed, FeedbackPhase::Blocked, version);
-        if (hadSavedFeedback) renderer.displayBufferQuick();
-        finishFeedbackFrame();
-        return;
-      }
-      drawInputFeedback();
-      renderer.displayBufferQuick();
-      finishFeedbackFrame();
+    const bool marked = mark.drawn();
+    const bool mapStays = mark.erase(renderer, /*restore=*/unchanged) && unchanged;
+    if (marked && mapStays && !menu_.isOpen()) {
+      renderer.displayBuffer();  // not a quick one: that leaves the grays under the mark white
       return;
     }
-    if (phase == FeedbackPhase::Clear && contentUnchanged && feedbackClean && !menu_.isOpen()) {
-      menu_.finishFrame();
-      if (hadSavedFeedback) renderer.displayBufferQuick();
-      FeedbackPhase clear = FeedbackPhase::Clear;
-      feedbackPhase_.compare_exchange_strong(clear, FeedbackPhase::Clean);
-      finishFeedbackFrame();
-      return;
-    }
-    if (phase == FeedbackPhase::Blocked && contentUnchanged && feedbackClean && !menu_.isOpen()) {
-      finishFeedbackFrame();
-      return;
-    }
-
-    setFeedbackPhase(FeedbackPhase::Blocked, FeedbackPhase::Clean, version);
-    const bool unchanged = contentUnchanged && feedbackClean;
-    if (!unchanged) discardInputFeedback();
-    if (!menu_.pageReady(unchanged)) {
-      discardInputFeedback();
+    if (!menu_.pageReady(mapStays)) {
       const unsigned long start = millis();
       renderer.clearScreen();
       drawMap(view);
@@ -1293,24 +1120,18 @@ void OfflineMapActivity::render(RenderLock&&) {
       if (selected()) drawNameBar();
       drawnView_ = view;
       contentChanged_ = false;
-      mapDrawn_ = true;
       LOG_INF("MAP", "Drew zoom step %d from %u tiles (%u missing) and %u places in %lu ms", view.step,
               static_cast<unsigned>(engine_->source.tilesOpened()),
               static_cast<unsigned>(engine_->source.tilesUnavailable()),
               static_cast<unsigned>(engine_->places.placesEmitted()), millis() - start);
     }
     menu_.finishFrame();
-    if (feedbackPhase_.load() == FeedbackPhase::Pressed && !menu_.isOpen()) {
-      if (saveInputFeedback()) {
-        if (feedbackPhase_.load() == FeedbackPhase::Pressed) drawInputFeedback();
-      } else {
-        setFeedbackPhase(FeedbackPhase::Pressed, FeedbackPhase::Blocked, version);
-      }
-    }
+    mapInFrame_ = !menu_.isOpen();
+    frameVisit_ = activityManager.visit();
+    // The arrow has done its work. A drag that began while the map was drawn goes on over the new one.
+    mark.finish(arrow);
+    if (mapInFrame_) mark.draw(renderer);
     renderer.displayBuffer();
-    FeedbackPhase clear = FeedbackPhase::Clear;
-    feedbackPhase_.compare_exchange_strong(clear, FeedbackPhase::Clean);
-    finishFeedbackFrame();
     return;
   }
 

@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 
 
 spec = importlib.util.spec_from_file_location(

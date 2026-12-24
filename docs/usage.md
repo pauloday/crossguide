@@ -4,7 +4,7 @@
 
 The firmware reopens the book, map, article, or audio screen that was last active. A tap opens the current screen's menu; the icon strip leads to tools, files, recording, maps, wiki, audio, and the library.
 
-Touch input is acknowledged before slower e-ink refreshes finish. On converted controls, the exact action area fills grey immediately and stays visible while the action is pending. Map drags show an immediate direction marker. Full refreshes still take longer than the initial feedback. The current interaction contract and remaining conversion work are listed in [UI feedback (WIP)](ui-feedback.md).
+Touch input is acknowledged before slower e-ink refreshes finish. On converted controls, the exact action area fills grey immediately and stays visible while the action is pending. A map drag shows a circle where it started and a line that follows the finger. Full refreshes still take longer than the initial feedback. The current interaction contract and remaining conversion work are listed in [UI feedback (WIP)](ui-feedback.md).
 
 The lower-right button performs the screen's primary action, such as adding a book, starting a recording, or searching. Physical buttons can be reassigned under Tools > Controls.
 
@@ -22,7 +22,7 @@ The microphone icon opens voice notes. Use + to record and the same control to s
 
 ## Maps
 
-Drag to pan, and use +, −, page keys, or pinch to zoom. The map opens at its last position; it does not provide GPS location. Hold a place to add a marker, or use Add in the map menu. Tap places and markers for their details. The areas menu jumps between installed regions.
+Drag to pan: when the finger lifts, an arrow shows how far the map will move until the moved map is drawn. Letting go inside the circle cancels the drag. Use +, −, page keys, or pinch to zoom. The map opens at its last position; it does not provide GPS location. Hold a place to add a marker, or use Add in the map menu. Tap places and markers for their details. The areas menu jumps between installed regions.
 
 A crosshatched tile is missing from the card. Map data must include the OpenStreetMap attribution shown in the areas menu.
 
